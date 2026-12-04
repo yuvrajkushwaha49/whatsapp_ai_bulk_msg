@@ -10,3 +10,7 @@ backend/.dev_store.json
 .dev_store.json
 scratch/
 
+# Custom branding logos (do not track or push any logo.png)
+logo.png
+
+
