@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import iconImg from '../assets/icon.png';
-import logoImg from '../assets/logo.png';
+import logoImg from '../utils/brandLogo';
 import '../styles/newNavbar.css';
 
 export default function Navbar({ onToggleSidebar, sidebarOpen }) {

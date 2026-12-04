@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import iconImg from '../assets/icon.png';
-import logoImg from '../assets/logo.png';
+import logoImg from '../utils/brandLogo';
 import SwitchClientModal from './SwitchClientModal';
 import '../styles/adminDashboard.css';
 

@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import { getSocket, initSocket } from '../services/socket';
 import iconImg from '../assets/icon.png';
-import logoImg from '../assets/logo.png';
+import logoImg from '../utils/brandLogo';
 import '../styles/newSidebar.css';
 
 export default function Sidebar({ isOpen, onClose, onToggle }) {
