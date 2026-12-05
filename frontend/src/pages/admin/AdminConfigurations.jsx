@@ -79,6 +79,8 @@ export default function AdminConfigurations() {
   const [settings, setSettings] = useState(null);
   const [systemHealth, setSystemHealth] = useState(null);
   const [refreshingHealth, setRefreshingHealth] = useState(false);
+  const [webhookStatus, setWebhookStatus] = useState(null);
+  const [refreshingWebhook, setRefreshingWebhook] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
@@ -97,18 +99,36 @@ export default function AdminConfigurations() {
     }
   };
 
+  const fetchWebhookStatus = async (showSpinner = false) => {
+    try {
+      if (showSpinner) setRefreshingWebhook(true);
+      const res = await api.get('/admin/webhooks-status');
+      if (res.data?.success) {
+        setWebhookStatus(res.data.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch webhook status:', err);
+    } finally {
+      setRefreshingWebhook(false);
+    }
+  };
+
   const loadSettings = async () => {
     try {
       setLoading(true);
-      const [settingsRes, healthRes] = await Promise.all([
+      const [settingsRes, healthRes, webhookRes] = await Promise.all([
         api.get('/admin/platform-settings'),
-        api.get('/admin/system-health').catch(() => ({ data: null }))
+        api.get('/admin/system-health').catch(() => ({ data: null })),
+        api.get('/admin/webhooks-status').catch(() => ({ data: null }))
       ]);
       if (settingsRes.data?.success) {
         setSettings(settingsRes.data.data);
       }
       if (healthRes.data?.success) {
         setSystemHealth(healthRes.data.data);
+      }
+      if (webhookRes.data?.success) {
+        setWebhookStatus(webhookRes.data.data);
       }
     } catch (err) {
       setFeedback({ type: 'danger', text: 'Failed to load platform configurations' });
@@ -372,6 +392,89 @@ export default function AdminConfigurations() {
               </form>
             </div>
             */}
+          </div>
+        ) : activeSection === 'webhooks' ? (
+          <div className="config-general-card">
+            <div className="config-general-header">
+              <h2 className="config-general-title">Webhooks</h2>
+              <button
+                type="button"
+                className="config-refresh-btn"
+                disabled={refreshingWebhook}
+                onClick={() => fetchWebhookStatus(true)}
+              >
+                <i className={`bi bi-arrow-clockwise ${refreshingWebhook ? 'spinner-border spinner-border-sm' : ''}`}></i>
+                <span>{refreshingWebhook ? 'Refreshing...' : 'Refresh'}</span>
+              </button>
+            </div>
+
+            <div className="config-webhooks-grid">
+              <div className="config-webhook-box">
+                <div className="config-webhook-box-title">Webhook Status</div>
+                <div>
+                  <span
+                    className={`config-webhook-badge ${
+                      webhookStatus?.status === 'success'
+                        ? 'green'
+                        : webhookStatus?.status === 'failed'
+                        ? 'red'
+                        : 'amber'
+                    }`}
+                  >
+                    {webhookStatus?.status || 'idle'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="config-webhook-box">
+                <div className="config-webhook-box-title">Last Webhook Received</div>
+                <div className="config-webhook-box-value">
+                  {webhookStatus?.lastWebhookReceivedAt ? formatHealthDate(webhookStatus.lastWebhookReceivedAt) : 'Never'}
+                </div>
+              </div>
+
+              <div className="config-webhook-box">
+                <div className="config-webhook-box-title">Last Event Type</div>
+                <div className="config-webhook-box-value">
+                  {webhookStatus?.lastEventType || '—'}
+                </div>
+              </div>
+
+              <div className="config-webhook-box">
+                <div className="config-webhook-box-title">Last HTTP Status</div>
+                <div className="config-webhook-box-value">
+                  {webhookStatus?.lastHttpStatus ?? '—'}
+                </div>
+              </div>
+
+              <div className="config-webhook-box config-webhook-box--full">
+                <div className="config-webhook-box-title">Last Error</div>
+                <div
+                  className="config-webhook-box-value"
+                  style={{ color: webhookStatus?.lastError ? '#dc2626' : '#475569' }}
+                >
+                  {webhookStatus?.lastError || '—'}
+                </div>
+              </div>
+
+              <div className="config-webhook-box">
+                <div className="config-webhook-box-title">Webhook Callback URL</div>
+                <div className="config-webhook-box-value" style={{ wordBreak: 'break-all' }}>
+                  {webhookStatus?.webhookCallbackUrl || '—'}
+                </div>
+              </div>
+
+              <div className="config-webhook-box">
+                <div className="config-webhook-box-title">Webhook Verify Token</div>
+                <div className="config-webhook-box-value" style={{ wordBreak: 'break-all' }}>
+                  {webhookStatus?.webhookVerifyToken || '—'}
+                </div>
+              </div>
+            </div>
+
+            <p className="config-webhook-note">
+              These values are configured on the Meta Platform page.
+            </p>
           </div>
         ) : (
           <div className="config-detail-card">

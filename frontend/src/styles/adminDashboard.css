@@ -1650,4 +1650,73 @@
   margin: 10px 0 0 0;
 }
 
+/* ── Webhooks Status Grid View ── */
+.config-webhooks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 767.98px) {
+  .config-webhooks-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.config-webhook-box {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.config-webhook-box--full {
+  grid-column: 1 / -1;
+}
+
+.config-webhook-box-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 14px;
+}
+
+.config-webhook-box-value {
+  font-size: 14px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.config-webhook-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+.config-webhook-badge.green {
+  background: #10b981;
+}
+
+.config-webhook-badge.red {
+  background: #ef4444;
+}
+
+.config-webhook-badge.amber {
+  background: #f59e0b;
+}
+
+.config-webhook-note {
+  font-size: 13px;
+  color: #64748b;
+  margin: 16px 0 0 0;
+}
+
+
 

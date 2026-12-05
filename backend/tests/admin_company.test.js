@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as adminService from '../src/modules/admin/admin.service.js';
+import { recordWebhookAttempt } from '../src/modules/webhooks/webhooks.controller.js';
 
 describe('Super Admin All Company Module', () => {
   const uniqueSuffix = Date.now();
@@ -137,6 +138,19 @@ describe('Super Admin All Company Module', () => {
     assert.ok(health.scheduler && health.scheduler.status);
     assert.ok(health.queue && typeof health.queue.failedJobs === 'number');
     assert.ok(health.backup && health.backup.status);
+
+    recordWebhookAttempt({
+      status: 'success',
+      httpStatus: 200,
+      eventType: 'whatsapp_business_account',
+      error: null
+    });
+    const whStatus = await adminService.getWebhookStatus();
+    assert.strictEqual(whStatus.status, 'success');
+    assert.strictEqual(whStatus.lastEventType, 'whatsapp_business_account');
+    assert.strictEqual(whStatus.lastHttpStatus, 200);
+    assert.ok(whStatus.webhookCallbackUrl);
+    assert.ok(whStatus.webhookVerifyToken);
   });
 
   it('6. deletes company tenant cleanly via deleteBusiness', async () => {

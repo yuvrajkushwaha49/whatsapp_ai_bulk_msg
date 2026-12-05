@@ -389,4 +389,13 @@ router.get('/system-health', async (req, res, next) => {
   }
 });
 
+router.get('/webhooks-status', async (req, res, next) => {
+  try {
+    const webhookStatus = await adminService.getWebhookStatus();
+    res.json({ success: true, data: webhookStatus });
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;

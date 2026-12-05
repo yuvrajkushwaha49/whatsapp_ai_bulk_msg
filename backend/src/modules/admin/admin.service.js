@@ -6,6 +6,8 @@ import fs from 'fs';
 import path from 'path';
 import Redis from 'ioredis';
 import { getSchedulerHealthStatus } from '../../services/campaignScheduler.js';
+import { getWebhookTelemetry } from '../webhooks/webhooks.controller.js';
+import { getPlatformMetaConfig } from './platformMeta.service.js';
 import { signAccessToken } from '../../utils/jwt.js';
 import * as authService from '../auth/auth.service.js';
 
@@ -2396,6 +2398,59 @@ export async function getSystemHealthStatus() {
   };
 }
 
+export async function getWebhookStatus() {
+  const [telemetry, metaConfig] = await Promise.all([
+    Promise.resolve(getWebhookTelemetry()),
+    getPlatformMetaConfig().catch(() => ({}))
+  ]);
+
+  let lastReceivedAt = telemetry.lastReceivedAt || null;
+  let lastEventType = telemetry.lastEventType || null;
+  let lastHttpStatus = telemetry.lastHttpStatus ?? null;
+  let lastError = telemetry.lastError || null;
+  let status = telemetry.status || null;
+
+  if (!lastReceivedAt) {
+    try {
+      if (isUsingFallback()) {
+        const store = getMemoryStore();
+        const events = store.webhook_events || [];
+        const latest = events[events.length - 1];
+        if (latest) {
+          lastReceivedAt = latest.created_at || latest.processed_at || null;
+          lastEventType = latest.event_type || 'whatsapp_business_account';
+          lastError = latest.error || null;
+          lastHttpStatus = latest.error ? 500 : 200;
+          status = latest.error ? 'failed' : 'success';
+        }
+      } else {
+        const rows = await executeQuery(
+          'SELECT event_type, processed, error, created_at FROM webhook_events ORDER BY id DESC LIMIT 1'
+        );
+        const latest = rows?.[0];
+        if (latest) {
+          lastReceivedAt = latest.created_at ? new Date(latest.created_at).toISOString() : null;
+          lastEventType = latest.event_type || 'whatsapp_business_account';
+          lastError = latest.error || null;
+          lastHttpStatus = latest.error ? 500 : 200;
+          status = latest.error ? 'failed' : 'success';
+        }
+      }
+    } catch (_) {}
+  }
+
+  return {
+    checkedAt: new Date().toISOString(),
+    status: status || 'idle',
+    lastWebhookReceivedAt: lastReceivedAt,
+    lastEventType,
+    lastHttpStatus,
+    lastError,
+    webhookCallbackUrl: metaConfig?.webhookCallbackUrl || '',
+    webhookVerifyToken: metaConfig?.webhookVerifyToken || ''
+  };
+}
+
 export default {
   getSuperAdminDashboard,
   listAllBusinesses,
@@ -2428,5 +2483,6 @@ export default {
   deleteContactRequest,
   getPlatformSettings,
   savePlatformSettings,
-  getSystemHealthStatus
+  getSystemHealthStatus,
+  getWebhookStatus
 };
