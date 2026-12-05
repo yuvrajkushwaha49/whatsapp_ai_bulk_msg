@@ -380,7 +380,10 @@ export default function AdminTenants() {
             <div className="company-search-wrap">
               <i className="bi bi-search"></i>
               <input
+                id="company-search-input"
+                name="companySearch"
                 type="text"
+                aria-label="Search companies by name or email"
                 className="company-search-input"
                 placeholder="Search by name or email"
                 value={search}
@@ -389,6 +392,9 @@ export default function AdminTenants() {
             </div>
 
             <select
+              id="company-status-filter"
+              name="statusFilter"
+              aria-label="Filter companies by status"
               className="form-select company-filter-select"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -400,6 +406,9 @@ export default function AdminTenants() {
             </select>
 
             <select
+              id="company-verification-filter"
+              name="verificationFilter"
+              aria-label="Filter companies by email verification"
               className="form-select company-filter-select"
               value={verificationFilter}
               onChange={(e) => setVerificationFilter(e.target.value)}
@@ -494,6 +503,7 @@ export default function AdminTenants() {
                               target="_blank"
                               rel="noreferrer"
                               className="company-website-link"
+                              title={b.website}
                             >
                               {b.website}
                             </a>
@@ -582,10 +592,12 @@ export default function AdminTenants() {
                   : `Showing ${startIndex + 1} to ${endIndex} of ${totalItems} companies`}
               </span>
               <div className="d-flex align-items-center gap-2">
-                <span>Rows:</span>
+                <label htmlFor="company-rows-select" className="mb-0">Rows:</label>
                 <select
+                  id="company-rows-select"
+                  name="pageSize"
                   className="form-select form-select-sm"
-                  style={{ width: '72px' }}
+                  style={{ width: '74px' }}
                   value={pageSize}
                   onChange={(e) => setPageSize(Number(e.target.value))}
                 >
@@ -790,12 +802,14 @@ export default function AdminTenants() {
                     </div>
 
                     <div className="col-md-6">
-                      <label className="form-label fw-semibold small text-muted">
+                      <label htmlFor="company-gst-input" className="form-label fw-semibold small text-muted">
                         GST Number <span className="text-danger">*</span>
                       </label>
                       <input
+                        id="company-gst-input"
+                        name="gstNumber"
                         type="text"
-                        className="form-control text-uppercase font-monospace"
+                        className="form-control font-monospace company-gst-input"
                         placeholder="e.g. 03AAGCA5095C1Z1"
                         value={companyForm.gstNumber}
                         onChange={(e) => setCompanyForm({ ...companyForm, gstNumber: e.target.value })}

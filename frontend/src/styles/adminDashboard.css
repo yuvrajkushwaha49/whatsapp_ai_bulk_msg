@@ -759,7 +759,7 @@
 /* Modal Backdrop */
 .admin-modal-backdrop-show {
   background-color: rgba(0, 0, 0, 0.5);
-  z-index: 1060;
+  z-index: 1065;
 }
 
 /* Alert / Feedback Banner */
@@ -953,28 +953,28 @@
 
 .company-search-wrap {
   position: relative;
-  min-width: 240px;
-  max-width: 300px;
-  flex: 1 1 240px;
+  width: 260px;
+  max-width: 100%;
+  flex: 0 1 260px;
 }
 
 .company-search-wrap i {
   position: absolute;
-  left: 0.85rem;
+  left: 12px;
   top: 50%;
   transform: translateY(-50%);
   color: #94a3b8;
-  font-size: 0.95rem;
+  font-size: 14px;
   pointer-events: none;
 }
 
 .company-search-input {
   width: 100%;
-  height: 40px;
-  padding: 0.45rem 0.85rem 0.45rem 2.35rem;
+  height: 38px;
+  padding: 6px 12px 6px 34px;
   border: 1px solid #cbd5e1;
   border-radius: 7px;
-  font-size: 0.94rem;
+  font-size: 14px;
   color: #1e293b;
   outline: none;
   background: #ffffff;
@@ -986,14 +986,16 @@
 }
 
 .company-filter-select {
-  height: 40px;
-  padding: 0.4rem 2rem 0.4rem 0.85rem;
+  width: auto !important;
+  flex: 0 0 auto;
+  height: 38px;
+  padding: 6px 32px 6px 12px;
   border: 1px solid #cbd5e1;
   border-radius: 7px;
-  font-size: 0.94rem;
+  font-size: 14px;
   color: #334155;
   background-color: #ffffff;
-  min-width: 160px;
+  min-width: 155px;
 }
 
 .company-filter-select:focus {
@@ -1003,28 +1005,46 @@
 
 .company-table {
   width: 100%;
-  min-width: 1180px;
+  min-width: 920px;
   margin-bottom: 0;
-  font-size: 0.95rem;
+  font-size: 13px;
 }
 
 .company-table thead th {
   background: #f8fafc;
   color: #334155;
   font-weight: 700;
-  font-size: 0.88rem;
-  padding: 0.95rem 1rem;
+  font-size: 12.5px;
+  padding: 11px 7px;
   border-top: 1px solid #f1f5f9;
   border-bottom: 1px solid #e2e8f0;
   white-space: nowrap;
 }
 
 .company-table tbody td {
-  padding: 1rem 1rem;
+  padding: 11px 7px;
   border-bottom: 1px solid #f1f5f9;
   vertical-align: middle;
   color: #334155;
-  font-size: 0.94rem;
+  font-size: 13px;
+}
+
+.company-table th:last-child,
+.company-table td:last-child {
+  position: sticky;
+  right: 0;
+  background: #ffffff;
+  border-left: 1px solid #e2e8f0;
+  box-shadow: -4px 0 10px rgba(15, 23, 42, 0.05);
+  z-index: 2;
+}
+
+.company-table thead th:last-child {
+  background: #f8fafc;
+}
+
+.company-table tbody tr:hover td:last-child {
+  background: #f8fafc;
 }
 
 .company-table tbody tr:hover {
@@ -1032,8 +1052,8 @@
 }
 
 .company-logo-thumb {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border-radius: 8px;
   object-fit: contain;
   border: 1px solid #e2e8f0;
@@ -1042,14 +1062,14 @@
 }
 
 .company-logo-fallback {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border-radius: 8px;
   background: #ecfdf5;
   border: 1px solid #a7f3d0;
   color: #059669;
   font-weight: 700;
-  font-size: 1rem;
+  font-size: 15px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1058,7 +1078,7 @@
 .company-name-link {
   color: #10b981;
   font-weight: 600;
-  font-size: 0.98rem;
+  font-size: 14.5px;
   cursor: pointer;
   text-decoration: none;
   display: inline-block;
@@ -1074,8 +1094,10 @@
   color: #334155;
   text-decoration: none;
   display: inline-block;
-  max-width: 220px;
-  word-break: break-word;
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1.35;
 }
 
@@ -1084,15 +1106,23 @@
   text-decoration: underline;
 }
 
+.company-gst-input {
+  text-transform: uppercase;
+}
+
+.company-gst-input::placeholder {
+  text-transform: none;
+}
+
 .company-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.25rem 0.65rem;
+  padding: 3px 9px;
   border-radius: 5px;
-  font-size: 0.8rem;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
@@ -1112,30 +1142,31 @@
 }
 
 .company-activity-time {
-  font-size: 0.82rem;
+  font-size: 12px;
   color: #64748b;
-  margin-top: 0.25rem;
+  margin-top: 3px;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
 .company-created-cell {
-  font-size: 0.88rem;
+  font-size: 12.5px;
   color: #475569;
   line-height: 1.35;
-  min-width: 105px;
+  min-width: 96px;
 }
 
 .company-actions-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 0.7rem;
+  gap: 8px;
 }
 
 .company-action-icon-btn {
   background: transparent;
   border: none;
-  padding: 0.28rem;
-  font-size: 1.08rem;
+  padding: 4px;
+  font-size: 16px;
   cursor: pointer;
   line-height: 1;
   border-radius: 6px;
@@ -1154,7 +1185,7 @@
 .company-action-icon-btn.delete { color: #ef4444; }
 
 .company-pagination-bar {
-  padding: 1rem 1.5rem;
+  padding: 14px 20px;
   background: #ffffff;
   border-top: 1px solid #f1f5f9;
   display: flex;
@@ -1162,19 +1193,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  font-size: 0.92rem;
+  font-size: 13.5px;
   color: #64748b;
 }
 
 .company-page-btn {
   min-width: 34px;
   height: 34px;
-  padding: 0 0.65rem;
+  padding: 0 10px;
   border: 1px solid #e2e8f0;
   background: #ffffff;
   color: #475569;
   border-radius: 6px;
-  font-size: 0.9rem;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;

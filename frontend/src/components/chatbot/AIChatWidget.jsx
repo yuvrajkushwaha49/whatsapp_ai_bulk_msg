@@ -153,7 +153,7 @@ export default function AIChatWidget() {
   };
 
   return (
-    <div className="ai-chat-root position-fixed bottom-0 end-0 p-3" style={{ zIndex: 1060 }}>
+    <div className="ai-chat-root position-fixed bottom-0 end-0 p-3" style={{ zIndex: 1040, right: '6px' }}>
       {/* Floating Chat Launcher Button */}
       {!isOpen && (
         <button

@@ -700,17 +700,21 @@ export default function AdminBusinessDetail() {
         </p>
 
         <div className="mb-3">
-          <label className="cd-toggle-switch mb-2">
-            <input
-              type="checkbox"
-              checked={automationEnabled}
-              disabled={savingFeatures}
-              onChange={(e) => handleToggleAutomationFeature(e.target.checked)}
-            />
-            <span className="cd-toggle-slider"></span>
-          </label>
-          <div className="fw-semibold text-dark" style={{ fontSize: '0.92rem' }}>
-            Automation messages
+          <div className="cd-feature-header-row">
+            <label className="cd-toggle-switch" htmlFor="feature-automation-toggle">
+              <input
+                id="feature-automation-toggle"
+                name="automation_enabled"
+                type="checkbox"
+                checked={automationEnabled}
+                disabled={savingFeatures}
+                onChange={(e) => handleToggleAutomationFeature(e.target.checked)}
+              />
+              <span className="cd-toggle-slider"></span>
+            </label>
+            <label htmlFor="feature-automation-toggle" className="fw-semibold text-dark mb-0" style={{ fontSize: '14px', cursor: 'pointer' }}>
+              Automation messages
+            </label>
           </div>
           <div className="small text-muted mt-1">
             Lets the company admin build automatic WhatsApp conversations (product info, menus, questions) that offer customers a call back. Turning it off stops every automated conversation the company has running.
@@ -718,11 +722,14 @@ export default function AdminBusinessDetail() {
         </div>
 
         <div>
-          <label className="fw-semibold text-dark small d-block">Automations allowed</label>
+          <label htmlFor="automations-allowed-input" className="fw-semibold text-dark small d-block">Automations allowed</label>
           <div className="cd-limit-row">
             <input
+              id="automations-allowed-input"
+              name="automations_limit"
               type="number"
               min="0"
+              max="1000"
               className="cd-limit-input"
               value={automationsLimit}
               onChange={(e) => setAutomationsLimit(e.target.value)}
