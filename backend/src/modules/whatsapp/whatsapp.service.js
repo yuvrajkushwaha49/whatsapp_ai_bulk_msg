@@ -492,7 +492,9 @@ export async function getMetaDirectBillingStatus(businessId, accountId) {
     throw err;
   }
 
-  const metaBillingUrl = 'https://business.facebook.com/billing_hub/payment_settings';
+  const metaBillingUrl = account.waba_id
+    ? `https://business.facebook.com/latest/billing_hub/accounts/details/?asset_id=${encodeURIComponent(account.waba_id)}`
+    : 'https://business.facebook.com/latest/billing_hub/accounts/';
   const baseResult = {
     billingMode: 'CLIENT_DIRECT_META',
     billingLabel: 'Direct to Meta (Client Business Account)',

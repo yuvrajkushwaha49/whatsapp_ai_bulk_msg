@@ -502,7 +502,11 @@ export default function WhatsAppAccounts() {
             </div>
           </div>
           <a
-            href="https://business.facebook.com/billing_hub/payment_settings"
+            href={
+              (accounts.find((a) => a.is_primary) || accounts[0])?.waba_id
+                ? `https://business.facebook.com/latest/billing_hub/accounts/details/?asset_id=${encodeURIComponent((accounts.find((a) => a.is_primary) || accounts[0]).waba_id)}`
+                : 'https://business.facebook.com/latest/billing_hub/accounts/'
+            }
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-success btn-sm fw-semibold flex-shrink-0 d-inline-flex align-items-center gap-1 px-3 py-2"

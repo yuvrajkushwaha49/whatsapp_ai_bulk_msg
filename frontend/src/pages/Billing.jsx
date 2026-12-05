@@ -10,6 +10,7 @@ export default function Billing() {
   const [plans, setPlans] = useState([]);
   const [subscription, setSubscription] = useState(null);
   const [usage, setUsage] = useState(null);
+  const [primaryWabaId, setPrimaryWabaId] = useState('');
   const [loading, setLoading] = useState(true);
   const [upgradingId, setUpgradingId] = useState(null);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
@@ -21,10 +22,11 @@ export default function Billing() {
   const fetchBillingData = async () => {
     try {
       setLoading(true);
-      const [plansRes, subRes, usageRes] = await Promise.all([
+      const [plansRes, subRes, usageRes, waRes] = await Promise.all([
         api.get('/billing/plans').catch(() => ({ data: { success: false } })),
         api.get('/billing/subscription').catch(() => ({ data: { success: false } })),
-        api.get('/billing/usage').catch(() => ({ data: { success: false } }))
+        api.get('/billing/usage').catch(() => ({ data: { success: false } })),
+        api.get('/whatsapp/accounts').catch(() => ({ data: { success: false } }))
       ]);
 
       if (plansRes.data?.success && Array.isArray(plansRes.data.data)) {
@@ -35,6 +37,11 @@ export default function Billing() {
       }
       if (usageRes.data?.success && usageRes.data.data) {
         setUsage(usageRes.data.data);
+      }
+      if (waRes.data?.success && Array.isArray(waRes.data.data) && waRes.data.data.length > 0) {
+        const waList = waRes.data.data;
+        const primary = waList.find((a) => a.is_primary) || waList[0];
+        if (primary?.waba_id) setPrimaryWabaId(primary.waba_id);
       }
     } catch (err) {
       console.error('Failed to load billing details', err);
@@ -214,7 +221,11 @@ export default function Billing() {
             </div>
           </div>
           <a
-            href="https://business.facebook.com/billing_hub/payment_settings"
+            href={
+              primaryWabaId
+                ? `https://business.facebook.com/latest/billing_hub/accounts/details/?asset_id=${encodeURIComponent(primaryWabaId)}`
+                : 'https://business.facebook.com/latest/billing_hub/accounts/'
+            }
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-outline-success btn-sm fw-semibold flex-shrink-0 d-inline-flex align-items-center gap-1 px-3 py-2"
