@@ -493,6 +493,7 @@ export async function getMetaDirectBillingStatus(businessId, accountId) {
   }
 
   const existingBizId = account.meta_business_id ? String(account.meta_business_id).trim() : '';
+  const existingBizName = account.meta_business_name ? String(account.meta_business_name).trim() : '';
   const buildMetaBillingUrl = (bizId) =>
     bizId
       ? `https://business.facebook.com/latest/billing_hub/accounts/?business_id=${encodeURIComponent(bizId)}`
@@ -505,7 +506,7 @@ export async function getMetaDirectBillingStatus(businessId, accountId) {
     wabaId: account.waba_id || '',
     wabaName: account.display_name || account.verified_name || 'WhatsApp Business Account',
     metaBusinessId: existingBizId,
-    metaBusinessName: '',
+    metaBusinessName: existingBizName,
     currency: 'INR',
     ownershipType: 'CLIENT_OWNED',
     accountReviewStatus: account.status === 'connected' ? 'APPROVED' : 'PENDING',
@@ -535,14 +536,15 @@ export async function getMetaDirectBillingStatus(businessId, accountId) {
     if (resp.ok && data && !data.error) {
       const reviewStatus = data.account_review_status || baseResult.accountReviewStatus;
       const resolvedMetaBusinessId = String(
-        data.owner_business_info?.id || data.on_behalf_of_business_info?.id || existingBizId || ''
+        existingBizId || data.owner_business_info?.id || data.on_behalf_of_business_info?.id || ''
       ).trim();
       const resolvedMetaBusinessName =
-        data.owner_business_info?.name || data.on_behalf_of_business_info?.name || '';
+        existingBizName || data.owner_business_info?.name || data.on_behalf_of_business_info?.name || '';
 
       if (resolvedMetaBusinessId && resolvedMetaBusinessId !== existingBizId) {
         if (isUsingFallback()) {
           account.meta_business_id = resolvedMetaBusinessId;
+          if (resolvedMetaBusinessName) account.meta_business_name = resolvedMetaBusinessName;
           saveMemoryStore();
         } else {
           executeQuery('UPDATE whatsapp_accounts SET meta_business_id = ? WHERE id = ?', [
@@ -568,6 +570,57 @@ export async function getMetaDirectBillingStatus(businessId, accountId) {
   } catch (_) {}
 
   return baseResult;
+}
+
+/**
+ * Update the linked Meta Business Portfolio ID for a WhatsApp Account so Billing Hub pre-selects it.
+ */
+export async function updateAccountMetaBusiness(businessId, accountId, { metaBusinessId = '', metaBusinessName = '' } = {}) {
+  const numBusinessId = Number(businessId);
+  const numAccountId = resolveAccountId(accountId);
+  if (!numAccountId || isNaN(numAccountId)) {
+    const err = new Error('WhatsApp Account not found or invalid identifier');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const cleanBizId = String(metaBusinessId || '').trim();
+  const cleanBizName = String(metaBusinessName || '').trim();
+  if (cleanBizId && !/^\d{6,30}$/.test(cleanBizId)) {
+    const err = new Error('Meta Business Portfolio ID must be numeric (e.g. 891192441364988)');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const account = store.whatsapp_accounts?.find(a => a.id === numAccountId && a.business_id === numBusinessId);
+    if (!account) {
+      const err = new Error('WhatsApp Account not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    account.meta_business_id = cleanBizId || null;
+    account.meta_business_name = cleanBizName || null;
+    account.updated_at = new Date();
+    saveMemoryStore();
+  } else {
+    const rows = await executeQuery(
+      'SELECT id FROM whatsapp_accounts WHERE id = ? AND business_id = ? LIMIT 1',
+      [numAccountId, numBusinessId]
+    );
+    if (!rows || rows.length === 0) {
+      const err = new Error('WhatsApp Account not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    await executeQuery(
+      'UPDATE whatsapp_accounts SET meta_business_id = ?, updated_at = NOW() WHERE id = ?',
+      [cleanBizId || null, numAccountId]
+    );
+  }
+
+  return getMetaDirectBillingStatus(numBusinessId, numAccountId);
 }
 
 /**

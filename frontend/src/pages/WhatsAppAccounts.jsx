@@ -55,6 +55,9 @@ export default function WhatsAppAccounts() {
   const [detectedMeta, setDetectedMeta] = useState(null);
   const [autoConnecting, setAutoConnecting] = useState(false);
   const [readiness, setReadiness] = useState(null);
+  const [editingPortfolio, setEditingPortfolio] = useState(false);
+  const [portfolioIdInput, setPortfolioIdInput] = useState('');
+  const [savingPortfolio, setSavingPortfolio] = useState(false);
 
   // Update Access Token Modal
   const [updateTokenModal, setUpdateTokenModal] = useState(null);
@@ -83,6 +86,31 @@ export default function WhatsAppAccounts() {
       setTokenUpdateError(err.response?.data?.message || err.response?.data?.error?.message || err.message || 'Failed to update token');
     } finally {
       setUpdatingToken(false);
+    }
+  };
+
+  const handleSavePortfolioId = async (e) => {
+    e.preventDefault();
+    const primaryAcc = accounts.find((a) => a.is_primary) || accounts[0];
+    if (!primaryAcc) return;
+    try {
+      setSavingPortfolio(true);
+      const targetId = primaryAcc.hash_id || encodeHashId(primaryAcc.id);
+      const res = await api.put(`/whatsapp/accounts/${targetId}/meta-business`, {
+        metaBusinessId: portfolioIdInput.trim()
+      });
+      if (res.data?.success) {
+        const updatedBizId = res.data.data?.metaBusinessId || '';
+        setAccounts((prev) =>
+          prev.map((item) => (item.id === primaryAcc.id ? { ...item, meta_business_id: updatedBizId } : item))
+        );
+        setEditingPortfolio(false);
+        setFeedback({ type: 'success', text: 'Meta Business Portfolio ID saved! Billing Hub will now pre-select this portfolio.' });
+      }
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to update Meta Business Portfolio ID' });
+    } finally {
+      setSavingPortfolio(false);
     }
   };
 
@@ -205,9 +233,14 @@ export default function WhatsAppAccounts() {
           api.get(`/whatsapp/accounts/${targetId}/billing-status`)
             .then((billRes) => {
               const bizId = billRes.data?.data?.metaBusinessId;
+              const bizName = billRes.data?.data?.metaBusinessName;
               if (bizId) {
                 setAccounts((prev) =>
-                  prev.map((item) => (item.id === primaryAcc.id ? { ...item, meta_business_id: bizId } : item))
+                  prev.map((item) =>
+                    item.id === primaryAcc.id
+                      ? { ...item, meta_business_id: bizId, meta_business_name: bizName || item.meta_business_name }
+                      : item
+                  )
                 );
               }
             })
@@ -512,7 +545,50 @@ export default function WhatsAppAccounts() {
                 Direct Meta Billing Active — You Pay Meta Directly
               </div>
               <div className="text-secondary" style={{ fontSize: '13px', lineHeight: 1.5 }}>
-                WhatsApp conversation &amp; template charges are billed directly to your own Meta Business Manager payment method (not through our wallet). Ensure a valid card is added in Meta Billing Hub to avoid delivery interruptions.
+                WhatsApp conversation &amp; template charges are billed directly to your own Meta Business Manager payment method (not through our wallet).
+                {(() => {
+                  const primaryAcc = accounts.find((a) => a.is_primary) || accounts[0];
+                  if (!primaryAcc) return null;
+                  return (
+                    <div className="mt-1 d-flex flex-wrap align-items-center gap-2">
+                      <span>
+                        <strong>Business Portfolio ID:</strong>{' '}
+                        <code>{primaryAcc.meta_business_id || 'Auto-detecting / Not set'}</code>
+                        {primaryAcc.meta_business_name ? ` (${primaryAcc.meta_business_name})` : ''}
+                      </span>
+                      <span>&middot;</span>
+                      <span>
+                        <strong>WABA ID:</strong> <code>{primaryAcc.waba_id || '—'}</code>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-link btn-sm p-0 text-success fw-semibold text-decoration-none"
+                        style={{ fontSize: '12.5px' }}
+                        onClick={() => {
+                          setPortfolioIdInput(primaryAcc.meta_business_id || '');
+                          setEditingPortfolio((v) => !v);
+                        }}
+                      >
+                        {editingPortfolio ? 'Cancel' : (primaryAcc.meta_business_id ? 'Change Portfolio ID' : 'Set Portfolio ID')}
+                      </button>
+                    </div>
+                  );
+                })()}
+                {editingPortfolio && (
+                  <form onSubmit={handleSavePortfolioId} className="mt-2 d-flex align-items-center gap-2 flex-wrap">
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      style={{ maxWidth: '240px' }}
+                      placeholder="Meta Business Portfolio ID (e.g. 891192441364988)"
+                      value={portfolioIdInput}
+                      onChange={(e) => setPortfolioIdInput(e.target.value)}
+                    />
+                    <button type="submit" className="btn btn-success btn-sm" disabled={savingPortfolio}>
+                      {savingPortfolio ? 'Saving...' : 'Save'}
+                    </button>
+                  </form>
+                )}
               </div>
             </div>
           </div>

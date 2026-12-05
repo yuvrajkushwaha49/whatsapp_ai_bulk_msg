@@ -30,6 +30,9 @@ export default function WhatsAppAccountDetail() {
   const [syncingTemplates, setSyncingTemplates] = useState(false);
   const [billingStatus, setBillingStatus] = useState(null);
   const [checkingBilling, setCheckingBilling] = useState(false);
+  const [editingPortfolio, setEditingPortfolio] = useState(false);
+  const [portfolioIdInput, setPortfolioIdInput] = useState('');
+  const [savingPortfolio, setSavingPortfolio] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
   const [copiedKey, setCopiedKey] = useState('');
 
@@ -128,6 +131,25 @@ export default function WhatsAppAccountDetail() {
       setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to refresh Meta billing status' });
     } finally {
       setCheckingBilling(false);
+    }
+  };
+
+  const handleSavePortfolio = async (e) => {
+    e.preventDefault();
+    try {
+      setSavingPortfolio(true);
+      const res = await api.put(`/whatsapp/accounts/${id}/meta-business`, {
+        metaBusinessId: portfolioIdInput.trim()
+      });
+      if (res.data?.success && res.data?.data) {
+        setBillingStatus(res.data.data);
+        setEditingPortfolio(false);
+        setFeedback({ type: 'success', text: 'Meta Business Portfolio ID saved! Billing Hub will now pre-select this portfolio.' });
+      }
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to save Business Portfolio ID' });
+    } finally {
+      setSavingPortfolio(false);
     }
   };
 
@@ -562,6 +584,36 @@ export default function WhatsAppAccountDetail() {
               <span className={`badge ${billingStatus?.accountReviewStatus === 'APPROVED' ? 'bg-success' : 'bg-warning text-dark'}`}>
                 {billingStatus?.accountReviewStatus || 'PENDING'}
               </span>
+            </div>
+            <div className="col-md-3 col-sm-6">
+              <div className="text-muted mb-1">Business Portfolio (Meta ID)</div>
+              <div className="fw-semibold text-dark d-flex align-items-center gap-2 flex-wrap">
+                <code>{billingStatus?.metaBusinessId || account?.meta_business_id || 'Not set'}</code>
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 text-success text-decoration-none"
+                  onClick={() => {
+                    setPortfolioIdInput(billingStatus?.metaBusinessId || account?.meta_business_id || '');
+                    setEditingPortfolio((v) => !v);
+                  }}
+                >
+                  {editingPortfolio ? 'Cancel' : 'Edit'}
+                </button>
+              </div>
+              {editingPortfolio && (
+                <form onSubmit={handleSavePortfolio} className="mt-2 d-flex align-items-center gap-1">
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    placeholder="Portfolio ID"
+                    value={portfolioIdInput}
+                    onChange={(e) => setPortfolioIdInput(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-success btn-sm" disabled={savingPortfolio}>
+                    Save
+                  </button>
+                </form>
+              )}
             </div>
             <div className="col-md-3 col-sm-6">
               <div className="text-muted mb-1">Tech Provider Credit Line</div>

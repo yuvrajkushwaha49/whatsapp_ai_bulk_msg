@@ -375,11 +375,21 @@ export async function getAccountBillingStatus(req, res, next) {
   }
 }
 
+export async function updateAccountMetaBusiness(req, res, next) {
+  try {
+    const result = await whatsappService.updateAccountMetaBusiness(req.businessId, req.params.id, req.body);
+    res.json({ success: true, message: 'Meta Business Portfolio ID updated successfully', data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   connect,
   listAccounts,
   getAccount,
   getAccountBillingStatus,
+  updateAccountMetaBusiness,
   updateAccountToken,
   listTemplates,
   getTemplate,
