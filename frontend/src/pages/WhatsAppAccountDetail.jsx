@@ -28,6 +28,8 @@ export default function WhatsAppAccountDetail() {
   const [verifying, setVerifying] = useState(false);
   const [settingPrimary, setSettingPrimary] = useState(false);
   const [syncingTemplates, setSyncingTemplates] = useState(false);
+  const [billingStatus, setBillingStatus] = useState(null);
+  const [checkingBilling, setCheckingBilling] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
   const [copiedKey, setCopiedKey] = useState('');
 
@@ -94,17 +96,38 @@ export default function WhatsAppAccountDetail() {
     try {
       setLoading(true);
       setError('');
-      const res = await api.get(`/whatsapp/accounts/${id}`);
+      const [res, billRes] = await Promise.all([
+        api.get(`/whatsapp/accounts/${id}`),
+        api.get(`/whatsapp/accounts/${id}/billing-status`).catch(() => ({ data: null }))
+      ]);
       if (res.data?.success && res.data?.data) {
         setAccount(res.data.data);
       } else {
         setError(res.data?.message || 'Failed to load WhatsApp Account details');
+      }
+      if (billRes.data?.success && billRes.data?.data) {
+        setBillingStatus(billRes.data.data);
       }
     } catch (err) {
       console.error('Failed to load WhatsApp account detail:', err);
       setError(err.response?.data?.message || 'WhatsApp Account not found or unauthorized');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCheckBilling = async () => {
+    try {
+      setCheckingBilling(true);
+      const res = await api.get(`/whatsapp/accounts/${id}/billing-status`);
+      if (res.data?.success && res.data?.data) {
+        setBillingStatus(res.data.data);
+        setFeedback({ type: 'success', text: 'Meta Direct Billing status refreshed.' });
+      }
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to refresh Meta billing status' });
+    } finally {
+      setCheckingBilling(false);
     }
   };
 
@@ -481,6 +504,64 @@ export default function WhatsAppAccountDetail() {
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Direct Meta Billing Card (Client Pays Meta Directly) */}
+      <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: '14px' }}>
+        <div className="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <h6 className="mb-0 fw-bold d-flex align-items-center gap-2">
+            <i className="bi bi-credit-card-fill text-success"></i>
+            <span>Meta Direct Billing (Owner Payment Method)</span>
+          </h6>
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-outline-success btn-sm"
+              onClick={handleCheckBilling}
+              disabled={checkingBilling}
+            >
+              <i className={`bi bi-arrow-clockwise me-1 ${checkingBilling ? 'spin' : ''}`}></i>
+              {checkingBilling ? 'Checking...' : 'Check Billing Status'}
+            </button>
+            <a
+              href={billingStatus?.metaBillingUrl || 'https://business.facebook.com/billing_hub/payment_settings'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-success btn-sm"
+            >
+              <i className="bi bi-box-arrow-up-right me-1"></i>
+              Open Meta Billing Hub
+            </a>
+          </div>
+        </div>
+        <div className="card-body p-3">
+          <div className="row g-3 small">
+            <div className="col-md-3 col-sm-6">
+              <div className="text-muted mb-1">Billing Mode</div>
+              <span className="badge bg-success-subtle text-success border border-success-subtle">
+                {billingStatus?.billingLabel || 'Direct to Meta (Client Business Account)'}
+              </span>
+            </div>
+            <div className="col-md-3 col-sm-6">
+              <div className="text-muted mb-1">WABA Ownership &amp; Currency</div>
+              <div className="fw-semibold text-dark">
+                {billingStatus?.ownershipType || 'CLIENT_OWNED'} ({billingStatus?.currency || 'INR'})
+              </div>
+            </div>
+            <div className="col-md-3 col-sm-6">
+              <div className="text-muted mb-1">Account Review Status</div>
+              <span className={`badge ${billingStatus?.accountReviewStatus === 'APPROVED' ? 'bg-success' : 'bg-warning text-dark'}`}>
+                {billingStatus?.accountReviewStatus || 'PENDING'}
+              </span>
+            </div>
+            <div className="col-md-3 col-sm-6">
+              <div className="text-muted mb-1">Tech Provider Credit Line</div>
+              <div className="fw-semibold text-dark">
+                {billingStatus?.creditLineShared ? 'Shared' : 'Not Shared (Owner Pays Meta)'}
               </div>
             </div>
           </div>

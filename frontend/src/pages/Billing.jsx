@@ -189,6 +189,41 @@ export default function Billing() {
           </div>
         </div>
 
+        {/* Direct Meta Conversation Billing Notice */}
+        <div
+          className="mb-4 p-3 rounded-3 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3"
+          style={{
+            background: '#f8fafc',
+            border: '1px solid #cbd5e1'
+          }}
+        >
+          <div className="d-flex align-items-start gap-3">
+            <div
+              className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+              style={{ width: '38px', height: '38px', background: '#0f172a', color: '#fff', fontSize: '1rem' }}
+            >
+              <i className="bi bi-meta"></i>
+            </div>
+            <div>
+              <div className="fw-bold text-dark" style={{ fontSize: '14.5px' }}>
+                2-Layer Billing: SaaS Plan (Platform) + Direct Meta Card (WhatsApp Conversations)
+              </div>
+              <div className="text-secondary" style={{ fontSize: '13px', lineHeight: 1.5 }}>
+                Your subscription below covers platform software usage. Official WhatsApp template &amp; conversation fees are charged directly by Meta to your own Meta Business Manager payment method.
+              </div>
+            </div>
+          </div>
+          <a
+            href="https://business.facebook.com/billing_hub/payment_settings"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-outline-success btn-sm fw-semibold flex-shrink-0 d-inline-flex align-items-center gap-1 px-3 py-2"
+          >
+            <i className="bi bi-box-arrow-up-right"></i>
+            <span>Open Meta Billing Hub</span>
+          </a>
+        </div>
+
         {/* 2. Usage / Quota Metric Cards */}
         <div className="billing-metrics-row">
           {/* Card 1: Stored Audience Contacts */}

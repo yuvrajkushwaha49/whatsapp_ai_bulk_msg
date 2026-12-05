@@ -477,6 +477,41 @@ export default function WhatsAppAccounts() {
           )}
         </div>
 
+        {/* Direct Meta Billing Banner */}
+        <div
+          className="mb-4 p-3 rounded-3 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3"
+          style={{
+            background: '#f0fdf4',
+            border: '1px solid #bbf7d0'
+          }}
+        >
+          <div className="d-flex align-items-start gap-3">
+            <div
+              className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+              style={{ width: '40px', height: '40px', background: '#10b981', color: '#fff', fontSize: '1.1rem' }}
+            >
+              <i className="bi bi-credit-card-2-front-fill"></i>
+            </div>
+            <div>
+              <div className="fw-bold text-dark" style={{ fontSize: '14.5px' }}>
+                Direct Meta Billing Active — You Pay Meta Directly
+              </div>
+              <div className="text-secondary" style={{ fontSize: '13px', lineHeight: 1.5 }}>
+                WhatsApp conversation &amp; template charges are billed directly to your own Meta Business Manager payment method (not through our wallet). Ensure a valid card is added in Meta Billing Hub to avoid delivery interruptions.
+              </div>
+            </div>
+          </div>
+          <a
+            href="https://business.facebook.com/billing_hub/payment_settings"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-success btn-sm fw-semibold flex-shrink-0 d-inline-flex align-items-center gap-1 px-3 py-2"
+          >
+            <i className="bi bi-box-arrow-up-right"></i>
+            <span>Manage Meta Payment Method</span>
+          </a>
+        </div>
+
         {/* 4 Metric / KPI Cards (Matching Reference Image) */}
         <div className="wa-kpi-grid">
           {/* 1. Connected Accounts */}

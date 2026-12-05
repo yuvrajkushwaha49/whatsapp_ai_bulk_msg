@@ -366,10 +366,20 @@ export async function updateAccountToken(req, res, next) {
   }
 }
 
+export async function getAccountBillingStatus(req, res, next) {
+  try {
+    const result = await whatsappService.getMetaDirectBillingStatus(req.businessId, req.params.id);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   connect,
   listAccounts,
   getAccount,
+  getAccountBillingStatus,
   updateAccountToken,
   listTemplates,
   getTemplate,

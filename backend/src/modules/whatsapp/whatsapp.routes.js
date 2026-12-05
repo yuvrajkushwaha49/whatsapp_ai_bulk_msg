@@ -25,6 +25,7 @@ router.post('/accounts/system-user/bulk-connect', requireRole(['owner', 'admin',
 router.post('/connect', requireRole(['owner', 'admin', 'marketer']), whatsappController.connect);
 router.get('/accounts', whatsappController.listAccounts);
 router.get('/accounts/:id', whatsappController.getAccount);
+router.get('/accounts/:id/billing-status', whatsappController.getAccountBillingStatus);
 router.post('/accounts/:id/verify', requireRole(['owner', 'admin', 'marketer']), whatsappController.verifyAccount);
 router.post('/accounts/:id/reconnect', requireRole(['owner', 'admin', 'marketer']), whatsappController.verifyAccount);
 router.post('/accounts/:id/primary', requireRole(['owner', 'admin', 'marketer']), whatsappController.setPrimaryAccount);

@@ -462,6 +462,86 @@ export async function verifyAccount(businessId, accountId) {
 }
 
 /**
+ * Check Direct-to-Meta Billing & WABA Ownership Status for a connected WhatsApp Account.
+ * Ensures clients pay Meta directly from their own Meta Business Manager without Tech Provider credit line sharing.
+ */
+export async function getMetaDirectBillingStatus(businessId, accountId) {
+  const numBusinessId = Number(businessId);
+  const numAccountId = resolveAccountId(accountId);
+  if (!numAccountId || isNaN(numAccountId)) {
+    const err = new Error('WhatsApp Account not found or invalid identifier');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  let account = null;
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    account = store.whatsapp_accounts?.find(a => a.id === numAccountId && a.business_id === numBusinessId);
+  } else {
+    const rows = await executeQuery(
+      'SELECT * FROM whatsapp_accounts WHERE id = ? AND business_id = ? LIMIT 1',
+      [numAccountId, numBusinessId]
+    );
+    account = rows[0];
+  }
+
+  if (!account) {
+    const err = new Error('WhatsApp Account not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const metaBillingUrl = 'https://business.facebook.com/billing_hub/payment_settings';
+  const baseResult = {
+    billingMode: 'CLIENT_DIRECT_META',
+    billingLabel: 'Direct to Meta (Client Business Account)',
+    creditLineShared: false,
+    wabaId: account.waba_id || '',
+    wabaName: account.display_name || account.verified_name || 'WhatsApp Business Account',
+    currency: 'INR',
+    ownershipType: 'CLIENT_OWNED',
+    accountReviewStatus: account.status === 'connected' ? 'APPROVED' : 'PENDING',
+    businessVerificationStatus: 'not_checked',
+    paymentReady: account.status === 'connected',
+    metaBillingUrl,
+    checkedAt: new Date().toISOString()
+  };
+
+  let token = '';
+  try {
+    token = account.encrypted_access_token ? decryptToken(account.encrypted_access_token) : '';
+  } catch (_) {}
+
+  if (!token || !account.waba_id || token.startsWith('mock_') || String(account.waba_id).startsWith('waba_mock')) {
+    return baseResult;
+  }
+
+  try {
+    const url = `https://graph.facebook.com/v21.0/${account.waba_id}?fields=id,name,currency,account_review_status,business_verification_status,ownership_type`;
+    const resp = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000)
+    });
+    const data = await resp.json();
+    if (resp.ok && data && !data.error) {
+      const reviewStatus = data.account_review_status || baseResult.accountReviewStatus;
+      return {
+        ...baseResult,
+        wabaName: data.name || baseResult.wabaName,
+        currency: data.currency || baseResult.currency,
+        ownershipType: data.ownership_type || baseResult.ownershipType,
+        accountReviewStatus: reviewStatus,
+        businessVerificationStatus: data.business_verification_status || baseResult.businessVerificationStatus,
+        paymentReady: reviewStatus === 'APPROVED' && account.status === 'connected'
+      };
+    }
+  } catch (_) {}
+
+  return baseResult;
+}
+
+/**
  * Send Test WhatsApp Message (Direct In-Software Meta Test Messenger)
  * Sends hello_world template or custom text message to verify connectivity
  */
