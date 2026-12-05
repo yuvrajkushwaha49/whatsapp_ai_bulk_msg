@@ -57,6 +57,7 @@ import AdminAiSupport from './pages/admin/AdminAiSupport';
 import AdminPlatformUsers from './pages/admin/AdminPlatformUsers';
 import AdminContactRequests from './pages/admin/AdminContactRequests';
 import AdminConfigurations from './pages/admin/AdminConfigurations';
+import AdminAddCompany from './pages/admin/AdminAddCompany';
 
 import WhatsAppOAuthCallback from './pages/WhatsAppOAuthCallback';
 import PrivacyPolicy from './pages/PrivacyPolicy';
@@ -417,6 +418,7 @@ export default function App() {
         <Route path="businesses" element={<AdminTenants />} />
         <Route path="businesses/:id" element={<AdminBusinessDetail />} />
         <Route path="business-list" element={<AdminTenants />} />
+        <Route path="companies/add" element={<AdminAddCompany />} />
         <Route path="numbers" element={<AdminNumbers />} />
         <Route path="billing" element={<AdminBilling />} />
         <Route path="logs" element={<AdminLogs />} />

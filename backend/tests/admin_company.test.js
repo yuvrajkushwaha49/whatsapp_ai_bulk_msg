@@ -123,4 +123,28 @@ describe('Super Admin All Company Module', () => {
     const found = list.find(b => Number(b.id) === Number(createdBizId));
     assert.strictEqual(found, undefined);
   });
+
+  it('7. creates company using only Add Company page fields (auto-generates owner name & password)', async () => {
+    const autoCreated = await adminService.createBusinessWithOwner({
+      companyName: `AutoOwner Co ${uniqueSuffix}`,
+      email: `auto-${uniqueSuffix}@example.in`,
+      phone: '9876501234',
+      gstNumber: '27aabcu9603r1z5',
+      website: 'https://example.com',
+      logoUrl: '/api/uploads/company-logos/sample.png',
+      address: '10 MG Road',
+      country: 'India',
+      state: 'Maharashtra',
+      city: 'Pune',
+      postalCode: '411001',
+      description: 'Quick company provision'
+    });
+
+    assert.ok(autoCreated.business?.id);
+    assert.strictEqual(autoCreated.owner.name, `AutoOwner Co ${uniqueSuffix}`);
+    assert.strictEqual(autoCreated.owner.email, `auto-${uniqueSuffix}@example.in`);
+    assert.ok(autoCreated.generatedPassword && autoCreated.generatedPassword.startsWith('Pass@'));
+
+    await adminService.deleteBusiness(autoCreated.business.id);
+  });
 });

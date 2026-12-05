@@ -1,6 +1,7 @@
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import logger from '../../utils/logger.js';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { signAccessToken } from '../../utils/jwt.js';
 import * as authService from '../auth/auth.service.js';
 
@@ -1457,9 +1458,10 @@ export async function createBusinessWithOwner(payload = {}) {
   const resolvedDescription = payload.description ? String(payload.description).trim() : null;
   const resolvedTimezone = payload.timezone || 'Asia/Kolkata';
 
-  const resolvedOwnerName = String(payload.ownerName || payload.name || '').trim();
+  const resolvedOwnerName = String(payload.ownerName || payload.name || resolvedBusinessName).trim();
   const resolvedOwnerEmail = String(payload.ownerEmail || payload.email || resolvedCompanyEmail).trim();
-  const resolvedPassword = String(payload.password || '').trim();
+  const explicitPassword = String(payload.password || '').trim();
+  const resolvedPassword = explicitPassword || `Pass@${crypto.randomBytes(4).toString('hex')}!`;
 
   const missingFields = [];
   if (!resolvedBusinessName) missingFields.push('Company Name');
@@ -1472,9 +1474,6 @@ export async function createBusinessWithOwner(payload = {}) {
   if (!resolvedState) missingFields.push('State');
   if (!resolvedCity) missingFields.push('City');
   if (!resolvedPostalCode) missingFields.push('Postal Code');
-  if (!resolvedOwnerName) missingFields.push('Owner Full Name');
-  if (!resolvedOwnerEmail) missingFields.push('Owner Login Email');
-  if (!resolvedPassword) missingFields.push('Initial Login Password');
 
   if (missingFields.length > 0) {
     const error = new Error(`Please fill in required fields: ${missingFields.join(', ')}`);
@@ -1537,7 +1536,8 @@ export async function createBusinessWithOwner(payload = {}) {
 
   return {
     business: { ...result.business, ...companyFields },
-    owner: result.user
+    owner: result.user,
+    generatedPassword: explicitPassword ? null : resolvedPassword
   };
 }
 

@@ -17,7 +17,7 @@ const ADMIN_NAV_SECTIONS = [
     title: 'COMPANIES',
     items: [
       { to: '/admin/tenants', icon: 'bi-building', name: 'All Companies', key: 'all-companies' },
-      { to: '/admin/tenants?action=add', icon: 'bi-plus-lg', name: 'Add Company', key: 'add-company' }
+      { to: '/admin/companies/add', icon: 'bi-plus-lg', name: 'Add Company', key: 'add-company' }
     ]
   },
   {
@@ -76,7 +76,7 @@ function isNavItemActive(item, location) {
     );
   }
   if (item.key === 'add-company') {
-    return (path === '/admin/tenants' || path === '/admin/businesses') && isAddAction;
+    return path === '/admin/companies/add' || ((path === '/admin/tenants' || path === '/admin/businesses') && isAddAction);
   }
   if (item.key === 'payment-list') {
     return path === '/admin/billing' && !isAddAction;

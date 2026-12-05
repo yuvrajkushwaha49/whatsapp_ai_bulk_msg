@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useOutletContext, useNavigate, useSearchParams } from 'react-router-dom';
+import { useOutletContext, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import api from '../../services/api';
 import AiwavoHeader from '../../components/AiwavoHeader';
 import { COUNTRY_OPTIONS, INDIAN_STATES, resolveCompanyLogoUrl } from './companyConstants';
@@ -66,6 +66,7 @@ function formatCreatedDate(dateInput) {
 export default function AdminTenants() {
   const { onToggleSidebar } = useOutletContext() || {};
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [businesses, setBusinesses] = useState([]);
@@ -103,13 +104,17 @@ export default function AdminTenants() {
 
   useEffect(() => {
     fetchTenants();
+    if (location.state?.feedback?.text) {
+      setFeedback(location.state.feedback);
+      window.history.replaceState({}, document.title);
+    }
   }, []);
 
   useEffect(() => {
     if (searchParams.get('action') === 'add') {
-      openAddModal();
+      navigate('/admin/companies/add', { replace: true });
     }
-  }, [searchParams]);
+  }, [searchParams, navigate]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -377,7 +382,7 @@ export default function AdminTenants() {
               <button
                 type="button"
                 className="company-btn-add"
-                onClick={openAddModal}
+                onClick={() => navigate('/admin/companies/add')}
               >
                 <i className="bi bi-plus-lg"></i>
                 <span>Add Company</span>
