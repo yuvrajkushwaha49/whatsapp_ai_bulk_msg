@@ -127,6 +127,16 @@ router.patch('/businesses/:id', async (req, res, next) => {
   }
 });
 
+// Delete company tenant
+router.delete('/businesses/:id', async (req, res, next) => {
+  try {
+    const result = await adminService.deleteBusiness(req.params.id);
+    res.json({ success: true, message: 'Company deleted successfully', data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Reset tenant owner password
 router.post('/businesses/:id/reset-owner-password', async (req, res, next) => {
   try {

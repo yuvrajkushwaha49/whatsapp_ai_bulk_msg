@@ -19,10 +19,49 @@ const INITIAL_FORM_STATE = {
   postalCode: '',
   description: '',
   timezone: 'Asia/Kolkata',
+  status: 'active',
   name: '',
   ownerEmail: '',
   password: ''
 };
+
+function formatRelativeActivity(dateInput) {
+  if (!dateInput) return '—';
+  const diffMs = Math.max(0, Date.now() - new Date(dateInput).getTime());
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins} min${mins > 1 ? 's' : ''} ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} day${days > 1 ? 's' : ''} ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months} month${months > 1 ? 's' : ''} ago`;
+  const years = Math.floor(months / 12);
+  return `${years} year${years > 1 ? 's' : ''} ago`;
+}
+
+function isRecentlyActive(biz) {
+  if (biz.status !== 'active') return false;
+  const ref = biz.last_activity_at || biz.updated_at || biz.created_at;
+  if (!ref) return false;
+  const diffDays = (Date.now() - new Date(ref).getTime()) / (1000 * 60 * 60 * 24);
+  return diffDays <= 14;
+}
+
+function formatCreatedDate(dateInput) {
+  if (!dateInput) return '—';
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+}
 
 export default function AdminTenants() {
   const { onToggleSidebar } = useOutletContext() || {};
@@ -31,22 +70,27 @@ export default function AdminTenants() {
   const [businesses, setBusinesses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [verificationFilter, setVerificationFilter] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
-  // Create Company & Owner modal
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newBusinessForm, setNewBusinessForm] = useState(INITIAL_FORM_STATE);
+  // Add / Edit Company Modal State
+  const [modalMode, setModalMode] = useState(null); // null | 'add' | 'edit'
+  const [editingBizId, setEditingBizId] = useState(null);
+  const [companyForm, setCompanyForm] = useState(INITIAL_FORM_STATE);
   const [sameAsCompanyEmail, setSameAsCompanyEmail] = useState(true);
   const [modalError, setModalError] = useState('');
   const [uploadingLogo, setUploadingLogo] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [savingCompany, setSavingCompany] = useState(false);
 
   const fetchTenants = async () => {
     try {
       setLoading(true);
       const res = await api.get('/admin/businesses');
       if (res.data?.success) {
-        setBusinesses(res.data.data);
+        setBusinesses(res.data.data || []);
       }
     } catch (err) {
       console.error('Failed to load companies', err);
@@ -60,6 +104,48 @@ export default function AdminTenants() {
     fetchTenants();
   }, []);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, statusFilter, verificationFilter, pageSize]);
+
+  const openAddModal = () => {
+    setModalMode('add');
+    setEditingBizId(null);
+    setCompanyForm(INITIAL_FORM_STATE);
+    setSameAsCompanyEmail(true);
+    setModalError('');
+  };
+
+  const openEditModal = (biz) => {
+    setModalMode('edit');
+    setEditingBizId(biz.id);
+    setCompanyForm({
+      ...INITIAL_FORM_STATE,
+      businessName: biz.name || '',
+      companyEmail: biz.email || biz.owner_email || '',
+      phone: biz.phone || '',
+      gstNumber: biz.gst_number || '',
+      website: biz.website || '',
+      logoUrl: biz.logo_url || '',
+      address: biz.address || '',
+      country: biz.country || 'India',
+      state: biz.state || '',
+      city: biz.city || '',
+      postalCode: biz.postal_code || '',
+      description: biz.description || '',
+      timezone: biz.timezone || 'Asia/Kolkata',
+      status: biz.status || 'active'
+    });
+    setModalError('');
+  };
+
+  const handleCloseModal = () => {
+    if (savingCompany || uploadingLogo) return;
+    setModalMode(null);
+    setEditingBizId(null);
+    setModalError('');
+  };
+
   const handleToggleStatus = async (bizId, currentStatus) => {
     const newStatus = currentStatus === 'active' ? 'suspended' : 'active';
     if (!window.confirm(`Are you sure you want to change company status to "${newStatus}"?`)) return;
@@ -67,9 +153,26 @@ export default function AdminTenants() {
     try {
       await api.patch(`/admin/businesses/${bizId}/status`, { status: newStatus });
       setFeedback({ type: 'success', text: `Company status updated to ${newStatus}` });
-      fetchTenants();
+      await fetchTenants();
     } catch (err) {
       setFeedback({ type: 'danger', text: 'Failed to update company status' });
+    }
+  };
+
+  const handleDeleteCompany = async (biz) => {
+    if (!window.confirm(`Are you sure you want to permanently delete "${biz.name}" and all its associated tenant users?`)) {
+      return;
+    }
+
+    try {
+      await api.delete(`/admin/businesses/${biz.id}`);
+      setFeedback({ type: 'success', text: `Company "${biz.name}" deleted successfully.` });
+      await fetchTenants();
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        text: err.response?.data?.message || 'Failed to delete company'
+      });
     }
   };
 
@@ -87,7 +190,7 @@ export default function AdminTenants() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       if (res.data?.success && res.data?.data?.url) {
-        setNewBusinessForm(prev => ({ ...prev, logoUrl: res.data.data.url }));
+        setCompanyForm(prev => ({ ...prev, logoUrl: res.data.data.url }));
       }
     } catch (err) {
       setModalError(err.response?.data?.message || 'Failed to upload company logo. Supported: PNG, JPG, WEBP, SVG.');
@@ -97,100 +200,144 @@ export default function AdminTenants() {
     }
   };
 
-  const handleCloseAddModal = () => {
-    if (creating || uploadingLogo) return;
-    setShowAddModal(false);
-    setModalError('');
-  };
-
-  const handleCreateBusiness = async (e) => {
+  const handleSaveCompany = async (e) => {
     e.preventDefault();
     setModalError('');
 
+    const isAdd = modalMode === 'add';
     const effectiveOwnerEmail = sameAsCompanyEmail
-      ? newBusinessForm.companyEmail
-      : newBusinessForm.ownerEmail;
+      ? companyForm.companyEmail
+      : companyForm.ownerEmail;
 
     if (
-      !newBusinessForm.businessName.trim() ||
-      !newBusinessForm.companyEmail.trim() ||
-      !newBusinessForm.phone.trim() ||
-      !newBusinessForm.gstNumber.trim() ||
-      !newBusinessForm.logoUrl.trim() ||
-      !newBusinessForm.address.trim() ||
-      !newBusinessForm.country.trim() ||
-      !newBusinessForm.state.trim() ||
-      !newBusinessForm.city.trim() ||
-      !newBusinessForm.postalCode.trim() ||
-      !newBusinessForm.name.trim() ||
-      !effectiveOwnerEmail.trim() ||
-      !newBusinessForm.password.trim()
+      !companyForm.businessName.trim() ||
+      !companyForm.companyEmail.trim() ||
+      !companyForm.phone.trim() ||
+      !companyForm.gstNumber.trim() ||
+      !companyForm.logoUrl.trim() ||
+      !companyForm.address.trim() ||
+      !companyForm.country.trim() ||
+      !companyForm.state.trim() ||
+      !companyForm.city.trim() ||
+      !companyForm.postalCode.trim()
     ) {
-      setModalError('Please fill in all required (*) fields including Company Logo.');
+      setModalError('Please fill in all required (*) Company fields including Company Logo.');
       return;
     }
 
-    setCreating(true);
+    if (isAdd && (!companyForm.name.trim() || !effectiveOwnerEmail.trim() || !companyForm.password.trim())) {
+      setModalError('Please fill in Owner Full Name, Owner Login Email, and Initial Password.');
+      return;
+    }
+
+    setSavingCompany(true);
     setFeedback({ type: '', text: '' });
     try {
-      const payload = {
-        companyName: newBusinessForm.businessName.trim(),
-        businessName: newBusinessForm.businessName.trim(),
-        companyEmail: newBusinessForm.companyEmail.trim(),
-        email: newBusinessForm.companyEmail.trim(),
-        phone: newBusinessForm.phone.trim(),
-        gstNumber: newBusinessForm.gstNumber.trim().toUpperCase(),
-        website: newBusinessForm.website.trim(),
-        logoUrl: newBusinessForm.logoUrl.trim(),
-        address: newBusinessForm.address.trim(),
-        country: newBusinessForm.country.trim(),
-        state: newBusinessForm.state.trim(),
-        city: newBusinessForm.city.trim(),
-        postalCode: newBusinessForm.postalCode.trim(),
-        description: newBusinessForm.description.trim(),
-        timezone: newBusinessForm.timezone,
-        name: newBusinessForm.name.trim(),
-        ownerEmail: effectiveOwnerEmail.trim(),
-        password: newBusinessForm.password
+      const commonPayload = {
+        companyName: companyForm.businessName.trim(),
+        businessName: companyForm.businessName.trim(),
+        name: isAdd ? companyForm.name.trim() : companyForm.businessName.trim(),
+        companyEmail: companyForm.companyEmail.trim(),
+        email: companyForm.companyEmail.trim(),
+        phone: companyForm.phone.trim(),
+        gstNumber: companyForm.gstNumber.trim().toUpperCase(),
+        gst_number: companyForm.gstNumber.trim().toUpperCase(),
+        website: companyForm.website.trim(),
+        logoUrl: companyForm.logoUrl.trim(),
+        logo_url: companyForm.logoUrl.trim(),
+        address: companyForm.address.trim(),
+        country: companyForm.country.trim(),
+        state: companyForm.state.trim(),
+        city: companyForm.city.trim(),
+        postalCode: companyForm.postalCode.trim(),
+        postal_code: companyForm.postalCode.trim(),
+        description: companyForm.description.trim(),
+        timezone: companyForm.timezone,
+        status: companyForm.status
       };
 
-      const res = await api.post('/admin/businesses', payload);
-      if (res.data?.success) {
-        setFeedback({
-          type: 'success',
-          text: `🎉 Company "${payload.companyName}" created! Owner Login: ${payload.ownerEmail}`
+      if (isAdd) {
+        const res = await api.post('/admin/businesses', {
+          ...commonPayload,
+          ownerName: companyForm.name.trim(),
+          ownerEmail: effectiveOwnerEmail.trim(),
+          password: companyForm.password
         });
-        setShowAddModal(false);
-        setNewBusinessForm(INITIAL_FORM_STATE);
-        setSameAsCompanyEmail(true);
-        await fetchTenants();
+        if (res.data?.success) {
+          setFeedback({
+            type: 'success',
+            text: `🎉 Company "${commonPayload.companyName}" created! Owner Login: ${effectiveOwnerEmail.trim()}`
+          });
+          setModalMode(null);
+          await fetchTenants();
+        }
+      } else {
+        const res = await api.patch(`/admin/businesses/${editingBizId}`, commonPayload);
+        if (res.data?.success) {
+          setFeedback({
+            type: 'success',
+            text: `Company "${commonPayload.companyName}" updated successfully.`
+          });
+          setModalMode(null);
+          await fetchTenants();
+        }
       }
     } catch (err) {
-      setModalError(err.response?.data?.message || 'Failed to create company and owner account.');
+      setModalError(err.response?.data?.message || 'Failed to save company details.');
     } finally {
-      setCreating(false);
+      setSavingCompany(false);
     }
   };
 
+  // Filtered list
   const filteredBusinesses = businesses.filter(b => {
-    const q = search.toLowerCase();
-    return (
+    const q = search.toLowerCase().trim();
+    const matchesSearch = !q || (
       (b.name && b.name.toLowerCase().includes(q)) ||
-      (b.slug && b.slug.toLowerCase().includes(q)) ||
       (b.email && b.email.toLowerCase().includes(q)) ||
+      (b.owner_email && b.owner_email.toLowerCase().includes(q)) ||
       (b.phone && b.phone.toLowerCase().includes(q)) ||
       (b.gst_number && b.gst_number.toLowerCase().includes(q)) ||
-      (b.city && b.city.toLowerCase().includes(q)) ||
-      (b.owner_name && b.owner_name.toLowerCase().includes(q)) ||
-      (b.owner_email && b.owner_email.toLowerCase().includes(q))
+      (b.website && b.website.toLowerCase().includes(q)) ||
+      (b.city && b.city.toLowerCase().includes(q))
     );
+
+    const matchesStatus = statusFilter === 'ALL' || (b.status || '').toLowerCase() === statusFilter;
+
+    const isVerified = b.email_verified !== 0 && b.email_verified !== false;
+    const matchesVerification =
+      verificationFilter === 'ALL' ||
+      (verificationFilter === 'verified' && isVerified) ||
+      (verificationFilter === 'unverified' && !isVerified);
+
+    return matchesSearch && matchesStatus && matchesVerification;
   });
+
+  // Pagination calculations
+  const totalItems = filteredBusinesses.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalItems);
+  const paginatedBusinesses = filteredBusinesses.slice(startIndex, endIndex);
+
+  const visiblePageNumbers = () => {
+    const pages = [];
+    const maxButtons = 5;
+    let start = Math.max(1, safePage - 2);
+    let end = Math.min(totalPages, start + maxButtons - 1);
+    if (end - start < maxButtons - 1) {
+      start = Math.max(1, end - maxButtons + 1);
+    }
+    for (let i = start; i <= end; i++) pages.push(i);
+    return pages;
+  };
 
   return (
     <div>
       <AiwavoHeader
         title="All Company"
-        subtitle="Master Company Directory, Business Profiles, and Account Provisioning"
+        subtitle="Master Company Directory, Business Profiles, Verification & Account Control"
         onToggleSidebar={onToggleSidebar}
       />
 
@@ -202,192 +349,316 @@ export default function AdminTenants() {
           </div>
         )}
 
-        <div className="cf-card">
-          <div className="cf-card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div className="company-dir-card">
+          {/* Card Header */}
+          <div className="company-dir-top">
             <div>
-              <h5 className="mb-0 fw-bold">All Company ({businesses.length})</h5>
-              <small className="text-muted">Manage all registered companies, GST/location profiles, owners, and access</small>
+              <h5 className="company-dir-heading">Companies ({totalItems})</h5>
             </div>
             <div className="d-flex align-items-center gap-2">
-              <div className="input-group input-group-sm admin-search-input-box">
-                <span className="input-group-text bg-white border-end-0">
-                  <i className="bi bi-search text-muted"></i>
-                </span>
-                <input
-                  type="text"
-                  className="form-control border-start-0"
-                  placeholder="Search companies, GST, city or owners..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
               <button
+                type="button"
                 className="btn btn-outline-secondary btn-sm"
                 onClick={fetchTenants}
-                title="Refresh"
+                title="Refresh Companies"
               >
                 <i className="bi bi-arrow-clockwise"></i>
               </button>
               <button
-                className="btn btn-primary btn-sm d-flex align-items-center gap-2 shadow-xs"
-                onClick={() => {
-                  setModalError('');
-                  setShowAddModal(true);
-                }}
+                type="button"
+                className="company-btn-add"
+                onClick={openAddModal}
               >
-                <i className="bi bi-plus-circle-fill"></i>
+                <i className="bi bi-plus-lg"></i>
                 <span>Add Company</span>
               </button>
             </div>
           </div>
 
+          {/* Search & Filter Row */}
+          <div className="company-filter-row">
+            <div className="company-search-wrap">
+              <i className="bi bi-search"></i>
+              <input
+                type="text"
+                className="company-search-input"
+                placeholder="Search by name or email"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <select
+              className="form-select company-filter-select"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+              <option value="pending">Pending</option>
+            </select>
+
+            <select
+              className="form-select company-filter-select"
+              value={verificationFilter}
+              onChange={(e) => setVerificationFilter(e.target.value)}
+            >
+              <option value="ALL">All Verification</option>
+              <option value="verified">Verified</option>
+              <option value="unverified">Pending</option>
+            </select>
+          </div>
+
+          {/* Companies Table */}
           <div className="table-responsive">
-            <table className="table cf-table align-middle">
+            <table className="table company-table align-middle">
               <thead>
                 <tr>
-                  <th>Company</th>
-                  <th>Contact & Location</th>
-                  <th>Primary Owner</th>
-                  <th>Users</th>
-                  <th>Plan</th>
+                  <th style={{ width: '64px' }}>Logo</th>
+                  <th>Company Name</th>
+                  <th>Email</th>
+                  <th>Phone</th>
+                  <th>GST Number</th>
+                  <th>Website</th>
+                  <th>Email Verification</th>
                   <th>Status</th>
-                  <th>Joined Date</th>
-                  <th className="text-end">Actions</th>
+                  <th>Last Activity</th>
+                  <th>Created</th>
+                  <th className="text-center">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="8" className="text-center py-5">
-                      <div className="spinner-border text-primary" role="status"></div>
+                    <td colSpan="11" className="text-center py-5">
+                      <div className="spinner-border text-success" role="status"></div>
                     </td>
                   </tr>
-                ) : filteredBusinesses.length === 0 ? (
+                ) : paginatedBusinesses.length === 0 ? (
                   <tr>
-                    <td colSpan="8" className="text-center py-5 text-muted">
-                      No companies found matching "{search}"
+                    <td colSpan="11" className="text-center py-5 text-muted">
+                      No companies found matching your filters.
                     </td>
                   </tr>
                 ) : (
-                  filteredBusinesses.map(b => (
-                    <tr key={b.id}>
-                      <td>
-                        <div className="d-flex align-items-center gap-2">
+                  paginatedBusinesses.map(b => {
+                    const emailDisplay = b.email || b.owner_email || '—';
+                    const isVerified = b.email_verified !== 0 && b.email_verified !== false;
+                    const activityActive = isRecentlyActive(b);
+                    const lastActDate = b.last_activity_at || b.updated_at || b.created_at;
+                    const statusLower = (b.status || 'active').toLowerCase();
+                    const statusLabel = statusLower.charAt(0).toUpperCase() + statusLower.slice(1);
+                    const statusColor = statusLower === 'active' ? 'green' : statusLower === 'pending' ? 'amber' : 'red';
+                    const websiteHref = b.website
+                      ? (/^https?:\/\//i.test(b.website) ? b.website : `https://${b.website}`)
+                      : '';
+
+                    return (
+                      <tr key={b.id}>
+                        <td>
                           {b.logo_url ? (
                             <img
                               src={resolveCompanyLogoUrl(b.logo_url)}
                               alt={b.name}
-                              style={{
-                                width: '38px',
-                                height: '38px',
-                                borderRadius: '8px',
-                                objectFit: 'cover',
-                                border: '1px solid #e2e8f0',
-                                flexShrink: 0
-                              }}
+                              className="company-logo-thumb"
                             />
                           ) : (
-                            <div
-                              className="d-flex align-items-center justify-content-center bg-light border text-primary fw-bold"
-                              style={{ width: '38px', height: '38px', borderRadius: '8px', flexShrink: 0 }}
-                            >
-                              <i className="bi bi-building"></i>
+                            <div className="company-logo-fallback">
+                              {(b.name || 'C').charAt(0).toUpperCase()}
                             </div>
                           )}
-                          <div>
-                            <div
-                              className="fw-semibold text-dark cursor-pointer text-primary-hover"
-                              role="button"
-                              onClick={() => navigate(`/admin/businesses/${b.id}`)}
-                              title="Click to view company details"
+                        </td>
+
+                        <td>
+                          <span
+                            className="company-name-link"
+                            role="button"
+                            onClick={() => navigate(`/admin/businesses/${b.id}`)}
+                            title="View Company Details"
+                          >
+                            {b.name}
+                          </span>
+                        </td>
+
+                        <td>{emailDisplay}</td>
+
+                        <td className="text-nowrap">{b.phone || '—'}</td>
+
+                        <td className="font-monospace text-nowrap">{b.gst_number || '—'}</td>
+
+                        <td>
+                          {websiteHref ? (
+                            <a
+                              href={websiteHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="company-website-link"
                             >
-                              {b.name} <i className="bi bi-arrow-up-right small text-muted"></i>
-                            </div>
-                            <div className="small text-muted">
-                              {b.gst_number ? (
-                                <span className="font-monospace">GST: {b.gst_number}</span>
-                              ) : (
-                                <code>{b.slug}</code>
-                              )}
+                              {b.website}
+                            </a>
+                          ) : '—'}
+                        </td>
+
+                        <td>
+                          <span className={`company-pill ${isVerified ? 'green' : 'amber'}`}>
+                            {isVerified ? 'Verified' : 'Pending'}
+                          </span>
+                        </td>
+
+                        <td>
+                          <span className={`company-pill ${statusColor}`}>
+                            {statusLabel}
+                          </span>
+                        </td>
+
+                        <td>
+                          <div>
+                            <span className={`company-pill ${activityActive ? 'green' : 'red'}`}>
+                              {activityActive ? 'Active' : 'Inactive'}
+                            </span>
+                            <div className="company-activity-time">
+                              {formatRelativeActivity(lastActDate)}
                             </div>
                           </div>
-                        </div>
-                      </td>
-                      <td>
-                        <div className="small text-dark">{b.email || b.owner_email || '—'}</div>
-                        <div className="small text-muted">
-                          {b.phone ? `${b.phone}` : 'No phone'}
-                          {(b.city || b.state) ? ` • ${[b.city, b.state].filter(Boolean).join(', ')}` : ''}
-                        </div>
-                      </td>
-                      <td>
-                        <div className="fw-semibold text-dark small">{b.owner_name || 'N/A'}</div>
-                        <div className="small text-muted">{b.owner_email || 'N/A'}</div>
-                      </td>
-                      <td>
-                        <span className="badge bg-light text-dark border">
-                          {b.userCount || 1} Users
-                        </span>
-                      </td>
-                      <td>
-                        <span className="badge bg-primary-subtle text-primary">
-                          {b.planName}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`badge-status badge-${b.status}`}>
-                          {b.status}
-                        </span>
-                      </td>
-                      <td className="small text-muted">
-                        {new Date(b.created_at).toLocaleDateString()}
-                      </td>
-                      <td className="text-end">
-                        <button
-                          onClick={() => navigate(`/admin/businesses/${b.id}`)}
-                          className="btn btn-sm btn-outline-primary me-2"
-                          title="View Company Details & Settings"
-                        >
-                          Details
-                        </button>
-                        <button
-                          onClick={() => handleToggleStatus(b.id, b.status)}
-                          className={`btn btn-sm ${b.status === 'active' ? 'btn-outline-danger' : 'btn-outline-success'}`}
-                        >
-                          {b.status === 'active' ? 'Suspend' : 'Activate'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+
+                        <td>
+                          <div className="company-created-cell">
+                            {formatCreatedDate(b.created_at)}
+                          </div>
+                        </td>
+
+                        <td className="text-center">
+                          <div className="company-actions-wrap">
+                            <button
+                              type="button"
+                              className="company-action-icon-btn view"
+                              onClick={() => navigate(`/admin/businesses/${b.id}`)}
+                              title="View Company"
+                            >
+                              <i className="bi bi-eye"></i>
+                            </button>
+                            <button
+                              type="button"
+                              className="company-action-icon-btn edit"
+                              onClick={() => openEditModal(b)}
+                              title="Edit Company"
+                            >
+                              <i className="bi bi-pencil"></i>
+                            </button>
+                            <button
+                              type="button"
+                              className={`company-action-icon-btn ${statusLower === 'active' ? 'pause' : 'play'}`}
+                              onClick={() => handleToggleStatus(b.id, b.status)}
+                              title={statusLower === 'active' ? 'Suspend Company' : 'Activate Company'}
+                            >
+                              <i className={`bi ${statusLower === 'active' ? 'bi-pause' : 'bi-play-fill'}`}></i>
+                            </button>
+                            <button
+                              type="button"
+                              className="company-action-icon-btn delete"
+                              onClick={() => handleDeleteCompany(b)}
+                              title="Delete Company"
+                            >
+                              <i className="bi bi-trash"></i>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
+
+          {/* Pagination Footer */}
+          <div className="company-pagination-bar">
+            <div className="d-flex align-items-center gap-3 flex-wrap">
+              <span>
+                {totalItems === 0
+                  ? 'Showing 0 companies'
+                  : `Showing ${startIndex + 1} to ${endIndex} of ${totalItems} companies`}
+              </span>
+              <div className="d-flex align-items-center gap-2">
+                <span>Rows:</span>
+                <select
+                  className="form-select form-select-sm"
+                  style={{ width: '72px' }}
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="d-flex align-items-center gap-1">
+              <button
+                type="button"
+                className="company-page-btn"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              >
+                <i className="bi bi-chevron-left"></i>
+              </button>
+
+              {visiblePageNumbers().map(pageNum => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  className={`company-page-btn ${safePage === pageNum ? 'active' : ''}`}
+                  onClick={() => setCurrentPage(pageNum)}
+                >
+                  {pageNum}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                className="company-page-btn"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              >
+                <i className="bi bi-chevron-right"></i>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Modal: Add Company */}
-      {showAddModal && (
+      {/* Modal: Add / Edit Company */}
+      {modalMode && (
         <div className="modal show d-block admin-modal-backdrop-show" tabIndex="-1">
           <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
             <div className="modal-content shadow-lg border-0 rounded-4 overflow-hidden">
-              <div className="modal-header bg-primary text-white py-3 px-4">
+              <div className="modal-header text-white py-3 px-4" style={{ background: '#10b981' }}>
                 <div className="d-flex align-items-center gap-2">
                   <i className="bi bi-buildings-fill fs-5"></i>
                   <div>
-                    <h5 className="modal-title fw-bold mb-0">Add Company</h5>
-                    <small className="text-white-50">Register a new company profile, billing/GST details, and primary owner account</small>
+                    <h5 className="modal-title fw-bold mb-0">
+                      {modalMode === 'add' ? 'Add Company' : `Edit Company: ${companyForm.businessName}`}
+                    </h5>
+                    <small className="text-white-50">
+                      {modalMode === 'add'
+                        ? 'Register a new company profile, GST/location details, and primary owner account'
+                        : 'Update company profile, GST, logo, contact and address details'}
+                    </small>
                   </div>
                 </div>
                 <button
                   type="button"
                   className="btn-close btn-close-white"
-                  disabled={creating}
-                  onClick={handleCloseAddModal}
+                  disabled={savingCompany}
+                  onClick={handleCloseModal}
                 ></button>
               </div>
 
-              <form onSubmit={handleCreateBusiness} className="d-flex flex-column overflow-hidden">
+              <form onSubmit={handleSaveCompany} className="d-flex flex-column overflow-hidden">
                 <div className="modal-body p-4" style={{ maxHeight: '72vh', overflowY: 'auto' }}>
                   {modalError && (
                     <div className="alert alert-danger py-2 px-3 small mb-3">
@@ -397,9 +668,8 @@ export default function AdminTenants() {
                   )}
 
                   <div className="row g-3">
-                    {/* Section 1: Company Details */}
                     <div className="col-12">
-                      <div className="d-flex align-items-center gap-2 text-primary fw-bold pb-2 border-bottom">
+                      <div className="d-flex align-items-center gap-2 text-success fw-bold pb-2 border-bottom">
                         <i className="bi bi-building"></i>
                         <span>Company Details</span>
                       </div>
@@ -415,9 +685,9 @@ export default function AdminTenants() {
                           className="d-flex align-items-center justify-content-center bg-white border rounded-3 overflow-hidden"
                           style={{ width: '64px', height: '64px', flexShrink: 0 }}
                         >
-                          {newBusinessForm.logoUrl ? (
+                          {companyForm.logoUrl ? (
                             <img
-                              src={resolveCompanyLogoUrl(newBusinessForm.logoUrl)}
+                              src={resolveCompanyLogoUrl(companyForm.logoUrl)}
                               alt="Company Logo Preview"
                               style={{ width: '100%', height: '100%', objectFit: 'contain' }}
                             />
@@ -427,7 +697,7 @@ export default function AdminTenants() {
                         </div>
                         <div className="flex-grow-1">
                           <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-                            <label className={`btn btn-sm btn-outline-primary mb-0 ${uploadingLogo ? 'disabled' : ''}`}>
+                            <label className={`btn btn-sm btn-outline-success mb-0 ${uploadingLogo ? 'disabled' : ''}`}>
                               {uploadingLogo ? (
                                 <>
                                   <span className="spinner-border spinner-border-sm me-1"></span>
@@ -436,23 +706,23 @@ export default function AdminTenants() {
                               ) : (
                                 <>
                                   <i className="bi bi-upload me-1"></i>
-                                  {newBusinessForm.logoUrl ? 'Change Logo' : 'Upload Logo'}
+                                  {companyForm.logoUrl ? 'Change Logo' : 'Upload Logo'}
                                 </>
                               )}
                               <input
                                 type="file"
                                 accept=".png,.jpg,.jpeg,.webp,.svg"
                                 className="d-none"
-                                disabled={creating || uploadingLogo}
+                                disabled={savingCompany || uploadingLogo}
                                 onChange={handleLogoUpload}
                               />
                             </label>
-                            {newBusinessForm.logoUrl && (
+                            {companyForm.logoUrl && (
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline-danger"
-                                disabled={creating}
-                                onClick={() => setNewBusinessForm(prev => ({ ...prev, logoUrl: '' }))}
+                                disabled={savingCompany}
+                                onClick={() => setCompanyForm(prev => ({ ...prev, logoUrl: '' }))}
                               >
                                 Remove
                               </button>
@@ -465,10 +735,10 @@ export default function AdminTenants() {
                             type="text"
                             className="form-control form-control-sm mt-1"
                             placeholder="Uploaded path or https://example.com/logo.png"
-                            value={newBusinessForm.logoUrl}
-                            onChange={(e) => setNewBusinessForm({ ...newBusinessForm, logoUrl: e.target.value })}
+                            value={companyForm.logoUrl}
+                            onChange={(e) => setCompanyForm({ ...companyForm, logoUrl: e.target.value })}
                             required
-                            disabled={creating}
+                            disabled={savingCompany}
                           />
                         </div>
                       </div>
@@ -481,11 +751,11 @@ export default function AdminTenants() {
                       <input
                         type="text"
                         className="form-control"
-                        placeholder="e.g. Acme Retail Pvt. Ltd."
-                        value={newBusinessForm.businessName}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, businessName: e.target.value })}
+                        placeholder="e.g. Arlak Biotech"
+                        value={companyForm.businessName}
+                        onChange={(e) => setCompanyForm({ ...companyForm, businessName: e.target.value })}
                         required
-                        disabled={creating}
+                        disabled={savingCompany}
                       />
                     </div>
 
@@ -496,11 +766,11 @@ export default function AdminTenants() {
                       <input
                         type="email"
                         className="form-control"
-                        placeholder="e.g. info@acmeretail.com"
-                        value={newBusinessForm.companyEmail}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, companyEmail: e.target.value })}
+                        placeholder="e.g. arlak.bdm@gmail.com"
+                        value={companyForm.companyEmail}
+                        onChange={(e) => setCompanyForm({ ...companyForm, companyEmail: e.target.value })}
                         required
-                        disabled={creating}
+                        disabled={savingCompany}
                       />
                     </div>
 
@@ -511,11 +781,11 @@ export default function AdminTenants() {
                       <input
                         type="tel"
                         className="form-control"
-                        placeholder="e.g. +91 98765 43210"
-                        value={newBusinessForm.phone}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, phone: e.target.value })}
+                        placeholder="e.g. 9316363636"
+                        value={companyForm.phone}
+                        onChange={(e) => setCompanyForm({ ...companyForm, phone: e.target.value })}
                         required
-                        disabled={creating}
+                        disabled={savingCompany}
                       />
                     </div>
 
@@ -526,11 +796,11 @@ export default function AdminTenants() {
                       <input
                         type="text"
                         className="form-control text-uppercase font-monospace"
-                        placeholder="e.g. 22AAAAA0000A1Z5"
-                        value={newBusinessForm.gstNumber}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, gstNumber: e.target.value })}
+                        placeholder="e.g. 03AAGCA5095C1Z1"
+                        value={companyForm.gstNumber}
+                        onChange={(e) => setCompanyForm({ ...companyForm, gstNumber: e.target.value })}
                         required
-                        disabled={creating}
+                        disabled={savingCompany}
                       />
                     </div>
 
@@ -539,10 +809,10 @@ export default function AdminTenants() {
                       <input
                         type="url"
                         className="form-control"
-                        placeholder="https://www.acmeretail.com"
-                        value={newBusinessForm.website}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, website: e.target.value })}
-                        disabled={creating}
+                        placeholder="https://www.company.com/"
+                        value={companyForm.website}
+                        onChange={(e) => setCompanyForm({ ...companyForm, website: e.target.value })}
+                        disabled={savingCompany}
                       />
                     </div>
 
@@ -550,9 +820,9 @@ export default function AdminTenants() {
                       <label className="form-label fw-semibold small text-muted">Timezone</label>
                       <select
                         className="form-select"
-                        value={newBusinessForm.timezone}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, timezone: e.target.value })}
-                        disabled={creating}
+                        value={companyForm.timezone}
+                        onChange={(e) => setCompanyForm({ ...companyForm, timezone: e.target.value })}
+                        disabled={savingCompany}
                       >
                         <option value="Asia/Kolkata">Asia/Kolkata (IST +5:30)</option>
                         <option value="Asia/Dubai">Asia/Dubai (GST +4:00)</option>
@@ -570,10 +840,10 @@ export default function AdminTenants() {
                         className="form-control"
                         rows="2"
                         placeholder="Street address, building, floor, landmark"
-                        value={newBusinessForm.address}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, address: e.target.value })}
+                        value={companyForm.address}
+                        onChange={(e) => setCompanyForm({ ...companyForm, address: e.target.value })}
                         required
-                        disabled={creating}
+                        disabled={savingCompany}
                       />
                     </div>
 
@@ -583,10 +853,10 @@ export default function AdminTenants() {
                       </label>
                       <select
                         className="form-select"
-                        value={newBusinessForm.country}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, country: e.target.value, state: '' })}
+                        value={companyForm.country}
+                        onChange={(e) => setCompanyForm({ ...companyForm, country: e.target.value, state: '' })}
                         required
-                        disabled={creating}
+                        disabled={savingCompany}
                       >
                         {COUNTRY_OPTIONS.map(c => (
                           <option key={c} value={c}>{c}</option>
@@ -598,13 +868,13 @@ export default function AdminTenants() {
                       <label className="form-label fw-semibold small text-muted">
                         State <span className="text-danger">*</span>
                       </label>
-                      {newBusinessForm.country === 'India' ? (
+                      {companyForm.country === 'India' ? (
                         <select
                           className="form-select"
-                          value={newBusinessForm.state}
-                          onChange={(e) => setNewBusinessForm({ ...newBusinessForm, state: e.target.value })}
+                          value={companyForm.state}
+                          onChange={(e) => setCompanyForm({ ...companyForm, state: e.target.value })}
                           required
-                          disabled={creating}
+                          disabled={savingCompany}
                         >
                           <option value="">Select State</option>
                           {INDIAN_STATES.map(s => (
@@ -616,10 +886,10 @@ export default function AdminTenants() {
                           type="text"
                           className="form-control"
                           placeholder="State / Province"
-                          value={newBusinessForm.state}
-                          onChange={(e) => setNewBusinessForm({ ...newBusinessForm, state: e.target.value })}
+                          value={companyForm.state}
+                          onChange={(e) => setCompanyForm({ ...companyForm, state: e.target.value })}
                           required
-                          disabled={creating}
+                          disabled={savingCompany}
                         />
                       )}
                     </div>
@@ -631,11 +901,11 @@ export default function AdminTenants() {
                       <input
                         type="text"
                         className="form-control"
-                        placeholder="e.g. Mumbai"
-                        value={newBusinessForm.city}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, city: e.target.value })}
+                        placeholder="e.g. Chandigarh"
+                        value={companyForm.city}
+                        onChange={(e) => setCompanyForm({ ...companyForm, city: e.target.value })}
                         required
-                        disabled={creating}
+                        disabled={savingCompany}
                       />
                     </div>
 
@@ -646,11 +916,11 @@ export default function AdminTenants() {
                       <input
                         type="text"
                         className="form-control"
-                        placeholder="e.g. 400001"
-                        value={newBusinessForm.postalCode}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, postalCode: e.target.value })}
+                        placeholder="e.g. 160002"
+                        value={companyForm.postalCode}
+                        onChange={(e) => setCompanyForm({ ...companyForm, postalCode: e.target.value })}
                         required
-                        disabled={creating}
+                        disabled={savingCompany}
                       />
                     </div>
 
@@ -660,93 +930,111 @@ export default function AdminTenants() {
                         className="form-control"
                         rows="2"
                         placeholder="Brief description about the company, industry, or notes..."
-                        value={newBusinessForm.description}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, description: e.target.value })}
-                        disabled={creating}
+                        value={companyForm.description}
+                        onChange={(e) => setCompanyForm({ ...companyForm, description: e.target.value })}
+                        disabled={savingCompany}
                       />
                     </div>
 
-                    {/* Section 2: Owner Account Details */}
-                    <div className="col-12 mt-4">
-                      <div className="d-flex align-items-center justify-content-between pb-2 border-bottom">
-                        <div className="d-flex align-items-center gap-2 text-primary fw-bold">
-                          <i className="bi bi-person-badge"></i>
-                          <span>Owner Login Credentials</span>
-                        </div>
-                        <div className="form-check form-switch mb-0">
-                          <input
-                            className="form-check-input"
-                            type="checkbox"
-                            id="sameAsCompanyEmailSwitch"
-                            checked={sameAsCompanyEmail}
-                            onChange={(e) => setSameAsCompanyEmail(e.target.checked)}
-                            disabled={creating}
-                          />
-                          <label className="form-check-label small text-muted" htmlFor="sameAsCompanyEmailSwitch">
-                            Owner email same as Company Email
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="col-md-6">
-                      <label className="form-label fw-semibold small text-muted">
-                        Owner Full Name <span className="text-danger">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="e.g. Rahul Sharma"
-                        value={newBusinessForm.name}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, name: e.target.value })}
-                        required
-                        disabled={creating}
-                      />
-                    </div>
-
-                    <div className="col-md-6">
-                      <label className="form-label fw-semibold small text-muted">
-                        Owner Login Email <span className="text-danger">*</span>
-                      </label>
-                      <input
-                        type="email"
-                        className="form-control"
-                        placeholder="e.g. rahul@acmeretail.com"
-                        value={sameAsCompanyEmail ? newBusinessForm.companyEmail : newBusinessForm.ownerEmail}
-                        onChange={(e) => setNewBusinessForm({ ...newBusinessForm, ownerEmail: e.target.value })}
-                        required
-                        disabled={creating || sameAsCompanyEmail}
-                      />
-                    </div>
-
-                    <div className="col-12">
-                      <label className="form-label fw-semibold small text-muted">
-                        Initial Login Password <span className="text-danger">*</span>
-                      </label>
-                      <div className="input-group">
-                        <input
-                          type="text"
-                          className="form-control font-monospace"
-                          placeholder="Set password (e.g. Rahul@12345)"
-                          value={newBusinessForm.password}
-                          onChange={(e) => setNewBusinessForm({ ...newBusinessForm, password: e.target.value })}
-                          required
-                          disabled={creating}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-outline-secondary btn-sm"
-                          disabled={creating}
-                          onClick={() => {
-                            const gen = 'Pass@' + Math.random().toString(36).slice(-6) + '!';
-                            setNewBusinessForm({ ...newBusinessForm, password: gen });
-                          }}
+                    {modalMode === 'edit' ? (
+                      <div className="col-md-6">
+                        <label className="form-label fw-semibold small text-muted">Company Status</label>
+                        <select
+                          className="form-select"
+                          value={companyForm.status}
+                          onChange={(e) => setCompanyForm({ ...companyForm, status: e.target.value })}
+                          disabled={savingCompany}
                         >
-                          Generate Random
-                        </button>
+                          <option value="active">Active</option>
+                          <option value="suspended">Suspended</option>
+                          <option value="pending">Pending</option>
+                        </select>
                       </div>
-                      <small className="text-muted">Share these login credentials with the company owner.</small>
-                    </div>
+                    ) : (
+                      <>
+                        {/* Section 2: Owner Account Details */}
+                        <div className="col-12 mt-4">
+                          <div className="d-flex align-items-center justify-content-between pb-2 border-bottom">
+                            <div className="d-flex align-items-center gap-2 text-success fw-bold">
+                              <i className="bi bi-person-badge"></i>
+                              <span>Owner Login Credentials</span>
+                            </div>
+                            <div className="form-check form-switch mb-0">
+                              <input
+                                className="form-check-input"
+                                type="checkbox"
+                                id="sameAsCompanyEmailSwitch"
+                                checked={sameAsCompanyEmail}
+                                onChange={(e) => setSameAsCompanyEmail(e.target.checked)}
+                                disabled={savingCompany}
+                              />
+                              <label className="form-check-label small text-muted" htmlFor="sameAsCompanyEmailSwitch">
+                                Owner email same as Company Email
+                              </label>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="col-md-6">
+                          <label className="form-label fw-semibold small text-muted">
+                            Owner Full Name <span className="text-danger">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            placeholder="e.g. Rahul Sharma"
+                            value={companyForm.name}
+                            onChange={(e) => setCompanyForm({ ...companyForm, name: e.target.value })}
+                            required
+                            disabled={savingCompany}
+                          />
+                        </div>
+
+                        <div className="col-md-6">
+                          <label className="form-label fw-semibold small text-muted">
+                            Owner Login Email <span className="text-danger">*</span>
+                          </label>
+                          <input
+                            type="email"
+                            className="form-control"
+                            placeholder="e.g. rahul@company.com"
+                            value={sameAsCompanyEmail ? companyForm.companyEmail : companyForm.ownerEmail}
+                            onChange={(e) => setCompanyForm({ ...companyForm, ownerEmail: e.target.value })}
+                            required
+                            disabled={savingCompany || sameAsCompanyEmail}
+                          />
+                        </div>
+
+                        <div className="col-12">
+                          <label className="form-label fw-semibold small text-muted">
+                            Initial Login Password <span className="text-danger">*</span>
+                          </label>
+                          <div className="input-group">
+                            <input
+                              type="text"
+                              className="form-control font-monospace"
+                              placeholder="Set password (e.g. Rahul@12345)"
+                              value={companyForm.password}
+                              onChange={(e) => setCompanyForm({ ...companyForm, password: e.target.value })}
+                              required
+                              disabled={savingCompany}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-outline-secondary btn-sm"
+                              disabled={savingCompany}
+                              onClick={() => {
+                                const gen = 'Pass@' + Math.random().toString(36).slice(-6) + '!';
+                                setCompanyForm({ ...companyForm, password: gen });
+                              }}
+                            >
+                              Generate Random
+                            </button>
+                          </div>
+                          <small className="text-muted">Share these login credentials with the company owner.</small>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -754,25 +1042,25 @@ export default function AdminTenants() {
                   <button
                     type="button"
                     className="btn btn-outline-secondary btn-sm px-4"
-                    disabled={creating}
-                    onClick={handleCloseAddModal}
+                    disabled={savingCompany}
+                    onClick={handleCloseModal}
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="btn btn-primary btn-sm px-4 d-flex align-items-center gap-2"
-                    disabled={creating || uploadingLogo}
+                    className="company-btn-add"
+                    disabled={savingCompany || uploadingLogo}
                   >
-                    {creating ? (
+                    {savingCompany ? (
                       <>
                         <span className="spinner-border spinner-border-sm" role="status"></span>
-                        <span>Creating Company...</span>
+                        <span>{modalMode === 'add' ? 'Creating Company...' : 'Saving Changes...'}</span>
                       </>
                     ) : (
                       <>
                         <i className="bi bi-check-circle-fill"></i>
-                        <span>Add Company</span>
+                        <span>{modalMode === 'add' ? 'Add Company' : 'Save Changes'}</span>
                       </>
                     )}
                   </button>

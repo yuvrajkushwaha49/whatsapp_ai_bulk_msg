@@ -468,16 +468,27 @@ export async function listAllBusinesses() {
   await ensureBusinessCompanyColumns();
   if (isUsingFallback()) {
     const store = getMemoryStore();
-    return store.businesses.map(b => {
-      const userCount = store.users.filter(u => u.business_id === b.id).length;
-      const owner = store.users.find(u => u.business_id === b.id && u.role === 'owner');
-      const sub = store.subscriptions.find(s => s.business_id === b.id);
-      const plan = sub ? store.subscription_plans.find(p => p.id === sub.plan_id) : null;
+    return (store.businesses || []).map(b => {
+      const bizUsers = (store.users || []).filter(u => u.business_id === b.id);
+      const userCount = bizUsers.length;
+      const owner = bizUsers.find(u => u.role === 'owner') || bizUsers[0];
+      const sub = (store.subscriptions || []).find(s => s.business_id === b.id);
+      const plan = sub ? (store.subscription_plans || []).find(p => p.id === sub.plan_id) : null;
+      const bizLogs = (store.audit_logs || []).filter(l => l.business_id === b.id);
+      const latestLogTime = bizLogs.reduce((max, l) => {
+        const t = new Date(l.created_at || 0).getTime();
+        return t > max ? t : max;
+      }, 0);
+      const updatedTime = new Date(b.updated_at || b.created_at || 0).getTime();
+      const lastActivityAt = new Date(Math.max(latestLogTime, updatedTime, Date.now() > 0 ? 0 : 0)).toISOString();
+
       return {
         ...b,
         userCount,
         owner_name: owner?.name || 'N/A',
         owner_email: owner?.email || 'N/A',
+        email_verified: owner ? Boolean(owner.is_email_verified ?? 1) : true,
+        last_activity_at: lastActivityAt,
         planName: plan?.name || 'Free Trial',
         subscriptionStatus: sub?.status || 'active'
       };
@@ -490,7 +501,12 @@ export async function listAllBusinesses() {
       COALESCE(p.name, 'Free Trial') as planName,
       COALESCE(s.status, 'active') as subscriptionStatus,
       (SELECT name FROM users WHERE business_id = b.id AND role = 'owner' LIMIT 1) as owner_name,
-      (SELECT email FROM users WHERE business_id = b.id AND role = 'owner' LIMIT 1) as owner_email
+      (SELECT email FROM users WHERE business_id = b.id AND role = 'owner' LIMIT 1) as owner_email,
+      COALESCE((SELECT is_email_verified FROM users WHERE business_id = b.id AND role = 'owner' LIMIT 1), 1) as email_verified,
+      GREATEST(
+        COALESCE((SELECT MAX(created_at) FROM audit_logs WHERE business_id = b.id), b.created_at),
+        COALESCE(b.updated_at, b.created_at)
+      ) as last_activity_at
     FROM businesses b
     LEFT JOIN users u ON b.id = u.business_id
     LEFT JOIN subscriptions s ON b.id = s.business_id
@@ -498,6 +514,41 @@ export async function listAllBusinesses() {
     GROUP BY b.id
     ORDER BY b.created_at DESC
   `);
+}
+
+export async function deleteBusiness(businessId) {
+  const numId = Number(businessId);
+  if (!numId) {
+    const err = new Error('Invalid company ID');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const idx = (store.businesses || []).findIndex(b => Number(b.id) === numId);
+    if (idx === -1) {
+      const err = new Error('Company not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    store.businesses.splice(idx, 1);
+    store.users = (store.users || []).filter(u => Number(u.business_id) !== numId || u.role === 'superadmin');
+    store.subscriptions = (store.subscriptions || []).filter(s => Number(s.business_id) !== numId);
+    store.whatsapp_accounts = (store.whatsapp_accounts || []).filter(w => Number(w.business_id) !== numId);
+    saveMemoryStore();
+    return { id: numId, deleted: true };
+  }
+
+  const rows = await executeQuery('SELECT id FROM businesses WHERE id = ? LIMIT 1', [numId]);
+  if (!rows || rows.length === 0) {
+    const err = new Error('Company not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  await executeQuery('DELETE FROM businesses WHERE id = ?', [numId]);
+  return { id: numId, deleted: true };
 }
 
 export async function updateBusinessStatus(businessId, status) {
@@ -1644,6 +1695,7 @@ export default {
   listAllBusinesses,
   getBusinessDetail,
   updateBusinessGovernance,
+  deleteBusiness,
   resetBusinessOwnerPassword,
   impersonateClient,
   listAllWhatsAppAccounts,

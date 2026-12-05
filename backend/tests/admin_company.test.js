@@ -59,6 +59,8 @@ describe('Super Admin All Company Module', () => {
     assert.ok(listed);
     assert.strictEqual(listed.gst_number, '07AABCU9603R1ZM');
     assert.strictEqual(listed.city, 'New Delhi');
+    assert.strictEqual(listed.email_verified, true);
+    assert.ok(listed.last_activity_at);
 
     const detail = await adminService.getBusinessDetail(createdBizId);
     assert.strictEqual(detail.business.phone, '+91 98765 43210');
@@ -77,5 +79,14 @@ describe('Super Admin All Company Module', () => {
     assert.strictEqual(updated.business.state, 'Uttar Pradesh');
     assert.strictEqual(updated.business.postal_code, '201301');
     assert.strictEqual(updated.business.description, 'Updated company description');
+  });
+
+  it('5. deletes company tenant cleanly via deleteBusiness', async () => {
+    const deleted = await adminService.deleteBusiness(createdBizId);
+    assert.strictEqual(deleted.deleted, true);
+
+    const list = await adminService.listAllBusinesses();
+    const found = list.find(b => Number(b.id) === Number(createdBizId));
+    assert.strictEqual(found, undefined);
   });
 });
