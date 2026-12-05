@@ -132,6 +132,11 @@ describe('Super Admin All Company Module', () => {
 
     const loadedSettings = await adminService.getPlatformSettings();
     assert.strictEqual(loadedSettings.general.platformName, 'Aiveexa Test Platform');
+
+    const health = await adminService.getSystemHealthStatus();
+    assert.ok(health.scheduler && health.scheduler.status);
+    assert.ok(health.queue && typeof health.queue.failedJobs === 'number');
+    assert.ok(health.backup && health.backup.status);
   });
 
   it('6. deletes company tenant cleanly via deleteBusiness', async () => {

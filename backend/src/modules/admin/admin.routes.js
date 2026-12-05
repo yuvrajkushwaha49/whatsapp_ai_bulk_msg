@@ -380,4 +380,13 @@ router.put('/platform-settings', async (req, res, next) => {
   }
 });
 
+router.get('/system-health', async (req, res, next) => {
+  try {
+    const health = await adminService.getSystemHealthStatus();
+    res.json({ success: true, data: health });
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;

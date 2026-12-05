@@ -1554,3 +1554,100 @@
   font-size: 14px !important;
 }
 
+/* Configuration - General System Health Panel */
+.config-general-card {
+  background: #ffffff;
+  border: 1px solid #e5eaf2;
+  border-radius: 14px;
+  padding: 24px 28px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  margin-bottom: 20px;
+}
+
+.config-general-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.config-general-title {
+  font-size: 19px;
+  font-weight: 600;
+  color: #0f172a;
+  margin: 0;
+}
+
+.config-refresh-btn {
+  background: #ffffff;
+  border: 1px solid #86efac;
+  color: #10b981;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.config-refresh-btn:hover:not(:disabled) {
+  background: #ecfdf5;
+  border-color: #10b981;
+}
+
+.config-health-section {
+  padding: 18px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.config-health-section:first-of-type {
+  padding-top: 0;
+}
+
+.config-health-section:last-of-type {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.config-health-subtitle {
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
+  margin: 0 0 10px 0;
+}
+
+.config-health-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 12px;
+}
+
+.config-health-badge.green { background: #10b981; }
+.config-health-badge.amber { background: #f59e0b; }
+.config-health-badge.red { background: #ef4444; }
+
+.config-health-meta {
+  font-size: 14px;
+  color: #334155;
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+
+.config-health-desc {
+  font-size: 14px;
+  color: #475569;
+  line-height: 1.65;
+  margin: 10px 0 0 0;
+}
+
+

@@ -7,6 +7,32 @@ import logger from '../utils/logger.js';
 
 let schedulerInterval = null;
 let isChecking = false;
+let lastTriggeredAt = null;
+let currentIntervalMs = 15000;
+let lastSchedulerError = null;
+
+export function getSchedulerHealthStatus() {
+  if (!lastTriggeredAt) {
+    return {
+      status: 'Never run',
+      color: 'red',
+      lastTriggeredAt: null,
+      intervalSeconds: Math.round(currentIntervalMs / 1000),
+      lastError: lastSchedulerError
+    };
+  }
+
+  const ageMs = Date.now() - new Date(lastTriggeredAt).getTime();
+  const isHealthy = ageMs <= 120000; // within last 2 minutes
+
+  return {
+    status: isHealthy ? 'Healthy' : 'Stale',
+    color: isHealthy ? 'green' : 'amber',
+    lastTriggeredAt,
+    intervalSeconds: Math.round(currentIntervalMs / 1000),
+    lastError: lastSchedulerError
+  };
+}
 
 /**
  * Check and dispatch any campaigns that reached their scheduled time
@@ -16,6 +42,8 @@ export async function checkScheduledCampaigns() {
   isChecking = true;
 
   try {
+    lastTriggeredAt = new Date().toISOString();
+    lastSchedulerError = null;
     if (isUsingFallback()) {
       const store = getMemoryStore();
       const now = Date.now();
@@ -120,6 +148,7 @@ export async function checkScheduledCampaigns() {
       }
     }
   } catch (err) {
+    lastSchedulerError = err.message;
     logger.error('⚠️ [Scheduler] Error during scheduled campaigns check:', err.message);
   } finally {
     isChecking = false;
@@ -132,6 +161,7 @@ export async function checkScheduledCampaigns() {
 export function startCampaignScheduler(intervalMs = 15000) {
   if (schedulerInterval) return;
 
+  currentIntervalMs = intervalMs;
   logger.info(`⏰ [Scheduler] Campaign background scheduler initialized (Polling interval: ${intervalMs / 1000}s)`);
   // Run an immediate check on startup
   checkScheduledCampaigns();
@@ -152,5 +182,6 @@ export function stopCampaignScheduler() {
 export default {
   checkScheduledCampaigns,
   startCampaignScheduler,
-  stopCampaignScheduler
+  stopCampaignScheduler,
+  getSchedulerHealthStatus
 };

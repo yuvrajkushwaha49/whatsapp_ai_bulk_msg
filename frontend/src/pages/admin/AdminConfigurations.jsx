@@ -56,6 +56,20 @@ const CONFIG_SECTIONS = [
   }
 ];
 
+function formatHealthDate(dateInput) {
+  if (!dateInput) return 'Never';
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return 'Never';
+  return d.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+}
+
 export default function AdminConfigurations() {
   const { section } = useParams();
   const navigate = useNavigate();
@@ -63,16 +77,38 @@ export default function AdminConfigurations() {
   const activeSection = section || 'overview';
 
   const [settings, setSettings] = useState(null);
+  const [systemHealth, setSystemHealth] = useState(null);
+  const [refreshingHealth, setRefreshingHealth] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
+  const fetchSystemHealth = async (showSpinner = false) => {
+    try {
+      if (showSpinner) setRefreshingHealth(true);
+      const res = await api.get('/admin/system-health');
+      if (res.data?.success) {
+        setSystemHealth(res.data.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch system health:', err);
+    } finally {
+      setRefreshingHealth(false);
+    }
+  };
+
   const loadSettings = async () => {
     try {
       setLoading(true);
-      const res = await api.get('/admin/platform-settings');
-      if (res.data?.success) {
-        setSettings(res.data.data);
+      const [settingsRes, healthRes] = await Promise.all([
+        api.get('/admin/platform-settings'),
+        api.get('/admin/system-health').catch(() => ({ data: null }))
+      ]);
+      if (settingsRes.data?.success) {
+        setSettings(settingsRes.data.data);
+      }
+      if (healthRes.data?.success) {
+        setSystemHealth(healthRes.data.data);
       }
     } catch (err) {
       setFeedback({ type: 'danger', text: 'Failed to load platform configurations' });
@@ -159,6 +195,181 @@ export default function AdminConfigurations() {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        ) : activeSection === 'general' ? (
+          <div>
+            {/* Configuration - General Live Health Card matching Reference Image */}
+            <div className="config-general-card">
+              <div className="config-general-header">
+                <h2 className="config-general-title">Configuration - General</h2>
+                <button
+                  type="button"
+                  className="config-refresh-btn"
+                  disabled={refreshingHealth}
+                  onClick={() => fetchSystemHealth(true)}
+                >
+                  <i className={`bi bi-arrow-clockwise ${refreshingHealth ? 'spinner-border spinner-border-sm' : ''}`}></i>
+                  <span>{refreshingHealth ? 'Refreshing...' : 'Refresh'}</span>
+                </button>
+              </div>
+
+              {/* 1. Scheduler / Cron Health */}
+              <div className="config-health-section">
+                <h3 className="config-health-subtitle">Scheduler / Cron Health</h3>
+                <span className={`config-health-badge ${systemHealth?.scheduler?.color || 'green'}`}>
+                  {systemHealth?.scheduler?.status || 'Healthy'}
+                </span>
+                <div className="config-health-meta">
+                  <strong>Last triggered:</strong> {formatHealthDate(systemHealth?.scheduler?.lastTriggeredAt)}
+                  {systemHealth?.scheduler?.intervalSeconds ? ` (every ${systemHealth.scheduler.intervalSeconds}s)` : ''}
+                </div>
+                <p className="config-health-desc">
+                  This platform relies on the server background scheduler (<code>campaignScheduler</code> / cron runner) — it drives scheduled campaign sending and this heartbeat check itself. A &ldquo;Healthy&rdquo; status means the last check-in was within the last two minutes; &ldquo;Stale&rdquo; means the scheduler was working before but has stopped recently (a crashed process or server restart without workers enabled); &ldquo;Never run&rdquo; means it has not triggered since startup.
+                </p>
+              </div>
+
+              {/* 2. Queue / Redis */}
+              <div className="config-health-section">
+                <h3 className="config-health-subtitle">Queue / Redis</h3>
+                <span className={`config-health-badge ${systemHealth?.queue?.healthy ? 'green' : 'red'}`}>
+                  {systemHealth?.queue?.statusLabel || 'Checking queue status...'}
+                </span>
+                <div className="config-health-meta">
+                  <strong>Waiting:</strong> Incoming messages {systemHealth?.queue?.waiting?.incomingMessages ?? 0} &middot; Campaign sends {systemHealth?.queue?.waiting?.campaignSends ?? 0} &middot; Imports, emails, syncs {systemHealth?.queue?.waiting?.importsEmailsSyncs ?? 0}
+                </div>
+                <div
+                  className="config-health-meta fw-semibold"
+                  style={{ color: (systemHealth?.queue?.failedJobs || 0) > 0 ? '#dc2626' : '#0f172a' }}
+                >
+                  Failed jobs: {systemHealth?.queue?.failedJobs ?? 0}
+                </div>
+                <div className="config-health-meta">
+                  <strong>Last fallback to MySQL:</strong> {systemHealth?.queue?.lastFallbackAt ? formatHealthDate(systemHealth.queue.lastFallbackAt) : 'None recorded'}
+                </div>
+                <p className="config-health-desc">
+                  Background work — incoming WhatsApp messages, campaign sends, imports and emails — waits in Redis until a worker picks it up. If Redis stops, new work falls back to MySQL automatically (<code>FOR UPDATE SKIP LOCKED</code>) and a worker processes it, so nothing is lost and the app stays up; this panel turns red until Redis is back.
+                </p>
+              </div>
+
+              {/* 3. Database Backup */}
+              <div className="config-health-section">
+                <h3 className="config-health-subtitle">Database Backup</h3>
+                <span className={`config-health-badge ${systemHealth?.backup?.color || 'amber'}`}>
+                  {systemHealth?.backup?.status || 'Unknown'}
+                </span>
+                <div className="config-health-meta">
+                  <strong>Last attempt:</strong> {formatHealthDate(systemHealth?.backup?.lastAttemptAt)}
+                </div>
+                <div className="config-health-meta">
+                  <strong>Last successful backup:</strong> {formatHealthDate(systemHealth?.backup?.lastSuccessAt)}
+                </div>
+                <div className="config-health-meta">
+                  <strong>File:</strong> {systemHealth?.backup?.fileLabel || '—'}
+                </div>
+                <div className="config-health-meta">
+                  <strong>Detail:</strong> {systemHealth?.backup?.detail || '—'}
+                </div>
+                <p className="config-health-desc">
+                  Every 72 hours at midnight (UTC) a full recovery bundle should be pushed to a separate backup location: a complete database dump, the <code>.env</code> file, and uploaded media storage (template headers, logos, and chat attachments). All three are needed — a restore without the original <code>.env</code> encryption key cannot decrypt the stored WhatsApp access tokens.
+                </p>
+                <p className="config-health-desc">
+                  &ldquo;Overdue&rdquo; or &ldquo;Last backup failed&rdquo; both mean you currently have no recent off-server copy. Check the detail above, or run <code>npm run backup --prefix backend</code> on the server to sync and verify backup status.
+                </p>
+              </div>
+            </div>
+
+            {/* Secondary Card: Application Preferences */}
+            <div className="config-detail-card" style={{ maxWidth: '100%' }}>
+              <div className="d-flex align-items-center justify-content-between pb-3 mb-4 border-bottom">
+                <div className="d-flex align-items-center gap-3">
+                  <span className="config-card-icon-circle" style={{ width: '36px', height: '36px', fontSize: '16px' }}>
+                    <i className="bi bi-sliders"></i>
+                  </span>
+                  <div>
+                    <h4 className="fw-bold text-dark mb-0" style={{ fontSize: '18px' }}>
+                      Application Preferences
+                    </h4>
+                    <div className="text-muted" style={{ fontSize: '13.5px' }}>Application-wide defaults across new tenants.</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm"
+                  style={{ fontSize: '13.5px' }}
+                  onClick={() => navigate('/admin/settings')}
+                >
+                  &larr; Configuration
+                </button>
+              </div>
+
+              <form onSubmit={handleSave}>
+                <div className="row g-3">
+                  <div className="col-md-6">
+                    <label htmlFor="cfg-platform-name" className="form-label">Platform Brand Name</label>
+                    <input
+                      id="cfg-platform-name"
+                      name="platformName"
+                      type="text"
+                      className="form-control"
+                      value={settings.general.platformName || ''}
+                      onChange={(e) => updateGroupField('general', 'platformName', e.target.value)}
+                    />
+                  </div>
+                  <div className="col-md-6">
+                    <label htmlFor="cfg-support-email" className="form-label">Support Email</label>
+                    <input
+                      id="cfg-support-email"
+                      name="supportEmail"
+                      type="email"
+                      className="form-control"
+                      value={settings.general.supportEmail || ''}
+                      onChange={(e) => updateGroupField('general', 'supportEmail', e.target.value)}
+                    />
+                  </div>
+                  <div className="col-md-4">
+                    <label htmlFor="cfg-timezone" className="form-label">Default Timezone</label>
+                    <input
+                      id="cfg-timezone"
+                      name="defaultTimezone"
+                      type="text"
+                      className="form-control"
+                      value={settings.general.defaultTimezone || 'Asia/Kolkata'}
+                      onChange={(e) => updateGroupField('general', 'defaultTimezone', e.target.value)}
+                    />
+                  </div>
+                  <div className="col-md-4">
+                    <label htmlFor="cfg-country" className="form-label">Default Country</label>
+                    <input
+                      id="cfg-country"
+                      name="defaultCountry"
+                      type="text"
+                      className="form-control"
+                      value={settings.general.defaultCountry || 'India'}
+                      onChange={(e) => updateGroupField('general', 'defaultCountry', e.target.value)}
+                    />
+                  </div>
+                  <div className="col-md-4">
+                    <label htmlFor="cfg-auto-limit" className="form-label">Default Automations Allowed</label>
+                    <input
+                      id="cfg-auto-limit"
+                      name="defaultAutomationsLimit"
+                      type="number"
+                      min="0"
+                      className="form-control"
+                      value={settings.general.defaultAutomationsLimit ?? 5}
+                      onChange={(e) => updateGroupField('general', 'defaultAutomationsLimit', Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-top d-flex justify-content-end">
+                  <button type="submit" className="company-btn-add" disabled={saving}>
+                    <i className="bi bi-check-circle-fill"></i>
+                    <span>{saving ? 'Saving...' : 'Save Preferences'}</span>
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         ) : (

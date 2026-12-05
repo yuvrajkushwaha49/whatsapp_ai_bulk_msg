@@ -2,6 +2,10 @@ import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '
 import logger from '../../utils/logger.js';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import Redis from 'ioredis';
+import { getSchedulerHealthStatus } from '../../services/campaignScheduler.js';
 import { signAccessToken } from '../../utils/jwt.js';
 import * as authService from '../auth/auth.service.js';
 
@@ -2225,6 +2229,173 @@ export async function savePlatformSettings(payload = {}) {
   return merged;
 }
 
+let lastRedisFallbackAt = null;
+
+async function checkRedisStatus() {
+  const redisUrl = process.env.REDIS_URL || (process.env.REDIS_HOST ? `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT || 6379}` : 'redis://127.0.0.1:6379');
+  let client = null;
+  try {
+    client = new Redis(redisUrl, {
+      connectTimeout: 700,
+      maxRetriesPerRequest: 0,
+      enableOfflineQueue: false,
+      lazyConnect: true,
+      retryStrategy: () => null
+    });
+    client.on('error', () => {});
+    await client.connect();
+    const pong = await Promise.race([
+      client.ping(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Redis ping timeout')), 700))
+    ]);
+    await client.quit().catch(() => {});
+    return { ok: pong === 'PONG', error: null };
+  } catch (err) {
+    if (client) {
+      try { client.disconnect(); } catch (_) {}
+    }
+    return { ok: false, error: err.message };
+  }
+}
+
+function formatBytes(bytes) {
+  const b = Number(bytes || 0);
+  if (b <= 0) return '0 KB';
+  if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(b / 1024).toFixed(1)} KB`;
+}
+
+function findLatestBackupArtifact() {
+  const candidates = [
+    path.resolve(process.cwd(), 'backups'),
+    path.resolve(process.cwd(), 'backend', 'backups'),
+    path.resolve('/var/backups/campaignflow'),
+    path.resolve(process.cwd(), '.dev_store.json'),
+    path.resolve(process.cwd(), 'backend', '.dev_store.json')
+  ];
+
+  let latest = null;
+
+  for (const target of candidates) {
+    try {
+      if (!fs.existsSync(target)) continue;
+      const stat = fs.statSync(target);
+      if (stat.isDirectory()) {
+        const files = fs.readdirSync(target).filter(f => /\.(tar\.gz\.gpg|tar\.gz|sql\.gz|sql|json)$/i.test(f));
+        for (const f of files) {
+          const fp = path.join(target, f);
+          const fStat = fs.statSync(fp);
+          if (!latest || fStat.mtimeMs > latest.mtimeMs) {
+            latest = { fileName: f, sizeBytes: fStat.size, mtimeMs: fStat.mtimeMs, fullPath: fp };
+          }
+        }
+      } else if (stat.isFile()) {
+        if (!latest || stat.mtimeMs > latest.mtimeMs) {
+          latest = { fileName: path.basename(target), sizeBytes: stat.size, mtimeMs: stat.mtimeMs, fullPath: target };
+        }
+      }
+    } catch (_) {}
+  }
+
+  return latest;
+}
+
+export async function getSystemHealthStatus() {
+  // 1. Scheduler / Cron Health
+  const scheduler = getSchedulerHealthStatus();
+
+  // 2. Queue & Redis Health
+  const redisPing = await checkRedisStatus();
+  let waitingIncoming = 0;
+  let waitingCampaigns = 0;
+  let waitingImports = 0;
+  let failedJobs = 0;
+
+  if (!redisPing.ok) {
+    lastRedisFallbackAt = lastRedisFallbackAt || new Date().toISOString();
+  }
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    waitingIncoming = (store.inbound_conversations || []).filter(c => !c.is_resolved).length;
+    waitingCampaigns = (store.campaigns || []).filter(c => ['queued', 'running', 'scheduled'].includes(c.status)).length;
+    waitingImports = (store.import_jobs || []).filter(j => ['pending', 'processing'].includes(j.status)).length;
+    failedJobs =
+      (store.import_jobs || []).filter(j => j.status === 'failed').length +
+      (store.campaigns || []).filter(c => c.status === 'failed').length;
+  } else {
+    try {
+      const incRow = (await executeQuery('SELECT COUNT(*) as cnt FROM inbound_conversations WHERE is_resolved = 0'))[0];
+      waitingIncoming = Number(incRow?.cnt || 0);
+    } catch (_) {}
+
+    try {
+      const campRow = (await executeQuery("SELECT COUNT(*) as cnt FROM campaigns WHERE status IN ('queued', 'running', 'scheduled')"))[0];
+      waitingCampaigns = Number(campRow?.cnt || 0);
+      const failCampRow = (await executeQuery("SELECT COUNT(*) as cnt FROM campaigns WHERE status = 'failed'"))[0];
+      failedJobs += Number(failCampRow?.cnt || 0);
+    } catch (_) {}
+
+    try {
+      const impRow = (await executeQuery("SELECT COUNT(*) as cnt FROM import_jobs WHERE status IN ('pending', 'processing')"))[0];
+      waitingImports = Number(impRow?.cnt || 0);
+      const failImpRow = (await executeQuery("SELECT COUNT(*) as cnt FROM import_jobs WHERE status = 'failed'"))[0];
+      failedJobs += Number(failImpRow?.cnt || 0);
+    } catch (_) {}
+  }
+
+  const queue = {
+    healthy: redisPing.ok,
+    mode: redisPing.ok ? 'redis' : (isUsingFallback() ? 'memory_fallback' : 'mysql_fallback'),
+    statusLabel: redisPing.ok
+      ? 'Healthy — running on Redis'
+      : (isUsingFallback() ? 'Fallback — Development Adapter active' : 'Degraded — MySQL queue fallback active'),
+    waiting: {
+      incomingMessages: waitingIncoming,
+      campaignSends: waitingCampaigns,
+      importsEmailsSyncs: waitingImports
+    },
+    failedJobs,
+    lastFallbackAt: lastRedisFallbackAt
+  };
+
+  // 3. Database Backup Status
+  const latestBackup = findLatestBackupArtifact();
+  let backupStatus = 'Overdue';
+  let backupColor = 'amber';
+  let lastAttemptAt = null;
+  let lastSuccessAt = null;
+  let fileLabel = 'No backup archive detected yet';
+  let detailText = 'Run npm run backup --prefix backend to generate an updated backup snapshot.';
+
+  if (latestBackup) {
+    const iso = new Date(latestBackup.mtimeMs).toISOString();
+    lastAttemptAt = iso;
+    lastSuccessAt = iso;
+    const ageHours = (Date.now() - latestBackup.mtimeMs) / 3600000;
+    backupStatus = ageHours <= 72 ? 'Healthy' : 'Overdue';
+    backupColor = ageHours <= 72 ? 'green' : 'amber';
+    fileLabel = `${latestBackup.fileName} · ${formatBytes(latestBackup.sizeBytes)}`;
+    detailText = ageHours <= 72
+      ? `Synced on server (${Math.round(ageHours * 10) / 10}h ago).`
+      : `Last backup is ${Math.round(ageHours)}h old (exceeds 72h schedule).`;
+  }
+
+  return {
+    checkedAt: new Date().toISOString(),
+    scheduler,
+    queue,
+    backup: {
+      status: backupStatus,
+      color: backupColor,
+      lastAttemptAt,
+      lastSuccessAt,
+      fileLabel,
+      detail: detailText
+    }
+  };
+}
+
 export default {
   getSuperAdminDashboard,
   listAllBusinesses,
@@ -2256,5 +2427,6 @@ export default {
   updateContactRequestStatus,
   deleteContactRequest,
   getPlatformSettings,
-  savePlatformSettings
+  savePlatformSettings,
+  getSystemHealthStatus
 };
