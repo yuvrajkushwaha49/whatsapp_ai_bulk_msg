@@ -1870,6 +1870,217 @@ export async function updateTenantSubscription(businessId, { planId, status, cur
   return updated && updated.length > 0 ? updated[0] : null;
 }
 
+export async function listPlatformUsers() {
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    return (store.users || []).map(u => {
+      const { password_hash, ...safe } = u;
+      const biz = (store.businesses || []).find(b => Number(b.id) === Number(u.business_id));
+      return {
+        ...safe,
+        company_name: biz?.name || (u.role === 'superadmin' ? 'Platform System' : 'Unassigned')
+      };
+    });
+  }
+
+  return executeQuery(`
+    SELECT u.id, u.business_id, u.name, u.email, u.role, u.is_email_verified, u.status, u.created_at, u.updated_at,
+           COALESCE(b.name, CASE WHEN u.role = 'superadmin' THEN 'Platform System' ELSE 'Unassigned' END) as company_name
+    FROM users u
+    LEFT JOIN businesses b ON u.business_id = b.id
+    ORDER BY u.created_at DESC
+  `);
+}
+
+export async function updatePlatformUserStatus(userId, status) {
+  if (!['active', 'suspended'].includes(status)) {
+    const err = new Error('Invalid user status');
+    err.statusCode = 400;
+    throw err;
+  }
+  const numId = Number(userId);
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const u = (store.users || []).find(item => Number(item.id) === numId);
+    if (!u) {
+      const err = new Error('User not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (u.role === 'superadmin') {
+      const err = new Error('Cannot suspend a SuperAdmin account');
+      err.statusCode = 400;
+      throw err;
+    }
+    u.status = status;
+    u.updated_at = new Date();
+    saveMemoryStore();
+    return { id: numId, status };
+  }
+
+  const rows = await executeQuery('SELECT id, role FROM users WHERE id = ? LIMIT 1', [numId]);
+  if (!rows || rows.length === 0) {
+    const err = new Error('User not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (rows[0].role === 'superadmin') {
+    const err = new Error('Cannot suspend a SuperAdmin account');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  await executeQuery('UPDATE users SET status = ? WHERE id = ?', [status, numId]);
+  return { id: numId, status };
+}
+
+export async function listAllContactRequests() {
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    return [...(store.automation_callbacks || [])]
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+      .map(cb => {
+        const biz = (store.businesses || []).find(b => Number(b.id) === Number(cb.business_id));
+        return {
+          ...cb,
+          company_name: biz?.name || 'Platform'
+        };
+      });
+  }
+
+  try {
+    return await executeQuery(`
+      SELECT cb.*, COALESCE(b.name, 'Platform') as company_name
+      FROM automation_callbacks cb
+      LEFT JOIN businesses b ON cb.business_id = b.id
+      ORDER BY cb.created_at DESC
+      LIMIT 200
+    `);
+  } catch (_) {
+    return [];
+  }
+}
+
+export async function updateContactRequestStatus(requestId, status) {
+  const numId = Number(requestId);
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const cb = (store.automation_callbacks || []).find(c => Number(c.id) === numId);
+    if (cb) cb.status = status;
+    saveMemoryStore();
+    return { id: numId, status };
+  }
+
+  await executeQuery('UPDATE automation_callbacks SET status = ? WHERE id = ?', [status, numId]);
+  return { id: numId, status };
+}
+
+const DEFAULT_PLATFORM_SETTINGS = {
+  general: {
+    platformName: 'Aiveexa',
+    supportEmail: 'support@aiveexa.com',
+    defaultTimezone: 'Asia/Kolkata',
+    defaultCountry: 'India',
+    defaultAutomationsLimit: 5,
+    allowSelfSignup: true
+  },
+  webhooks: {
+    autoRetryFailed: true,
+    retryCount: 3,
+    logPayloads: true
+  },
+  email: {
+    provider: process.env.SMTP_HOST ? 'Custom SMTP' : 'System Default',
+    fromName: process.env.SMTP_FROM_NAME || 'Aiveexa Platform',
+    fromEmail: process.env.SMTP_FROM_EMAIL || 'noreply@aiveexa.com',
+    smtpHost: process.env.SMTP_HOST || ''
+  },
+  leads: {
+    defaultLeadStatus: 'pending',
+    autoAssignOwner: true,
+    notifyEmailOnCallback: true
+  },
+  security: {
+    minPasswordLength: 6,
+    sessionTimeoutHours: 24,
+    enforceEmailVerification: true,
+    allowClientImpersonation: true
+  },
+  maintenance: {
+    maintenanceMode: false,
+    maintenanceMessage: 'Platform is undergoing scheduled maintenance. Please check back shortly.'
+  }
+};
+
+export async function getPlatformSettings() {
+  let webhookEventsCount = 0;
+  let storedSettings = {};
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    storedSettings = store.platform_settings || {};
+    webhookEventsCount = (store.webhook_events || []).length;
+  } else {
+    try {
+      await executeQuery(`
+        CREATE TABLE IF NOT EXISTS platform_settings (
+          id INT UNSIGNED PRIMARY KEY DEFAULT 1,
+          settings_json JSON NULL,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      `);
+      const rows = await executeQuery('SELECT settings_json FROM platform_settings WHERE id = 1 LIMIT 1');
+      if (rows?.[0]?.settings_json) {
+        storedSettings = typeof rows[0].settings_json === 'string'
+          ? JSON.parse(rows[0].settings_json)
+          : rows[0].settings_json;
+      }
+      const ev = await executeQuery('SELECT COUNT(*) as cnt FROM webhook_events');
+      webhookEventsCount = Number(ev?.[0]?.cnt || 0);
+    } catch (_) {}
+  }
+
+  return {
+    general: { ...DEFAULT_PLATFORM_SETTINGS.general, ...(storedSettings.general || {}) },
+    webhooks: { ...DEFAULT_PLATFORM_SETTINGS.webhooks, ...(storedSettings.webhooks || {}), webhookEventsCount },
+    email: { ...DEFAULT_PLATFORM_SETTINGS.email, ...(storedSettings.email || {}), smtpConfigured: Boolean(process.env.SMTP_HOST) },
+    leads: { ...DEFAULT_PLATFORM_SETTINGS.leads, ...(storedSettings.leads || {}) },
+    security: { ...DEFAULT_PLATFORM_SETTINGS.security, ...(storedSettings.security || {}) },
+    maintenance: {
+      ...DEFAULT_PLATFORM_SETTINGS.maintenance,
+      ...(storedSettings.maintenance || {}),
+      databaseMode: isUsingFallback() ? 'Development Mock Adapter' : 'MySQL Connected'
+    }
+  };
+}
+
+export async function savePlatformSettings(payload = {}) {
+  const current = await getPlatformSettings();
+  const merged = {
+    general: { ...current.general, ...(payload.general || {}) },
+    webhooks: { ...current.webhooks, ...(payload.webhooks || {}) },
+    email: { ...current.email, ...(payload.email || {}) },
+    leads: { ...current.leads, ...(payload.leads || {}) },
+    security: { ...current.security, ...(payload.security || {}) },
+    maintenance: { ...current.maintenance, ...(payload.maintenance || {}) }
+  };
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    store.platform_settings = merged;
+    saveMemoryStore();
+    return merged;
+  }
+
+  await executeQuery(
+    `INSERT INTO platform_settings (id, settings_json) VALUES (1, ?)
+     ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json)`,
+    [JSON.stringify(merged)]
+  );
+  return merged;
+}
+
 export default {
   getSuperAdminDashboard,
   listAllBusinesses,
@@ -1892,5 +2103,11 @@ export default {
   createSubscriptionPlan,
   updateSubscriptionPlan,
   deleteSubscriptionPlan,
-  updateTenantSubscription
+  updateTenantSubscription,
+  listPlatformUsers,
+  updatePlatformUserStatus,
+  listAllContactRequests,
+  updateContactRequestStatus,
+  getPlatformSettings,
+  savePlatformSettings
 };

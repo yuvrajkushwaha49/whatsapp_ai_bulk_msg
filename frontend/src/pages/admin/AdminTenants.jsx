@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useOutletContext, useNavigate } from 'react-router-dom';
+import { useOutletContext, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import AiwavoHeader from '../../components/AiwavoHeader';
 import { COUNTRY_OPTIONS, INDIAN_STATES, resolveCompanyLogoUrl } from './companyConstants';
@@ -66,6 +66,7 @@ function formatCreatedDate(dateInput) {
 export default function AdminTenants() {
   const { onToggleSidebar } = useOutletContext() || {};
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [businesses, setBusinesses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -103,6 +104,12 @@ export default function AdminTenants() {
   useEffect(() => {
     fetchTenants();
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get('action') === 'add') {
+      openAddModal();
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -144,6 +151,9 @@ export default function AdminTenants() {
     setModalMode(null);
     setEditingBizId(null);
     setModalError('');
+    if (searchParams.get('action') === 'add') {
+      setSearchParams({});
+    }
   };
 
   const handleToggleStatus = async (bizId, currentStatus) => {

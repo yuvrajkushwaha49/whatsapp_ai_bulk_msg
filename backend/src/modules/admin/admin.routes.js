@@ -290,4 +290,61 @@ router.get('/meta-integration/monitoring', async (req, res, next) => {
   }
 });
 
+// ==============================================================================
+// Platform Users, Contact Requests & Global Platform Configurations
+// ==============================================================================
+router.get('/platform-users', async (req, res, next) => {
+  try {
+    const users = await adminService.listPlatformUsers();
+    res.json({ success: true, data: users });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/platform-users/:id/status', async (req, res, next) => {
+  try {
+    const result = await adminService.updatePlatformUserStatus(req.params.id, req.body.status);
+    res.json({ success: true, message: `User status updated to ${result.status}`, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/contact-requests', async (req, res, next) => {
+  try {
+    const requests = await adminService.listAllContactRequests();
+    res.json({ success: true, data: requests });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/contact-requests/:id/status', async (req, res, next) => {
+  try {
+    const result = await adminService.updateContactRequestStatus(req.params.id, req.body.status);
+    res.json({ success: true, message: 'Contact request status updated', data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/platform-settings', async (req, res, next) => {
+  try {
+    const settings = await adminService.getPlatformSettings();
+    res.json({ success: true, data: settings });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/platform-settings', async (req, res, next) => {
+  try {
+    const updated = await adminService.savePlatformSettings(req.body);
+    res.json({ success: true, message: 'Platform settings saved successfully', data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;

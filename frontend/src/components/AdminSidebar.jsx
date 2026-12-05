@@ -1,28 +1,100 @@
 import React, { useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import iconImg from '../assets/icon.png';
 import logoImg from '../utils/brandLogo';
 import SwitchClientModal from './SwitchClientModal';
 import '../styles/adminDashboard.css';
 
+const ADMIN_NAV_SECTIONS = [
+  {
+    title: 'HOME',
+    items: [
+      { to: '/admin', icon: 'bi-house', name: 'Dashboard', key: 'dashboard' }
+    ]
+  },
+  {
+    title: 'COMPANIES',
+    items: [
+      { to: '/admin/tenants', icon: 'bi-building', name: 'All Companies', key: 'all-companies' },
+      { to: '/admin/tenants?action=add', icon: 'bi-plus-lg', name: 'Add Company', key: 'add-company' }
+    ]
+  },
+  {
+    title: 'PAYMENTS',
+    items: [
+      { to: '/admin/billing', icon: 'bi-wallet2', name: 'Payment List', key: 'payment-list' },
+      { to: '/admin/billing?action=add', icon: 'bi-plus-lg', name: 'Add Payment', key: 'add-payment' }
+    ]
+  },
+  {
+    title: 'PLATFORM',
+    items: [
+      { to: '/admin/platform-users', icon: 'bi-people', name: 'Platform Users', key: 'platform-users' },
+      { to: '/admin/contact-requests', icon: 'bi-inbox', name: 'Contact Requests', key: 'contact-requests' },
+      { to: '/admin/numbers', icon: 'bi-diagram-3', name: 'Number Allocation', key: 'numbers' },
+      { to: '/admin/accounts', icon: 'bi-whatsapp', name: 'Raw Accounts', key: 'accounts' },
+      { to: '/admin/ai-support', icon: 'bi-robot', name: 'AI Support Assistant', key: 'ai-support' }
+    ]
+  },
+  {
+    title: 'CONFIGURATIONS',
+    items: [
+      { to: '/admin/settings', icon: 'bi-grid', name: 'Overview', key: 'config-overview' },
+      { to: '/admin/settings/general', icon: 'bi-sliders', name: 'General', key: 'config-general' },
+      { to: '/admin/meta', icon: 'bi-facebook', name: 'Meta Platform', key: 'meta-platform' },
+      { to: '/admin/meta-monitoring', icon: 'bi-activity', name: 'Meta Monitoring', key: 'meta-monitoring' },
+      { to: '/admin/settings/webhooks', icon: 'bi-lightning-charge', name: 'Webhooks', key: 'config-webhooks' },
+      { to: '/admin/settings/email', icon: 'bi-envelope', name: 'Email Service', key: 'config-email' },
+      { to: '/admin/settings/leads', icon: 'bi-funnel', name: 'Lead Management', key: 'config-leads' },
+      { to: '/admin/settings/security', icon: 'bi-shield', name: 'Security', key: 'config-security' },
+      { to: '/admin/settings/maintenance', icon: 'bi-wrench', name: 'Maintenance', key: 'config-maintenance' }
+    ]
+  },
+  {
+    title: 'ENGAGEMENT',
+    items: [
+      { to: '/admin/logs', icon: 'bi-clock-history', name: 'Audit Logs', key: 'audit-logs' }
+    ]
+  }
+];
+
+function isNavItemActive(item, location) {
+  const path = location.pathname;
+  const isAddAction = new URLSearchParams(location.search).get('action') === 'add';
+
+  if (item.key === 'dashboard') {
+    return path === '/admin' || path === '/admin/dashboard';
+  }
+  if (item.key === 'all-companies') {
+    return (
+      (path === '/admin/tenants' ||
+        path === '/admin/businesses' ||
+        path.startsWith('/admin/businesses/') ||
+        path.startsWith('/admin/tenants/')) &&
+      !isAddAction
+    );
+  }
+  if (item.key === 'add-company') {
+    return (path === '/admin/tenants' || path === '/admin/businesses') && isAddAction;
+  }
+  if (item.key === 'payment-list') {
+    return path === '/admin/billing' && !isAddAction;
+  }
+  if (item.key === 'add-payment') {
+    return path === '/admin/billing' && isAddAction;
+  }
+  if (item.key === 'config-overview') {
+    return path === '/admin/settings' || path === '/admin/settings/overview';
+  }
+  return path === item.to;
+}
+
 export default function AdminSidebar({ isOpen, onClose, onToggle }) {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [showSwitchModal, setShowSwitchModal] = useState(false);
-
-  const adminMenuItems = [
-    { to: '/admin', icon: 'bi-grid-fill', name: 'Platform Overview', shortName: 'Overview', exact: true },
-    { to: '/admin/tenants', icon: 'bi-buildings-fill', name: 'All Company', shortName: 'All Company' },
-    { to: '/admin/numbers', icon: 'bi-diagram-3-fill', name: 'Number Allocation', shortName: 'Numbers' },
-    { to: '/admin/billing', icon: 'bi-credit-card-2-front-fill', name: 'Global Billing & Plans', shortName: 'Billing' },
-    { to: '/admin/logs', icon: 'bi-clock-history', name: 'Global Activity Logs', shortName: 'Audit Logs' },
-    { to: '/admin/meta', icon: 'bi-gear-wide-connected', name: 'Meta Platform App', shortName: 'Meta App' },
-    { to: '/admin/meta-monitoring', icon: 'bi-activity', name: 'Meta Monitoring', shortName: 'Health' },
-    { to: '/admin/accounts', icon: 'bi-whatsapp', name: 'Raw Accounts', shortName: 'Raw Accs' },
-    { to: '/admin/ai-support', icon: 'bi-robot', name: 'AI Support Assistant', shortName: 'AI Support' }
-  ];
 
   const handleLinkClick = () => {
     if (typeof window !== 'undefined' && window.innerWidth < 992 && onClose) {
@@ -41,7 +113,7 @@ export default function AdminSidebar({ isOpen, onClose, onToggle }) {
 
   return (
     <aside
-      className={`sidebar ${isOpen ? 'show' : 'collapsed'}`}
+      className={`sidebar admin-modern-sidebar ${isOpen ? 'show' : 'collapsed'}`}
       aria-label="Super Admin Navigation Sidebar"
     >
       {/* Brand Header */}
@@ -57,15 +129,15 @@ export default function AdminSidebar({ isOpen, onClose, onToggle }) {
                 src={iconImg}
                 alt="Aiveexa"
                 className="sidebar-brand-icon-img"
-                style={{ width: '36px', height: '36px', objectFit: 'contain', flexShrink: 0 }}
+                style={{ width: '32px', height: '32px', objectFit: 'contain', flexShrink: 0 }}
               />
               <img
                 src={logoImg}
                 alt="Aiveexa"
                 className="sidebar-brand-logo-full"
-                style={{ height: '34px', width: 'auto', maxWidth: '135px', objectFit: 'contain' }}
+                style={{ height: '30px', width: 'auto', maxWidth: '120px', objectFit: 'contain' }}
               />
-              <span className="badge bg-primary text-white fw-bold px-2 py-1" style={{ fontSize: '0.65rem' }}>
+              <span className="badge bg-success text-white fw-bold px-2 py-1" style={{ fontSize: '0.62rem' }}>
                 ADMIN
               </span>
             </div>
@@ -78,7 +150,7 @@ export default function AdminSidebar({ isOpen, onClose, onToggle }) {
           )}
         </div>
 
-        {/* Close / Collapse Toggle Button */}
+        {/* Collapse / Expand Toggle Button */}
         <button
           type="button"
           className="sidebar-close-btn"
@@ -90,60 +162,61 @@ export default function AdminSidebar({ isOpen, onClose, onToggle }) {
         </button>
       </div>
 
-      {/* Body: SuperAdmin Menus */}
-      <div className="sidebar-body">
-        <div className="px-3 pt-2 pb-1">
-          <small className="text-white-50 text-uppercase fw-bold admin-sidebar-section-heading">
-            {isOpen ? 'Platform Administration' : 'ADMIN'}
-          </small>
-        </div>
-
-        <ul className="sidebar-menu">
-          {adminMenuItems.map((item) => (
-            <li key={item.to} className="sidebar-item">
-              <NavLink
-                to={item.to}
-                end={item.exact}
-                className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
-                onClick={handleLinkClick}
-                title={!isOpen ? item.name : undefined}
-              >
-                <div className="sidebar-link-icon-wrap">
-                  <i className={`bi ${item.icon}`}></i>
-                </div>
-                <span className="sidebar-link-full-text">{item.name}</span>
-                <span className="sidebar-link-mini-text">{item.shortName}</span>
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-
-        {/* Client Portal Switcher Card */}
-        <div className="mt-auto p-3">
-          <div className="p-3 rounded-3 admin-sidebar-workspace-card">
-            <div className="d-flex align-items-center gap-2 mb-2">
-              <i className="bi bi-person-workspace fs-5 admin-sidebar-workspace-icon"></i>
+      {/* Scrollable Navigation Sections */}
+      <div className="admin-sidebar-body-flex">
+        <nav className="admin-nav-scroll" aria-label="Super Admin Sections">
+          {ADMIN_NAV_SECTIONS.map((section) => (
+            <div key={section.title} className="admin-nav-section">
               {isOpen && (
-                <div>
-                  <div className="small fw-bold admin-sidebar-workspace-title">Client Workspace</div>
-                  <div className="admin-sidebar-workspace-sub">Switch to Owner / User view</div>
-                </div>
+                <div className="admin-nav-group-title">{section.title}</div>
               )}
+              <div className="admin-nav-list">
+                {section.items.map((item) => {
+                  const active = isNavItemActive(item, location);
+                  return (
+                    <Link
+                      key={item.key}
+                      to={item.to}
+                      className={`admin-nav-link ${active ? 'active' : ''} ${!isOpen ? 'collapsed-link' : ''}`}
+                      onClick={handleLinkClick}
+                      title={!isOpen ? item.name : undefined}
+                    >
+                      <i className={`bi ${item.icon} admin-nav-icon`}></i>
+                      {isOpen && <span className="admin-nav-label">{item.name}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
+          ))}
+        </nav>
+
+        {/* Pinned Bottom Footer: Client Switcher + Admin Identity */}
+        <div className="admin-sidebar-footer">
+          {isOpen ? (
             <button
+              type="button"
               onClick={() => setShowSwitchModal(true)}
-              className="btn btn-sm w-100 d-flex align-items-center justify-content-center gap-2 admin-sidebar-workspace-btn"
+              className="btn btn-sm w-100 d-flex align-items-center justify-content-center gap-2 admin-sidebar-workspace-btn mb-2"
               title="Switch to Client Workspace (Owner View)"
             >
               <i className="bi bi-box-arrow-up-right"></i>
-              {isOpen && <span>Open Client View</span>}
+              <span>Client Workspace</span>
             </button>
-          </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowSwitchModal(true)}
+              className="btn btn-sm w-100 d-flex align-items-center justify-content-center admin-sidebar-workspace-btn mb-2"
+              title="Switch to Client Workspace"
+            >
+              <i className="bi bi-box-arrow-up-right"></i>
+            </button>
+          )}
 
-          {/* Current Logged In Admin */}
-          <div className="d-flex align-items-center justify-content-between mt-3 pt-3 admin-sidebar-user-card">
+          <div className="d-flex align-items-center justify-content-between pt-2 admin-sidebar-user-card">
             <div className="d-flex align-items-center gap-2 overflow-hidden">
-              <div className="rounded-circle bg-warning text-dark fw-bold d-flex align-items-center justify-content-center flex-shrink-0 admin-sidebar-user-avatar">
+              <div className="rounded-circle bg-success text-white fw-bold d-flex align-items-center justify-content-center flex-shrink-0 admin-sidebar-user-avatar">
                 SA
               </div>
               {isOpen && (
@@ -154,9 +227,11 @@ export default function AdminSidebar({ isOpen, onClose, onToggle }) {
               )}
             </div>
             <button
+              type="button"
               onClick={handleLogout}
               className="btn btn-link p-1 admin-sidebar-logout-btn"
               title="Logout"
+              aria-label="Logout"
             >
               <i className="bi bi-box-arrow-right fs-5"></i>
             </button>
@@ -172,4 +247,3 @@ export default function AdminSidebar({ isOpen, onClose, onToggle }) {
     </aside>
   );
 }
-

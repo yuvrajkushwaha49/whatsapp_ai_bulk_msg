@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { useOutletContext, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import AiwavoHeader from '../../components/AiwavoHeader';
 
 export default function AdminBilling() {
   const { onToggleSidebar } = useOutletContext() || {};
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [activeTab, setActiveTab] = useState('tenants'); // 'tenants' | 'plans'
   const [tenants, setTenants] = useState([]);
@@ -61,6 +62,12 @@ export default function AdminBilling() {
     fetchBillingData();
   }, []);
 
+  useEffect(() => {
+    if (searchParams.get('action') === 'add' && tenants.length > 0 && !selectedTenant) {
+      handleOpenSubModal(tenants[0]);
+    }
+  }, [searchParams, tenants]);
+
   // Open Manage Tenant Subscription Modal
   const handleOpenSubModal = (tenant) => {
     setSelectedTenant(tenant);
@@ -91,6 +98,7 @@ export default function AdminBilling() {
           text: `Subscription for "${selectedTenant.business_name}" updated successfully!`
         });
         setSelectedTenant(null);
+        if (searchParams.get('action') === 'add') setSearchParams({});
         await fetchBillingData();
       }
     } catch (err) {
@@ -621,17 +629,33 @@ export default function AdminBilling() {
                   type="button"
                   className="btn-close btn-close-white"
                   disabled={savingSub}
-                  onClick={() => setSelectedTenant(null)}
+                  onClick={() => {
+                    setSelectedTenant(null);
+                    if (searchParams.get('action') === 'add') setSearchParams({});
+                  }}
                 ></button>
               </div>
 
               <form onSubmit={handleSaveSubChange}>
                 <div className="modal-body p-4">
                   <div className="mb-3">
-                    <label className="form-label small text-muted fw-bold">Client / Business</label>
-                    <div className="form-control bg-light fw-bold text-dark">
-                      {selectedTenant.business_name} ({selectedTenant.business_slug})
-                    </div>
+                    <label htmlFor="billing-company-select" className="form-label small text-muted fw-bold">Client / Company</label>
+                    <select
+                      id="billing-company-select"
+                      className="form-select fw-semibold text-dark"
+                      value={selectedTenant.business_id}
+                      onChange={(e) => {
+                        const found = tenants.find(t => Number(t.business_id) === Number(e.target.value));
+                        if (found) handleOpenSubModal(found);
+                      }}
+                      disabled={savingSub}
+                    >
+                      {tenants.map(t => (
+                        <option key={t.business_id} value={t.business_id}>
+                          {t.business_name} ({t.business_slug})
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="mb-3">

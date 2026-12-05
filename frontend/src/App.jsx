@@ -54,6 +54,9 @@ import AdminMeta from './pages/admin/AdminMeta';
 import AdminMetaMonitoring from './pages/admin/AdminMetaMonitoring';
 import AdminAccounts from './pages/admin/AdminAccounts';
 import AdminAiSupport from './pages/admin/AdminAiSupport';
+import AdminPlatformUsers from './pages/admin/AdminPlatformUsers';
+import AdminContactRequests from './pages/admin/AdminContactRequests';
+import AdminConfigurations from './pages/admin/AdminConfigurations';
 
 import WhatsAppOAuthCallback from './pages/WhatsAppOAuthCallback';
 import PrivacyPolicy from './pages/PrivacyPolicy';
@@ -421,6 +424,10 @@ export default function App() {
         <Route path="meta-monitoring" element={<AdminMetaMonitoring />} />
         <Route path="accounts" element={<AdminAccounts />} />
         <Route path="ai-support" element={<AdminAiSupport />} />
+        <Route path="platform-users" element={<AdminPlatformUsers />} />
+        <Route path="contact-requests" element={<AdminContactRequests />} />
+        <Route path="settings" element={<AdminConfigurations />} />
+        <Route path="settings/:section" element={<AdminConfigurations />} />
       </Route>
 
       {/* Fallback */}

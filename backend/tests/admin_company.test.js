@@ -98,7 +98,24 @@ describe('Super Admin All Company Module', () => {
     assert.strictEqual(detailAfter.business.automations_limit, 12);
   });
 
-  it('5. deletes company tenant cleanly via deleteBusiness', async () => {
+  it('5. exposes platform users, contact requests, and persists platform settings', async () => {
+    const users = await adminService.listPlatformUsers();
+    assert.ok(Array.isArray(users));
+    assert.ok(users.length > 0);
+
+    const requests = await adminService.listAllContactRequests();
+    assert.ok(Array.isArray(requests));
+
+    const savedSettings = await adminService.savePlatformSettings({
+      general: { platformName: 'Aiveexa Test Platform' }
+    });
+    assert.strictEqual(savedSettings.general.platformName, 'Aiveexa Test Platform');
+
+    const loadedSettings = await adminService.getPlatformSettings();
+    assert.strictEqual(loadedSettings.general.platformName, 'Aiveexa Test Platform');
+  });
+
+  it('6. deletes company tenant cleanly via deleteBusiness', async () => {
     const deleted = await adminService.deleteBusiness(createdBizId);
     assert.strictEqual(deleted.deleted, true);
 
