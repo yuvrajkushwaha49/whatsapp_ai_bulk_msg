@@ -57,6 +57,7 @@ export default function WhatsAppAccounts() {
   const [readiness, setReadiness] = useState(null);
   const [editingPortfolio, setEditingPortfolio] = useState(false);
   const [portfolioIdInput, setPortfolioIdInput] = useState('');
+  const [portfolioNameInput, setPortfolioNameInput] = useState('');
   const [savingPortfolio, setSavingPortfolio] = useState(false);
 
   // Update Access Token Modal
@@ -97,15 +98,21 @@ export default function WhatsAppAccounts() {
       setSavingPortfolio(true);
       const targetId = primaryAcc.hash_id || encodeHashId(primaryAcc.id);
       const res = await api.put(`/whatsapp/accounts/${targetId}/meta-business`, {
-        metaBusinessId: portfolioIdInput.trim()
+        metaBusinessId: portfolioIdInput.trim(),
+        metaBusinessName: portfolioNameInput.trim()
       });
       if (res.data?.success) {
         const updatedBizId = res.data.data?.metaBusinessId || '';
+        const updatedBizName = res.data.data?.metaBusinessName || '';
         setAccounts((prev) =>
-          prev.map((item) => (item.id === primaryAcc.id ? { ...item, meta_business_id: updatedBizId } : item))
+          prev.map((item) =>
+            item.id === primaryAcc.id
+              ? { ...item, meta_business_id: updatedBizId, meta_business_name: updatedBizName }
+              : item
+          )
         );
         setEditingPortfolio(false);
-        setFeedback({ type: 'success', text: 'Meta Business Portfolio ID saved! Billing Hub will now pre-select this portfolio.' });
+        setFeedback({ type: 'success', text: 'Meta Business Portfolio updated! Billing Hub will now pre-select this portfolio.' });
       }
     } catch (err) {
       setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to update Meta Business Portfolio ID' });
@@ -552,9 +559,15 @@ export default function WhatsAppAccounts() {
                   return (
                     <div className="mt-1 d-flex flex-wrap align-items-center gap-2">
                       <span>
-                        <strong>Business Portfolio ID:</strong>{' '}
-                        <code>{primaryAcc.meta_business_id || 'Auto-detecting / Not set'}</code>
-                        {primaryAcc.meta_business_name ? ` (${primaryAcc.meta_business_name})` : ''}
+                        <strong>Business Portfolio:</strong>{' '}
+                        {primaryAcc.meta_business_name ? (
+                          <>
+                            <span className="fw-semibold text-dark">{primaryAcc.meta_business_name}</span>{' '}
+                            <code>({primaryAcc.meta_business_id})</code>
+                          </>
+                        ) : (
+                          <code>{primaryAcc.meta_business_id || 'Auto-detecting / Not set'}</code>
+                        )}
                       </span>
                       <span>&middot;</span>
                       <span>
@@ -566,10 +579,11 @@ export default function WhatsAppAccounts() {
                         style={{ fontSize: '12.5px' }}
                         onClick={() => {
                           setPortfolioIdInput(primaryAcc.meta_business_id || '');
+                          setPortfolioNameInput(primaryAcc.meta_business_name || '');
                           setEditingPortfolio((v) => !v);
                         }}
                       >
-                        {editingPortfolio ? 'Cancel' : (primaryAcc.meta_business_id ? 'Change Portfolio ID' : 'Set Portfolio ID')}
+                        {editingPortfolio ? 'Cancel' : (primaryAcc.meta_business_id ? 'Change Portfolio' : 'Set Portfolio')}
                       </button>
                     </div>
                   );
@@ -579,10 +593,18 @@ export default function WhatsAppAccounts() {
                     <input
                       type="text"
                       className="form-control form-control-sm"
-                      style={{ maxWidth: '240px' }}
-                      placeholder="Meta Business Portfolio ID (e.g. 891192441364988)"
+                      style={{ maxWidth: '210px' }}
+                      placeholder="Portfolio ID (e.g. 891192441364988)"
                       value={portfolioIdInput}
                       onChange={(e) => setPortfolioIdInput(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      style={{ maxWidth: '210px' }}
+                      placeholder="Portfolio Name (optional)"
+                      value={portfolioNameInput}
+                      onChange={(e) => setPortfolioNameInput(e.target.value)}
                     />
                     <button type="submit" className="btn btn-success btn-sm" disabled={savingPortfolio}>
                       {savingPortfolio ? 'Saving...' : 'Save'}

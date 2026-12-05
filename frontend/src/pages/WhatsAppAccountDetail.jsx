@@ -32,6 +32,7 @@ export default function WhatsAppAccountDetail() {
   const [checkingBilling, setCheckingBilling] = useState(false);
   const [editingPortfolio, setEditingPortfolio] = useState(false);
   const [portfolioIdInput, setPortfolioIdInput] = useState('');
+  const [portfolioNameInput, setPortfolioNameInput] = useState('');
   const [savingPortfolio, setSavingPortfolio] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
   const [copiedKey, setCopiedKey] = useState('');
@@ -139,7 +140,8 @@ export default function WhatsAppAccountDetail() {
     try {
       setSavingPortfolio(true);
       const res = await api.put(`/whatsapp/accounts/${id}/meta-business`, {
-        metaBusinessId: portfolioIdInput.trim()
+        metaBusinessId: portfolioIdInput.trim(),
+        metaBusinessName: portfolioNameInput.trim()
       });
       if (res.data?.success && res.data?.data) {
         setBillingStatus(res.data.data);
@@ -586,14 +588,18 @@ export default function WhatsAppAccountDetail() {
               </span>
             </div>
             <div className="col-md-3 col-sm-6">
-              <div className="text-muted mb-1">Business Portfolio (Meta ID)</div>
+              <div className="text-muted mb-1">Business Portfolio</div>
               <div className="fw-semibold text-dark d-flex align-items-center gap-2 flex-wrap">
+                {billingStatus?.metaBusinessName || account?.meta_business_name ? (
+                  <span>{billingStatus?.metaBusinessName || account?.meta_business_name}</span>
+                ) : null}
                 <code>{billingStatus?.metaBusinessId || account?.meta_business_id || 'Not set'}</code>
                 <button
                   type="button"
                   className="btn btn-link btn-sm p-0 text-success text-decoration-none"
                   onClick={() => {
                     setPortfolioIdInput(billingStatus?.metaBusinessId || account?.meta_business_id || '');
+                    setPortfolioNameInput(billingStatus?.metaBusinessName || account?.meta_business_name || '');
                     setEditingPortfolio((v) => !v);
                   }}
                 >
@@ -601,7 +607,7 @@ export default function WhatsAppAccountDetail() {
                 </button>
               </div>
               {editingPortfolio && (
-                <form onSubmit={handleSavePortfolio} className="mt-2 d-flex align-items-center gap-1">
+                <form onSubmit={handleSavePortfolio} className="mt-2 d-flex flex-column gap-1">
                   <input
                     type="text"
                     className="form-control form-control-sm"
@@ -609,9 +615,18 @@ export default function WhatsAppAccountDetail() {
                     value={portfolioIdInput}
                     onChange={(e) => setPortfolioIdInput(e.target.value)}
                   />
-                  <button type="submit" className="btn btn-success btn-sm" disabled={savingPortfolio}>
-                    Save
-                  </button>
+                  <div className="d-flex align-items-center gap-1">
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="Portfolio Name (optional)"
+                      value={portfolioNameInput}
+                      onChange={(e) => setPortfolioNameInput(e.target.value)}
+                    />
+                    <button type="submit" className="btn btn-success btn-sm" disabled={savingPortfolio}>
+                      Save
+                    </button>
+                  </div>
                 </form>
               )}
             </div>

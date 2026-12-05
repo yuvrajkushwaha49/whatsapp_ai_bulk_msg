@@ -541,16 +541,24 @@ export async function getMetaDirectBillingStatus(businessId, accountId) {
       const resolvedMetaBusinessName =
         existingBizName || data.owner_business_info?.name || data.on_behalf_of_business_info?.name || '';
 
-      if (resolvedMetaBusinessId && resolvedMetaBusinessId !== existingBizId) {
+      if (resolvedMetaBusinessId && (resolvedMetaBusinessId !== existingBizId || (resolvedMetaBusinessName && resolvedMetaBusinessName !== existingBizName))) {
         if (isUsingFallback()) {
           account.meta_business_id = resolvedMetaBusinessId;
           if (resolvedMetaBusinessName) account.meta_business_name = resolvedMetaBusinessName;
           saveMemoryStore();
         } else {
-          executeQuery('UPDATE whatsapp_accounts SET meta_business_id = ? WHERE id = ?', [
-            resolvedMetaBusinessId,
-            numAccountId
-          ]).catch(() => {});
+          try {
+            await executeQuery('UPDATE whatsapp_accounts SET meta_business_id = ?, meta_business_name = COALESCE(?, meta_business_name) WHERE id = ?', [
+              resolvedMetaBusinessId,
+              resolvedMetaBusinessName || null,
+              numAccountId
+            ]);
+          } catch (_) {
+            executeQuery('UPDATE whatsapp_accounts SET meta_business_id = ? WHERE id = ?', [
+              resolvedMetaBusinessId,
+              numAccountId
+            ]).catch(() => {});
+          }
         }
       }
 
@@ -573,7 +581,7 @@ export async function getMetaDirectBillingStatus(businessId, accountId) {
 }
 
 /**
- * Update the linked Meta Business Portfolio ID for a WhatsApp Account so Billing Hub pre-selects it.
+ * Update the linked Meta Business Portfolio ID & Name for a WhatsApp Account so Billing Hub pre-selects it.
  */
 export async function updateAccountMetaBusiness(businessId, accountId, { metaBusinessId = '', metaBusinessName = '' } = {}) {
   const numBusinessId = Number(businessId);
@@ -585,39 +593,69 @@ export async function updateAccountMetaBusiness(businessId, accountId, { metaBus
   }
 
   const cleanBizId = String(metaBusinessId || '').trim();
-  const cleanBizName = String(metaBusinessName || '').trim();
+  let cleanBizName = String(metaBusinessName || '').trim();
   if (cleanBizId && !/^\d{6,30}$/.test(cleanBizId)) {
     const err = new Error('Meta Business Portfolio ID must be numeric (e.g. 891192441364988)');
     err.statusCode = 400;
     throw err;
   }
 
+  let account = null;
   if (isUsingFallback()) {
     const store = getMemoryStore();
-    const account = store.whatsapp_accounts?.find(a => a.id === numAccountId && a.business_id === numBusinessId);
-    if (!account) {
-      const err = new Error('WhatsApp Account not found');
-      err.statusCode = 404;
-      throw err;
-    }
+    account = store.whatsapp_accounts?.find(a => a.id === numAccountId && a.business_id === numBusinessId);
+  } else {
+    const rows = await executeQuery(
+      'SELECT * FROM whatsapp_accounts WHERE id = ? AND business_id = ? LIMIT 1',
+      [numAccountId, numBusinessId]
+    );
+    account = rows?.[0] || null;
+  }
+
+  if (!account) {
+    const err = new Error('WhatsApp Account not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  // If ID provided without name, try auto-fetching portfolio name from Meta Graph API
+  if (cleanBizId && !cleanBizName) {
+    try {
+      const encryptedVal = account.access_token_encrypted || account.encrypted_access_token;
+      const token = encryptedVal ? decryptToken(encryptedVal) : '';
+      if (token && !token.startsWith('mock_')) {
+        const resp = await fetch(`https://graph.facebook.com/v21.0/${cleanBizId}?fields=id,name`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(5000)
+        });
+        const info = await resp.json();
+        if (resp.ok && info?.name) {
+          cleanBizName = String(info.name).trim();
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (isUsingFallback()) {
     account.meta_business_id = cleanBizId || null;
     account.meta_business_name = cleanBizName || null;
     account.updated_at = new Date();
     saveMemoryStore();
   } else {
-    const rows = await executeQuery(
-      'SELECT id FROM whatsapp_accounts WHERE id = ? AND business_id = ? LIMIT 1',
-      [numAccountId, numBusinessId]
-    );
-    if (!rows || rows.length === 0) {
-      const err = new Error('WhatsApp Account not found');
-      err.statusCode = 404;
-      throw err;
+    try {
+      await executeQuery('ALTER TABLE whatsapp_accounts ADD COLUMN meta_business_name VARCHAR(255) NULL');
+    } catch (_) {}
+    try {
+      await executeQuery(
+        'UPDATE whatsapp_accounts SET meta_business_id = ?, meta_business_name = ?, updated_at = NOW() WHERE id = ?',
+        [cleanBizId || null, cleanBizName || null, numAccountId]
+      );
+    } catch (_) {
+      await executeQuery(
+        'UPDATE whatsapp_accounts SET meta_business_id = ?, updated_at = NOW() WHERE id = ?',
+        [cleanBizId || null, numAccountId]
+      );
     }
-    await executeQuery(
-      'UPDATE whatsapp_accounts SET meta_business_id = ?, updated_at = NOW() WHERE id = ?',
-      [cleanBizId || null, numAccountId]
-    );
   }
 
   return getMetaDirectBillingStatus(numBusinessId, numAccountId);
