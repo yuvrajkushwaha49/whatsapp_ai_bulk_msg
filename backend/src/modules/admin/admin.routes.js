@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as adminService from './admin.service.js';
 import * as platformMetaService from './platformMeta.service.js';
+import { companyLogoUpload } from './companyLogoUpload.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requireSuperAdmin } from '../../middleware/tenant.js';
 
@@ -26,19 +27,31 @@ router.get('/businesses', async (req, res, next) => {
   }
 });
 
-router.post('/businesses', async (req, res, next) => {
+router.post('/upload-logo', companyLogoUpload.single('logo'), async (req, res, next) => {
   try {
-    const { businessName, name, email, password, timezone } = req.body;
-    const result = await adminService.createBusinessWithOwner({
-      businessName,
-      name,
-      email,
-      password,
-      timezone
-    });
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No logo file uploaded.' });
+    }
+    const url = `/api/uploads/company-logos/${req.file.filename}`;
     res.status(201).json({
       success: true,
-      message: 'Business and Owner account created successfully',
+      message: 'Company logo uploaded successfully',
+      data: {
+        url,
+        filename: req.file.filename
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/businesses', async (req, res, next) => {
+  try {
+    const result = await adminService.createBusinessWithOwner(req.body);
+    res.status(201).json({
+      success: true,
+      message: 'Company and Owner account created successfully',
       data: result
     });
   } catch (err) {

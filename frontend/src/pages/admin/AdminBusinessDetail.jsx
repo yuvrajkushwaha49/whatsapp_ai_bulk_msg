@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
+import { COUNTRY_OPTIONS, INDIAN_STATES, resolveCompanyLogoUrl } from './companyConstants';
 import '../../styles/adminTenantDetail.css';
 import '../../styles/adminDashboard.css';
 
@@ -18,10 +19,22 @@ export default function AdminBusinessDetail() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [editForm, setEditForm] = useState({
     name: '',
+    email: '',
+    phone: '',
+    gst_number: '',
+    website: '',
+    logo_url: '',
+    address: '',
+    country: 'India',
+    state: '',
+    city: '',
+    postal_code: '',
+    description: '',
     timezone: 'Asia/Kolkata',
     status: 'active',
     allowedNumbersInput: ''
   });
+  const [uploadingEditLogo, setUploadingEditLogo] = useState(false);
   const [updatingBiz, setUpdatingBiz] = useState(false);
 
   const [showPlanModal, setShowPlanModal] = useState(false);
@@ -45,6 +58,17 @@ export default function AdminBusinessDetail() {
         const b = resDetail.data.data.business;
         setEditForm({
           name: b.name || '',
+          email: b.email || '',
+          phone: b.phone || '',
+          gst_number: b.gst_number || '',
+          website: b.website || '',
+          logo_url: b.logo_url || '',
+          address: b.address || '',
+          country: b.country || 'India',
+          state: b.state || '',
+          city: b.city || '',
+          postal_code: b.postal_code || '',
+          description: b.description || '',
           timezone: b.timezone || 'Asia/Kolkata',
           status: b.status || 'active',
           allowedNumbersInput: Array.isArray(b.allowed_phone_numbers) ? b.allowed_phone_numbers.join(', ') : ''
@@ -94,6 +118,30 @@ export default function AdminBusinessDetail() {
     }
   };
 
+  const handleEditLogoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('logo', file);
+    setUploadingEditLogo(true);
+    try {
+      const res = await api.post('/admin/upload-logo', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (res.data?.success && res.data?.data?.url) {
+        setEditForm(prev => ({ ...prev, logo_url: res.data.data.url }));
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        text: err.response?.data?.message || 'Failed to upload company logo.'
+      });
+    } finally {
+      setUploadingEditLogo(false);
+      e.target.value = '';
+    }
+  };
+
   const handleSaveGovernance = async (e) => {
     e.preventDefault();
     setUpdatingBiz(true);
@@ -106,6 +154,17 @@ export default function AdminBusinessDetail() {
 
       await api.patch(`/admin/businesses/${id}`, {
         name: editForm.name,
+        email: editForm.email,
+        phone: editForm.phone,
+        gst_number: editForm.gst_number,
+        website: editForm.website,
+        logo_url: editForm.logo_url,
+        address: editForm.address,
+        country: editForm.country,
+        state: editForm.state,
+        city: editForm.city,
+        postal_code: editForm.postal_code,
+        description: editForm.description,
         timezone: editForm.timezone,
         status: editForm.status,
         allowed_phone_numbers: allowedArr
@@ -113,14 +172,14 @@ export default function AdminBusinessDetail() {
 
       setFeedback({
         type: 'success',
-        text: 'Business governance profile updated successfully!'
+        text: 'Company profile & governance updated successfully!'
       });
       setShowEditModal(false);
       await fetchTenantDetail();
     } catch (err) {
       setFeedback({
         type: 'danger',
-        text: err.response?.data?.message || 'Failed to update business profile.'
+        text: err.response?.data?.message || 'Failed to update company profile.'
       });
     } finally {
       setUpdatingBiz(false);
@@ -216,7 +275,7 @@ export default function AdminBusinessDetail() {
           <h5>Business Tenant Not Found</h5>
           <p className="mb-0">The requested business tenant ID does not exist or has been removed.</p>
           <button className="btn btn-outline-danger btn-sm mt-3" onClick={() => navigate('/admin/tenants')}>
-            ← Back to Businesses & Owners
+            ← Back to All Company
           </button>
         </div>
       </div>
@@ -246,7 +305,7 @@ export default function AdminBusinessDetail() {
         <div className="tenant-breadcrumb-bar">
           <span className="tenant-breadcrumb-link" onClick={() => navigate('/admin/tenants')}>
             <i className="bi bi-chevron-left"></i>
-            <span>Businesses & Owners</span>
+            <span>All Company</span>
           </span>
           <span>/</span>
           <span className="text-dark fw-semibold">{business.name}</span>
@@ -254,6 +313,20 @@ export default function AdminBusinessDetail() {
 
         <div className="tenant-header-main">
           <div className="tenant-header-title-box">
+            {business.logo_url && (
+              <img
+                src={resolveCompanyLogoUrl(business.logo_url)}
+                alt={business.name}
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '10px',
+                  objectFit: 'contain',
+                  border: '1px solid #e2e8f0',
+                  background: '#ffffff'
+                }}
+              />
+            )}
             <h1 className="tenant-title">{business.name}</h1>
             <span className="tenant-slug-badge">ID #{business.id} • {business.slug}</span>
             <span className={`tenant-status-badge ${isSuspended ? 'tenant-status-badge-suspended' : 'tenant-status-badge-active'}`}>
@@ -465,23 +538,55 @@ export default function AdminBusinessDetail() {
 
               <div className="tenant-info-grid mb-4">
                 <div className="tenant-info-item">
-                  <span className="tenant-info-label">Business Name</span>
+                  <span className="tenant-info-label">Company Name</span>
                   <span className="tenant-info-value">{business.name}</span>
                 </div>
                 <div className="tenant-info-item">
-                  <span className="tenant-info-label">Business Slug / Identifier</span>
-                  <span className="tenant-info-value font-monospace">{business.slug}</span>
+                  <span className="tenant-info-label">Email</span>
+                  <span className="tenant-info-value">{business.email || owner?.email || '—'}</span>
                 </div>
                 <div className="tenant-info-item">
-                  <span className="tenant-info-label">Database ID</span>
-                  <span className="tenant-info-value">#{business.id}</span>
+                  <span className="tenant-info-label">Phone</span>
+                  <span className="tenant-info-value">{business.phone || '—'}</span>
+                </div>
+                <div className="tenant-info-item">
+                  <span className="tenant-info-label">GST Number</span>
+                  <span className="tenant-info-value font-monospace">{business.gst_number || '—'}</span>
+                </div>
+                <div className="tenant-info-item">
+                  <span className="tenant-info-label">Website</span>
+                  <span className="tenant-info-value">
+                    {business.website ? (
+                      <a href={business.website} target="_blank" rel="noreferrer">{business.website}</a>
+                    ) : '—'}
+                  </span>
                 </div>
                 <div className="tenant-info-item">
                   <span className="tenant-info-label">Timezone</span>
                   <span className="tenant-info-value">{business.timezone || 'Asia/Kolkata'}</span>
                 </div>
                 <div className="tenant-info-item">
-                  <span className="tenant-info-label">Business Status</span>
+                  <span className="tenant-info-label">City / State / Postal Code</span>
+                  <span className="tenant-info-value">
+                    {[business.city, business.state, business.postal_code].filter(Boolean).join(', ') || '—'}
+                  </span>
+                </div>
+                <div className="tenant-info-item">
+                  <span className="tenant-info-label">Country</span>
+                  <span className="tenant-info-value">{business.country || 'India'}</span>
+                </div>
+                <div className="tenant-info-item" style={{ gridColumn: '1 / -1' }}>
+                  <span className="tenant-info-label">Address</span>
+                  <span className="tenant-info-value">{business.address || '—'}</span>
+                </div>
+                {business.description && (
+                  <div className="tenant-info-item" style={{ gridColumn: '1 / -1' }}>
+                    <span className="tenant-info-label">Description</span>
+                    <span className="tenant-info-value">{business.description}</span>
+                  </div>
+                )}
+                <div className="tenant-info-item">
+                  <span className="tenant-info-label">Company Status</span>
                   <span className="tenant-info-value">
                     <span className={`tenant-status-badge ${isSuspended ? 'tenant-status-badge-suspended' : 'tenant-status-badge-active'}`}>
                       {business.status}
@@ -918,12 +1023,12 @@ export default function AdminBusinessDetail() {
         </div>
       )}
 
-      {/* Modal 1: Edit Business Profile & Allowed Numbers */}
+      {/* Modal 1: Edit Company Profile & Allowed Numbers */}
       {showEditModal && (
         <div className="tenant-modal-backdrop">
-          <div className="tenant-modal-box">
+          <div className="tenant-modal-box" style={{ maxWidth: '680px', width: '95%' }}>
             <div className="tenant-modal-header">
-              <h5 className="tenant-modal-title">Edit Business Profile & Settings</h5>
+              <h5 className="tenant-modal-title">Edit Company Profile & Settings</h5>
               <button
                 type="button"
                 className="btn-close"
@@ -932,62 +1037,228 @@ export default function AdminBusinessDetail() {
               ></button>
             </div>
             <form onSubmit={handleSaveGovernance}>
-              <div className="tenant-modal-body">
-                <div className="mb-3">
-                  <label className="form-label small fw-semibold text-muted">Business / Company Name</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    value={editForm.name}
-                    onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                    required
-                    disabled={updatingBiz}
-                  />
-                </div>
+              <div className="tenant-modal-body" style={{ maxHeight: '72vh', overflowY: 'auto' }}>
+                <div className="row g-3">
+                  <div className="col-12">
+                    <label className="form-label small fw-semibold text-muted">Company Logo</label>
+                    <div className="d-flex align-items-center gap-3 p-2 bg-light rounded border">
+                      {editForm.logo_url ? (
+                        <img
+                          src={resolveCompanyLogoUrl(editForm.logo_url)}
+                          alt="Logo"
+                          style={{ width: '48px', height: '48px', objectFit: 'contain', borderRadius: '8px', background: '#fff' }}
+                        />
+                      ) : (
+                        <i className="bi bi-image fs-4 text-muted ms-2"></i>
+                      )}
+                      <div className="flex-grow-1">
+                        <div className="d-flex gap-2 align-items-center mb-1">
+                          <label className={`btn btn-sm btn-outline-primary mb-0 ${uploadingEditLogo ? 'disabled' : ''}`}>
+                            {uploadingEditLogo ? 'Uploading...' : 'Upload Logo'}
+                            <input
+                              type="file"
+                              accept=".png,.jpg,.jpeg,.webp,.svg"
+                              className="d-none"
+                              disabled={updatingBiz || uploadingEditLogo}
+                              onChange={handleEditLogoUpload}
+                            />
+                          </label>
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder="Logo URL"
+                            value={editForm.logo_url}
+                            onChange={(e) => setEditForm({ ...editForm, logo_url: e.target.value })}
+                            disabled={updatingBiz}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
 
-                <div className="mb-3">
-                  <label className="form-label small fw-semibold text-muted">Timezone</label>
-                  <select
-                    className="form-select"
-                    value={editForm.timezone}
-                    onChange={(e) => setEditForm({ ...editForm, timezone: e.target.value })}
-                    disabled={updatingBiz}
-                  >
-                    <option value="Asia/Kolkata">Asia/Kolkata (IST +5:30)</option>
-                    <option value="Asia/Dubai">Asia/Dubai (GST +4:00)</option>
-                    <option value="Europe/London">Europe/London (GMT/BST)</option>
-                    <option value="America/New_York">America/New_York (EST/EDT)</option>
-                    <option value="UTC">UTC</option>
-                  </select>
-                </div>
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold text-muted">Company Name *</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={editForm.name}
+                      onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                      required
+                      disabled={updatingBiz}
+                    />
+                  </div>
 
-                <div className="mb-3">
-                  <label className="form-label small fw-semibold text-muted">Business Status</label>
-                  <select
-                    className="form-select"
-                    value={editForm.status}
-                    onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
-                    disabled={updatingBiz}
-                  >
-                    <option value="active">Active</option>
-                    <option value="suspended">Suspended</option>
-                    <option value="pending">Pending</option>
-                  </select>
-                </div>
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold text-muted">Email</label>
+                    <input
+                      type="email"
+                      className="form-control"
+                      value={editForm.email}
+                      onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                      disabled={updatingBiz}
+                    />
+                  </div>
 
-                <div className="mb-3">
-                  <label className="form-label small fw-semibold text-muted">
-                    Allowed / Pre-Approved Phone Numbers (Comma Separated)
-                  </label>
-                  <input
-                    type="text"
-                    className="form-control font-monospace"
-                    placeholder="e.g. +91 70814 99089, +91 86014 67210"
-                    value={editForm.allowedNumbersInput}
-                    onChange={(e) => setEditForm({ ...editForm, allowedNumbersInput: e.target.value })}
-                    disabled={updatingBiz}
-                  />
-                  <small className="text-muted">Numbers authorized for this business</small>
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold text-muted">Phone</label>
+                    <input
+                      type="tel"
+                      className="form-control"
+                      value={editForm.phone}
+                      onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                      disabled={updatingBiz}
+                    />
+                  </div>
+
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold text-muted">GST Number</label>
+                    <input
+                      type="text"
+                      className="form-control text-uppercase font-monospace"
+                      value={editForm.gst_number}
+                      onChange={(e) => setEditForm({ ...editForm, gst_number: e.target.value })}
+                      disabled={updatingBiz}
+                    />
+                  </div>
+
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold text-muted">Website</label>
+                    <input
+                      type="url"
+                      className="form-control"
+                      value={editForm.website}
+                      onChange={(e) => setEditForm({ ...editForm, website: e.target.value })}
+                      disabled={updatingBiz}
+                    />
+                  </div>
+
+                  <div className="col-md-3">
+                    <label className="form-label small fw-semibold text-muted">Timezone</label>
+                    <select
+                      className="form-select"
+                      value={editForm.timezone}
+                      onChange={(e) => setEditForm({ ...editForm, timezone: e.target.value })}
+                      disabled={updatingBiz}
+                    >
+                      <option value="Asia/Kolkata">Asia/Kolkata (IST +5:30)</option>
+                      <option value="Asia/Dubai">Asia/Dubai (GST +4:00)</option>
+                      <option value="Europe/London">Europe/London (GMT/BST)</option>
+                      <option value="America/New_York">America/New_York (EST/EDT)</option>
+                      <option value="UTC">UTC</option>
+                    </select>
+                  </div>
+
+                  <div className="col-md-3">
+                    <label className="form-label small fw-semibold text-muted">Status</label>
+                    <select
+                      className="form-select"
+                      value={editForm.status}
+                      onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                      disabled={updatingBiz}
+                    >
+                      <option value="active">Active</option>
+                      <option value="suspended">Suspended</option>
+                      <option value="pending">Pending</option>
+                    </select>
+                  </div>
+
+                  <div className="col-12">
+                    <label className="form-label small fw-semibold text-muted">Address</label>
+                    <textarea
+                      className="form-control"
+                      rows="2"
+                      value={editForm.address}
+                      onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
+                      disabled={updatingBiz}
+                    />
+                  </div>
+
+                  <div className="col-md-3">
+                    <label className="form-label small fw-semibold text-muted">Country</label>
+                    <select
+                      className="form-select"
+                      value={editForm.country}
+                      onChange={(e) => setEditForm({ ...editForm, country: e.target.value, state: '' })}
+                      disabled={updatingBiz}
+                    >
+                      {COUNTRY_OPTIONS.map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="col-md-3">
+                    <label className="form-label small fw-semibold text-muted">State</label>
+                    {editForm.country === 'India' ? (
+                      <select
+                        className="form-select"
+                        value={editForm.state}
+                        onChange={(e) => setEditForm({ ...editForm, state: e.target.value })}
+                        disabled={updatingBiz}
+                      >
+                        <option value="">Select State</option>
+                        {INDIAN_STATES.map(s => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        className="form-control"
+                        value={editForm.state}
+                        onChange={(e) => setEditForm({ ...editForm, state: e.target.value })}
+                        disabled={updatingBiz}
+                      />
+                    )}
+                  </div>
+
+                  <div className="col-md-3">
+                    <label className="form-label small fw-semibold text-muted">City</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={editForm.city}
+                      onChange={(e) => setEditForm({ ...editForm, city: e.target.value })}
+                      disabled={updatingBiz}
+                    />
+                  </div>
+
+                  <div className="col-md-3">
+                    <label className="form-label small fw-semibold text-muted">Postal Code</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={editForm.postal_code}
+                      onChange={(e) => setEditForm({ ...editForm, postal_code: e.target.value })}
+                      disabled={updatingBiz}
+                    />
+                  </div>
+
+                  <div className="col-12">
+                    <label className="form-label small fw-semibold text-muted">Description</label>
+                    <textarea
+                      className="form-control"
+                      rows="2"
+                      value={editForm.description}
+                      onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                      disabled={updatingBiz}
+                    />
+                  </div>
+
+                  <div className="col-12">
+                    <label className="form-label small fw-semibold text-muted">
+                      Allowed / Pre-Approved Phone Numbers (Comma Separated)
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control font-monospace"
+                      placeholder="e.g. +91 70814 99089, +91 86014 67210"
+                      value={editForm.allowedNumbersInput}
+                      onChange={(e) => setEditForm({ ...editForm, allowedNumbersInput: e.target.value })}
+                      disabled={updatingBiz}
+                    />
+                    <small className="text-muted">Numbers authorized for this company</small>
+                  </div>
                 </div>
               </div>
 
@@ -1003,7 +1274,7 @@ export default function AdminBusinessDetail() {
                 <button
                   type="submit"
                   className="tenant-btn tenant-btn-primary"
-                  disabled={updatingBiz}
+                  disabled={updatingBiz || uploadingEditLogo}
                 >
                   {updatingBiz ? 'Saving...' : 'Save Changes'}
                 </button>

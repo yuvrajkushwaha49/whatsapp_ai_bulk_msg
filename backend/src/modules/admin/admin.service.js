@@ -465,6 +465,7 @@ export async function getSuperAdminDashboard() {
 }
 
 export async function listAllBusinesses() {
+  await ensureBusinessCompanyColumns();
   if (isUsingFallback()) {
     const store = getMemoryStore();
     return store.businesses.map(b => {
@@ -521,6 +522,7 @@ export async function updateBusinessStatus(businessId, status) {
  * Super Admin: Get comprehensive tenant governance details for a specific business
  */
 export async function getBusinessDetail(businessId) {
+  await ensureBusinessCompanyColumns();
   const bId = Number(businessId);
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -692,24 +694,75 @@ export async function getBusinessDetail(businessId) {
 }
 
 /**
- * Super Admin: Update Business Governance Settings (name, timezone, status, allowed numbers)
+ * Super Admin: Update Business Governance Settings & Company Profile
  */
-export async function updateBusinessGovernance(businessId, { name, timezone, status, allowed_phone_numbers }) {
+export async function updateBusinessGovernance(businessId, payload = {}) {
+  await ensureBusinessCompanyColumns();
   const bId = Number(businessId);
+  const {
+    name,
+    companyName,
+    email,
+    phone,
+    gst_number,
+    gstNumber,
+    website,
+    logo_url,
+    logoUrl,
+    address,
+    country,
+    state,
+    city,
+    postal_code,
+    postalCode,
+    description,
+    timezone,
+    status,
+    allowed_phone_numbers
+  } = payload;
+
+  const resolvedName = companyName !== undefined ? companyName : name;
+  const resolvedGst = gstNumber !== undefined ? gstNumber : gst_number;
+  const resolvedLogo = logoUrl !== undefined ? logoUrl : logo_url;
+  const resolvedPostal = postalCode !== undefined ? postalCode : postal_code;
+
   if (isUsingFallback()) {
     const store = getMemoryStore();
     const b = store.businesses?.find(item => item.id === bId);
     if (!b) throw new Error('Business not found');
-    if (name) b.name = name;
+    if (resolvedName !== undefined) b.name = String(resolvedName).trim();
+    if (email !== undefined) b.email = email ? String(email).trim() : null;
+    if (phone !== undefined) b.phone = phone ? String(phone).trim() : null;
+    if (resolvedGst !== undefined) b.gst_number = resolvedGst ? String(resolvedGst).trim().toUpperCase() : null;
+    if (website !== undefined) b.website = website ? String(website).trim() : null;
+    if (resolvedLogo !== undefined) b.logo_url = resolvedLogo ? String(resolvedLogo).trim() : null;
+    if (address !== undefined) b.address = address ? String(address).trim() : null;
+    if (country !== undefined) b.country = country ? String(country).trim() : 'India';
+    if (state !== undefined) b.state = state ? String(state).trim() : null;
+    if (city !== undefined) b.city = city ? String(city).trim() : null;
+    if (resolvedPostal !== undefined) b.postal_code = resolvedPostal ? String(resolvedPostal).trim() : null;
+    if (description !== undefined) b.description = description ? String(description).trim() : null;
     if (timezone) b.timezone = timezone;
     if (status) b.status = status;
     if (allowed_phone_numbers !== undefined) b.allowed_phone_numbers = allowed_phone_numbers;
+    saveMemoryStore();
     return getBusinessDetail(bId);
   }
 
   const updates = [];
   const params = [];
-  if (name) { updates.push('name = ?'); params.push(name); }
+  if (resolvedName !== undefined && String(resolvedName).trim()) { updates.push('name = ?'); params.push(String(resolvedName).trim()); }
+  if (email !== undefined) { updates.push('email = ?'); params.push(email ? String(email).trim() : null); }
+  if (phone !== undefined) { updates.push('phone = ?'); params.push(phone ? String(phone).trim() : null); }
+  if (resolvedGst !== undefined) { updates.push('gst_number = ?'); params.push(resolvedGst ? String(resolvedGst).trim().toUpperCase() : null); }
+  if (website !== undefined) { updates.push('website = ?'); params.push(website ? String(website).trim() : null); }
+  if (resolvedLogo !== undefined) { updates.push('logo_url = ?'); params.push(resolvedLogo ? String(resolvedLogo).trim() : null); }
+  if (address !== undefined) { updates.push('address = ?'); params.push(address ? String(address).trim() : null); }
+  if (country !== undefined) { updates.push('country = ?'); params.push(country ? String(country).trim() : 'India'); }
+  if (state !== undefined) { updates.push('state = ?'); params.push(state ? String(state).trim() : null); }
+  if (city !== undefined) { updates.push('city = ?'); params.push(city ? String(city).trim() : null); }
+  if (resolvedPostal !== undefined) { updates.push('postal_code = ?'); params.push(resolvedPostal ? String(resolvedPostal).trim() : null); }
+  if (description !== undefined) { updates.push('description = ?'); params.push(description ? String(description).trim() : null); }
   if (timezone) { updates.push('timezone = ?'); params.push(timezone); }
   if (status) { updates.push('status = ?'); params.push(status); }
   if (allowed_phone_numbers !== undefined) {
@@ -878,6 +931,35 @@ async function ensureAdminStatusColumn() {
   } catch (err) {
     logger.warn(`[ensureAdminStatusColumn] ${err.message}`);
     ensuredColumn = true;
+  }
+}
+
+let ensuredCompanyColumns = false;
+export async function ensureBusinessCompanyColumns() {
+  if (ensuredCompanyColumns || isUsingFallback()) return;
+  try {
+    const cols = await executeQuery('SHOW COLUMNS FROM businesses');
+    const colNames = new Set((cols || []).map(c => c.Field));
+    const alters = [];
+    if (!colNames.has('email')) alters.push('ADD COLUMN email VARCHAR(255) NULL AFTER slug');
+    if (!colNames.has('phone')) alters.push('ADD COLUMN phone VARCHAR(32) NULL AFTER email');
+    if (!colNames.has('gst_number')) alters.push('ADD COLUMN gst_number VARCHAR(32) NULL AFTER phone');
+    if (!colNames.has('website')) alters.push('ADD COLUMN website VARCHAR(255) NULL AFTER gst_number');
+    if (!colNames.has('logo_url')) alters.push('ADD COLUMN logo_url VARCHAR(500) NULL AFTER website');
+    if (!colNames.has('address')) alters.push('ADD COLUMN address TEXT NULL AFTER logo_url');
+    if (!colNames.has('country')) alters.push("ADD COLUMN country VARCHAR(100) NULL DEFAULT 'India' AFTER address");
+    if (!colNames.has('state')) alters.push('ADD COLUMN state VARCHAR(100) NULL AFTER country');
+    if (!colNames.has('city')) alters.push('ADD COLUMN city VARCHAR(100) NULL AFTER state');
+    if (!colNames.has('postal_code')) alters.push('ADD COLUMN postal_code VARCHAR(20) NULL AFTER city');
+    if (!colNames.has('description')) alters.push('ADD COLUMN description TEXT NULL AFTER postal_code');
+
+    if (alters.length > 0) {
+      await executeQuery(`ALTER TABLE businesses ${alters.join(', ')}`);
+      logger.info(`[AdminService] Self-healed businesses table with columns: ${alters.length}`);
+    }
+    ensuredCompanyColumns = true;
+  } catch (err) {
+    logger.warn(`[ensureBusinessCompanyColumns] ${err.message}`);
   }
 }
 
@@ -1127,23 +1209,103 @@ export async function reassignWhatsAppAccount(accountId, targetBusinessId) {
   return { id: numAccountId, business_id: numBusinessId };
 }
 
-export async function createBusinessWithOwner({ businessName, name, email, password, timezone = 'Asia/Kolkata' }) {
-  if (!businessName || !name || !email || !password) {
-    const error = new Error('Business Name, Owner Name, Email, and Password are required');
+export async function createBusinessWithOwner(payload = {}) {
+  await ensureBusinessCompanyColumns();
+
+  const resolvedBusinessName = String(payload.companyName || payload.businessName || '').trim();
+  const resolvedCompanyEmail = String(payload.companyEmail || payload.email || '').trim();
+  const resolvedPhone = String(payload.phone || '').trim();
+  const resolvedGst = String(payload.gstNumber || payload.gst_number || '').trim().toUpperCase();
+  const resolvedWebsite = payload.website ? String(payload.website).trim() : null;
+  const resolvedLogoUrl = String(payload.logoUrl || payload.logo_url || '').trim();
+  const resolvedAddress = String(payload.address || '').trim();
+  const resolvedCountry = String(payload.country || 'India').trim();
+  const resolvedState = String(payload.state || '').trim();
+  const resolvedCity = String(payload.city || '').trim();
+  const resolvedPostalCode = String(payload.postalCode || payload.postal_code || '').trim();
+  const resolvedDescription = payload.description ? String(payload.description).trim() : null;
+  const resolvedTimezone = payload.timezone || 'Asia/Kolkata';
+
+  const resolvedOwnerName = String(payload.ownerName || payload.name || '').trim();
+  const resolvedOwnerEmail = String(payload.ownerEmail || payload.email || resolvedCompanyEmail).trim();
+  const resolvedPassword = String(payload.password || '').trim();
+
+  const missingFields = [];
+  if (!resolvedBusinessName) missingFields.push('Company Name');
+  if (!resolvedCompanyEmail) missingFields.push('Email');
+  if (!resolvedPhone) missingFields.push('Phone');
+  if (!resolvedGst) missingFields.push('GST Number');
+  if (!resolvedLogoUrl) missingFields.push('Company Logo');
+  if (!resolvedAddress) missingFields.push('Address');
+  if (!resolvedCountry) missingFields.push('Country');
+  if (!resolvedState) missingFields.push('State');
+  if (!resolvedCity) missingFields.push('City');
+  if (!resolvedPostalCode) missingFields.push('Postal Code');
+  if (!resolvedOwnerName) missingFields.push('Owner Full Name');
+  if (!resolvedOwnerEmail) missingFields.push('Owner Login Email');
+  if (!resolvedPassword) missingFields.push('Initial Login Password');
+
+  if (missingFields.length > 0) {
+    const error = new Error(`Please fill in required fields: ${missingFields.join(', ')}`);
     error.statusCode = 400;
     throw error;
   }
 
   const result = await authService.register({
-    businessName,
-    name,
-    email,
-    password,
-    timezone
+    businessName: resolvedBusinessName,
+    name: resolvedOwnerName,
+    email: resolvedOwnerEmail,
+    password: resolvedPassword,
+    timezone: resolvedTimezone
   });
 
+  const bizId = result.business.id;
+  const companyFields = {
+    email: resolvedCompanyEmail,
+    phone: resolvedPhone,
+    gst_number: resolvedGst,
+    website: resolvedWebsite,
+    logo_url: resolvedLogoUrl,
+    address: resolvedAddress,
+    country: resolvedCountry,
+    state: resolvedState,
+    city: resolvedCity,
+    postal_code: resolvedPostalCode,
+    description: resolvedDescription
+  };
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const biz = (store.businesses || []).find(b => b.id === Number(bizId));
+    if (biz) {
+      Object.assign(biz, companyFields);
+    }
+    saveMemoryStore();
+  } else {
+    await executeQuery(
+      `UPDATE businesses
+       SET email = ?, phone = ?, gst_number = ?, website = ?, logo_url = ?,
+           address = ?, country = ?, state = ?, city = ?, postal_code = ?, description = ?
+       WHERE id = ?`,
+      [
+        companyFields.email,
+        companyFields.phone,
+        companyFields.gst_number,
+        companyFields.website,
+        companyFields.logo_url,
+        companyFields.address,
+        companyFields.country,
+        companyFields.state,
+        companyFields.city,
+        companyFields.postal_code,
+        companyFields.description,
+        bizId
+      ]
+    );
+  }
+
   return {
-    business: result.business,
+    business: { ...result.business, ...companyFields },
     owner: result.user
   };
 }
