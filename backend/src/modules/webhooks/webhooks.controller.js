@@ -78,6 +78,24 @@ export async function handleWebhookEvent(req, res, next) {
     const signature = req.headers['x-hub-signature-256'];
     const rawBody = req.rawBody || JSON.stringify(req.body);
 
+    if (!signature) {
+      try {
+        const { getSecurityPolicy } = await import('../admin/security.service.js');
+        const policy = await getSecurityPolicy();
+        if (policy.requireWebhookSignature) {
+          logger.error('[Webhook] Rejected unsigned webhook payload (Strict Signature Policy enabled)');
+          recordWebhookAttempt({
+            status: 'failed',
+            httpStatus: 401,
+            eventType,
+            error: 'Missing x-hub-signature-256 header',
+            payload: req.body
+          });
+          return res.status(401).json({ success: false, error: 'Missing x-hub-signature-256 signature' });
+        }
+      } catch (_) {}
+    }
+
     if (signature) {
       let isValid = verifyMetaSignature(rawBody, signature);
       if (!isValid) {

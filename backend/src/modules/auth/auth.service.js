@@ -3,8 +3,24 @@ import crypto from 'crypto';
 import { executeQuery, isUsingFallback, getMemoryStore } from '../../database/db.js';
 import { signAccessToken, signRefreshToken } from '../../utils/jwt.js';
 import { sendPasswordResetOtpEmail } from '../../services/emailService.js';
+import {
+  getSecurityPolicy,
+  validatePasswordAgainstPolicy,
+  checkLoginLockout,
+  recordFailedLogin,
+  clearFailedLogins
+} from '../admin/security.service.js';
 
 export async function register({ businessName, name, email, password, timezone = 'UTC' }) {
+  const policy = await getSecurityPolicy();
+  if (!policy.allowSelfSignup) {
+    const error = new Error('Public self-registration is currently disabled by administrator.');
+    error.statusCode = 403;
+    error.code = 'SIGNUP_DISABLED';
+    throw error;
+  }
+
+  validatePasswordAgainstPolicy(password, policy);
   // Check if email already exists
   const existing = await executeQuery('SELECT id FROM users WHERE email = ? LIMIT 1', [email]);
   if (existing.length > 0) {
@@ -30,7 +46,10 @@ export async function register({ businessName, name, email, password, timezone =
     // Free tier subscription
     store.subscriptions.push({ id: store.subscriptions.length + 1, business_id: businessId, plan_id: 1, status: 'active', current_period_start: new Date() });
 
-    const token = signAccessToken({ userId: user.id, businessId: user.business_id, role: user.role });
+    const token = signAccessToken(
+      { userId: user.id, businessId: user.business_id, role: user.role, tokenVersion: policy.tokenVersion },
+      { expiresIn: `${policy.sessionTimeoutHours}h` }
+    );
     const refreshToken = signRefreshToken({ userId: user.id });
 
     return { user: { id: user.id, name: user.name, email: user.email, role: user.role }, business, token, refreshToken };
@@ -55,7 +74,10 @@ export async function register({ businessName, name, email, password, timezone =
     [businessId]
   );
 
-  const token = signAccessToken({ userId, businessId, role: 'owner' });
+  const token = signAccessToken(
+    { userId, businessId, role: 'owner', tokenVersion: policy.tokenVersion },
+    { expiresIn: `${policy.sessionTimeoutHours}h` }
+  );
   const refreshToken = signRefreshToken({ userId });
 
   return {
@@ -66,9 +88,13 @@ export async function register({ businessName, name, email, password, timezone =
   };
 }
 
-export async function login({ email, password }) {
+export async function login({ email, password, clientIp = 'unknown' }) {
+  const policy = await getSecurityPolicy();
+  checkLoginLockout(email, clientIp, policy);
+
   const users = await executeQuery('SELECT * FROM users WHERE email = ? LIMIT 1', [email]);
   if (!users || users.length === 0) {
+    recordFailedLogin(email, clientIp, policy);
     const error = new Error('Invalid email or password');
     error.statusCode = 401;
     error.code = 'INVALID_CREDENTIALS';
@@ -88,16 +114,26 @@ export async function login({ email, password }) {
   }
 
   if (!isMatch) {
+    recordFailedLogin(email, clientIp, policy);
     const error = new Error('Invalid email or password. Default demo password is: Password123!');
     error.statusCode = 401;
     error.code = 'INVALID_CREDENTIALS';
     throw error;
   }
 
+  clearFailedLogins(email, clientIp);
+
   if (user.status === 'suspended') {
     const error = new Error('Your account is currently suspended. Please contact support.');
     error.statusCode = 403;
     error.code = 'ACCOUNT_SUSPENDED';
+    throw error;
+  }
+
+  if (policy.enforceEmailVerification && !user.is_email_verified && user.role !== 'super_admin') {
+    const error = new Error('Please verify your email address before signing in.');
+    error.statusCode = 403;
+    error.code = 'EMAIL_NOT_VERIFIED';
     throw error;
   }
 
@@ -107,7 +143,10 @@ export async function login({ email, password }) {
     business = businesses[0] || null;
   }
 
-  const token = signAccessToken({ userId: user.id, businessId: user.business_id, role: user.role });
+  const token = signAccessToken(
+    { userId: user.id, businessId: user.business_id, role: user.role, tokenVersion: policy.tokenVersion },
+    { expiresIn: `${policy.sessionTimeoutHours}h` }
+  );
   const refreshToken = signRefreshToken({ userId: user.id });
 
   return {
@@ -314,6 +353,8 @@ export async function verifyPasswordResetOtp({ email, otp }) {
 }
 
 export async function resetPasswordWithToken({ email, resetToken, newPassword }) {
+  const policy = await getSecurityPolicy();
+  validatePasswordAgainstPolicy(newPassword, policy);
   const cleanEmail = email.trim().toLowerCase();
 
   let resetRecord = null;

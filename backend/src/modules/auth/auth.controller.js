@@ -15,7 +15,8 @@ export async function register(req, res, next) {
 
 export async function login(req, res, next) {
   try {
-    const result = await authService.login(req.body);
+    const clientIp = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
+    const result = await authService.login({ ...req.body, clientIp });
     res.json({
       success: true,
       message: 'Login successful',

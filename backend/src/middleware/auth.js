@@ -1,5 +1,6 @@
 import { verifyAccessToken } from '../utils/jwt.js';
 import { executeQuery } from '../database/db.js';
+import { getSecurityPolicy } from '../modules/admin/security.service.js';
 
 export async function authenticate(req, res, next) {
   try {
@@ -18,6 +19,14 @@ export async function authenticate(req, res, next) {
       return res.status(401).json({
         success: false,
         error: { message: 'Invalid or expired authentication token.', code: 'TOKEN_EXPIRED' }
+      });
+    }
+
+    const policy = await getSecurityPolicy().catch(() => ({ tokenVersion: 1 }));
+    if (decoded.tokenVersion && Number(decoded.tokenVersion) < Number(policy.tokenVersion || 1)) {
+      return res.status(401).json({
+        success: false,
+        error: { message: 'Session invalidated by administrator. Please sign in again.', code: 'TOKEN_REVOKED' }
       });
     }
 

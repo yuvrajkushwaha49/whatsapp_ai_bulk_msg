@@ -10,6 +10,7 @@ import { getWebhookTelemetry } from '../webhooks/webhooks.controller.js';
 import { getPlatformMetaConfig } from './platformMeta.service.js';
 import { encryptToken, decryptToken } from '../../utils/crypto.js';
 import { sendPlatformEmail } from '../../services/emailService.js';
+import { DEFAULT_SECURITY_SETTINGS, getSecurityPolicy } from './security.service.js';
 import { signAccessToken } from '../../utils/jwt.js';
 import * as authService from '../auth/auth.service.js';
 
@@ -1027,6 +1028,13 @@ export async function resetBusinessOwnerPassword(businessId, newPassword) {
  * Super Admin: Impersonate / Launch Workspace for a specific Client Business
  */
 export async function impersonateClient(businessId) {
+  const policy = await getSecurityPolicy();
+  if (!policy.allowClientImpersonation) {
+    const err = new Error('Client workspace switching is currently disabled by Security Policy.');
+    err.statusCode = 403;
+    throw err;
+  }
+
   const bId = Number(businessId);
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -1043,7 +1051,10 @@ export async function impersonateClient(businessId) {
       err.statusCode = 404;
       throw err;
     }
-    const token = signAccessToken({ userId: owner.id, businessId: bId, role: owner.role });
+    const token = signAccessToken(
+      { userId: owner.id, businessId: bId, role: owner.role, tokenVersion: policy.tokenVersion },
+      { expiresIn: `${policy.sessionTimeoutHours}h` }
+    );
     return {
       token,
       user: { id: owner.id, name: owner.name, email: owner.email, role: owner.role },
@@ -1071,11 +1082,15 @@ export async function impersonateClient(businessId) {
   }
   const clientUser = userRows[0];
 
-  const token = signAccessToken({
-    userId: clientUser.id,
-    businessId: clientUser.business_id,
-    role: clientUser.role
-  });
+  const token = signAccessToken(
+    {
+      userId: clientUser.id,
+      businessId: clientUser.business_id,
+      role: clientUser.role,
+      tokenVersion: policy.tokenVersion
+    },
+    { expiresIn: `${policy.sessionTimeoutHours}h` }
+  );
 
   return {
     token,
@@ -2181,12 +2196,7 @@ const DEFAULT_PLATFORM_SETTINGS = {
     autoAssignOwner: true,
     notifyEmailOnCallback: true
   },
-  security: {
-    minPasswordLength: 6,
-    sessionTimeoutHours: 24,
-    enforceEmailVerification: true,
-    allowClientImpersonation: true
-  },
+  security: { ...DEFAULT_SECURITY_SETTINGS },
   maintenance: {
     maintenanceMode: false,
     maintenanceMessage: 'Platform is undergoing scheduled maintenance. Please check back shortly.'

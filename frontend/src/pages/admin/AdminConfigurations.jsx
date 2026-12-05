@@ -92,6 +92,8 @@ export default function AdminConfigurations() {
   const [lmConfig, setLmConfig] = useState({ statuses: [], sources: [], captureKeywords: [] });
   const [lmSaving, setLmSaving] = useState(false);
   const [lmModal, setLmModal] = useState(null); // { mode: 'add' | 'edit', tab, item: { id, name, order, color, locked } }
+  const [securityOverview, setSecurityOverview] = useState(null);
+  const [forcingLogout, setForcingLogout] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
@@ -136,15 +138,27 @@ export default function AdminConfigurations() {
     }
   };
 
+  const fetchSecurityOverview = async () => {
+    try {
+      const res = await api.get('/admin/security/overview');
+      if (res.data?.success) {
+        setSecurityOverview(res.data.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch security overview:', err);
+    }
+  };
+
   const loadSettings = async () => {
     try {
       setLoading(true);
-      const [settingsRes, healthRes, webhookRes, lmRes, bizRes] = await Promise.all([
+      const [settingsRes, healthRes, webhookRes, lmRes, bizRes, secRes] = await Promise.all([
         api.get('/admin/platform-settings'),
         api.get('/admin/system-health').catch(() => ({ data: null })),
         api.get('/admin/webhooks-status').catch(() => ({ data: null })),
         api.get('/admin/lead-management').catch(() => ({ data: null })),
-        api.get('/admin/businesses').catch(() => ({ data: null }))
+        api.get('/admin/businesses').catch(() => ({ data: null })),
+        api.get('/admin/security/overview').catch(() => ({ data: null }))
       ]);
       if (settingsRes.data?.success) {
         setSettings(settingsRes.data.data);
@@ -161,6 +175,9 @@ export default function AdminConfigurations() {
       }
       if (bizRes.data?.success) {
         setLmCompanies(bizRes.data.data?.businesses || bizRes.data.data || []);
+      }
+      if (secRes.data?.success) {
+        setSecurityOverview(secRes.data.data);
       }
     } catch (err) {
       setFeedback({ type: 'danger', text: 'Failed to load platform configurations' });
@@ -182,6 +199,7 @@ export default function AdminConfigurations() {
       if (res.data?.success) {
         setFeedback({ type: 'success', text: 'Platform configuration saved successfully!' });
         setSettings(res.data.data);
+        fetchSecurityOverview();
       }
     } catch (err) {
       setFeedback({ type: 'danger', text: 'Failed to save configuration' });
@@ -289,6 +307,25 @@ export default function AdminConfigurations() {
       [tab]: nextList
     });
     setLmModal(null);
+  };
+
+  const handleForceLogoutAll = async () => {
+    setForcingLogout(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      const res = await api.post('/admin/security/force-logout-all');
+      if (res.data?.success) {
+        setFeedback({
+          type: 'success',
+          text: `All active user sessions invalidated (Session Epoch v${res.data.data?.tokenVersion || ''}).`
+        });
+        await fetchSecurityOverview();
+      }
+    } catch (err) {
+      setFeedback({ type: 'danger', text: 'Failed to invalidate active sessions.' });
+    } finally {
+      setForcingLogout(false);
+    }
   };
 
   const selectedCompanyName = lmCompanies.find((c) => String(c.id) === String(lmCompanyId))?.business_name || '';
@@ -1055,6 +1092,265 @@ export default function AdminConfigurations() {
                 </div>
               </div>
             )}
+          </div>
+        ) : activeSection === 'security' ? (
+          <div>
+            {/* Card 1: Configuration - Security */}
+            <div className="config-general-card">
+              <div className="mb-4">
+                <h2 className="config-general-title">Configuration - Security</h2>
+                <p className="config-lm-subtitle">
+                  Enforce password strength, brute-force protection, session lifetime, and API/webhook hardening across the platform.
+                </p>
+              </div>
+
+              <form onSubmit={handleSave}>
+                <h3 className="config-email-subheading mt-0">Password &amp; Registration Policy</h3>
+                <div className="row g-3">
+                  <div className="col-md-4">
+                    <label htmlFor="cfg-min-pass" className="form-label">Minimum Password Length *</label>
+                    <input
+                      id="cfg-min-pass"
+                      name="minPasswordLength"
+                      type="number"
+                      min="6"
+                      max="32"
+                      className="form-control"
+                      value={settings.security.minPasswordLength ?? 6}
+                      onChange={(e) => updateGroupField('security', 'minPasswordLength', Number(e.target.value))}
+                    />
+                    <p className="config-email-helper">Enforced on signup and password reset (6–32 chars).</p>
+                  </div>
+
+                  <div className="col-md-4">
+                    <label className="form-label d-block">Require Strong Password</label>
+                    <div className="form-check form-switch config-email-switch mt-1">
+                      <input
+                        id="cfg-strong-pass"
+                        type="checkbox"
+                        role="switch"
+                        className="form-check-input"
+                        checked={Boolean(settings.security.requireStrongPassword)}
+                        onChange={(e) => updateGroupField('security', 'requireStrongPassword', e.target.checked)}
+                      />
+                    </div>
+                    <p className="config-email-helper">Require uppercase, number, and special character.</p>
+                  </div>
+
+                  <div className="col-md-4">
+                    <label className="form-label d-block">Allow Public Self-Signup</label>
+                    <div className="form-check form-switch config-email-switch mt-1">
+                      <input
+                        id="cfg-self-signup"
+                        type="checkbox"
+                        role="switch"
+                        className="form-check-input"
+                        checked={settings.security.allowSelfSignup !== false}
+                        onChange={(e) => updateGroupField('security', 'allowSelfSignup', e.target.checked)}
+                      />
+                    </div>
+                    <p className="config-email-helper">Disable to restrict onboarding to SuperAdmin only.</p>
+                  </div>
+
+                  <div className="col-md-4">
+                    <label className="form-label d-block">Require Email Verification on Login</label>
+                    <div className="form-check form-switch config-email-switch mt-1">
+                      <input
+                        id="cfg-email-verify"
+                        type="checkbox"
+                        role="switch"
+                        className="form-check-input"
+                        checked={Boolean(settings.security.enforceEmailVerification)}
+                        onChange={(e) => updateGroupField('security', 'enforceEmailVerification', e.target.checked)}
+                      />
+                    </div>
+                    <p className="config-email-helper">Block unverified users from signing in.</p>
+                  </div>
+                </div>
+
+                <h3 className="config-email-subheading">Brute-Force &amp; Rate Limiting</h3>
+                <div className="row g-3">
+                  <div className="col-md-4">
+                    <label htmlFor="cfg-max-failed" className="form-label">Max Failed Login Attempts</label>
+                    <input
+                      id="cfg-max-failed"
+                      name="maxFailedLoginAttempts"
+                      type="number"
+                      min="0"
+                      max="50"
+                      className="form-control"
+                      value={settings.security.maxFailedLoginAttempts ?? 5}
+                      onChange={(e) => updateGroupField('security', 'maxFailedLoginAttempts', Number(e.target.value))}
+                    />
+                    <p className="config-email-helper">Set 0 to disable account lockout.</p>
+                  </div>
+
+                  <div className="col-md-4">
+                    <label htmlFor="cfg-lockout-mins" className="form-label">Lockout Duration (Minutes)</label>
+                    <input
+                      id="cfg-lockout-mins"
+                      name="lockoutDurationMinutes"
+                      type="number"
+                      min="1"
+                      max="1440"
+                      className="form-control"
+                      value={settings.security.lockoutDurationMinutes ?? 15}
+                      onChange={(e) => updateGroupField('security', 'lockoutDurationMinutes', Number(e.target.value))}
+                    />
+                    <p className="config-email-helper">Cooldown period after exceeding failed attempts.</p>
+                  </div>
+
+                  <div className="col-md-4">
+                    <label htmlFor="cfg-rate-limit" className="form-label">Auth Rate Limit (Req / Min)</label>
+                    <input
+                      id="cfg-rate-limit"
+                      name="authRateLimitPerMinute"
+                      type="number"
+                      min="0"
+                      max="500"
+                      className="form-control"
+                      value={settings.security.authRateLimitPerMinute ?? 30}
+                      onChange={(e) => updateGroupField('security', 'authRateLimitPerMinute', Number(e.target.value))}
+                    />
+                    <p className="config-email-helper">Per-IP cap on login, signup, and OTP endpoints.</p>
+                  </div>
+                </div>
+
+                <h3 className="config-email-subheading">Sessions, Access &amp; Webhook Hardening</h3>
+                <div className="row g-3">
+                  <div className="col-md-4">
+                    <label htmlFor="cfg-session-hours" className="form-label">Session Timeout (Hours)</label>
+                    <input
+                      id="cfg-session-hours"
+                      name="sessionTimeoutHours"
+                      type="number"
+                      min="1"
+                      max="720"
+                      className="form-control"
+                      value={settings.security.sessionTimeoutHours ?? 24}
+                      onChange={(e) => updateGroupField('security', 'sessionTimeoutHours', Number(e.target.value))}
+                    />
+                    <p className="config-email-helper">JWT access token lifetime for new logins.</p>
+                  </div>
+
+                  <div className="col-md-8">
+                    <label htmlFor="cfg-ip-allowlist" className="form-label">SuperAdmin IP Allowlist (Optional)</label>
+                    <input
+                      id="cfg-ip-allowlist"
+                      name="adminIpAllowlist"
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. 103.21.44.10, 49.36.12.88 (leave blank to allow all IPs)"
+                      value={settings.security.adminIpAllowlist || ''}
+                      onChange={(e) => updateGroupField('security', 'adminIpAllowlist', e.target.value)}
+                    />
+                    <p className="config-email-helper">Comma-separated trusted IPv4/IPv6 addresses for /api/admin access.</p>
+                  </div>
+
+                  <div className="col-md-6">
+                    <label className="form-label d-block">Allow SuperAdmin Client Workspace Switching</label>
+                    <div className="form-check form-switch config-email-switch mt-1">
+                      <input
+                        id="cfg-impersonate"
+                        type="checkbox"
+                        role="switch"
+                        className="form-check-input"
+                        checked={Boolean(settings.security.allowClientImpersonation)}
+                        onChange={(e) => updateGroupField('security', 'allowClientImpersonation', e.target.checked)}
+                      />
+                    </div>
+                    <p className="config-email-helper">Controls SuperAdmin Switch Workspace / impersonation access.</p>
+                  </div>
+
+                  <div className="col-md-6">
+                    <label className="form-label d-block">Require Strict Meta Webhook Signature (HMAC SHA-256)</label>
+                    <div className="form-check form-switch config-email-switch mt-1">
+                      <input
+                        id="cfg-strict-webhook"
+                        type="checkbox"
+                        role="switch"
+                        className="form-check-input"
+                        checked={Boolean(settings.security.requireWebhookSignature)}
+                        onChange={(e) => updateGroupField('security', 'requireWebhookSignature', e.target.checked)}
+                      />
+                    </div>
+                    <p className="config-email-helper">Reject unsigned POST payloads missing x-hub-signature-256.</p>
+                  </div>
+                </div>
+
+                <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-4 pt-3 border-top">
+                  <button type="submit" className="company-btn-add" disabled={saving}>
+                    <i className="bi bi-check2"></i>
+                    <span>{saving ? 'Saving...' : 'Save Security Policy'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="config-sec-danger-btn"
+                    onClick={handleForceLogoutAll}
+                    disabled={forcingLogout}
+                  >
+                    <i className="bi bi-box-arrow-right"></i>
+                    <span>{forcingLogout ? 'Invalidating...' : 'Force Logout All Sessions'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Card 2: Security Health Summary */}
+            <div className="config-general-card">
+              <div className="config-general-header">
+                <h3 className="config-general-title" style={{ fontSize: '18px' }}>Security Health Summary</h3>
+                <button type="button" className="config-refresh-btn" onClick={fetchSecurityOverview}>
+                  <i className="bi bi-arrow-clockwise"></i>
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              <div className="config-sec-summary-grid">
+                <div className="config-webhook-box">
+                  <div className="config-webhook-box-title">JWT Secret Strength</div>
+                  <span className={`config-webhook-badge ${securityOverview?.health?.jwtSecretHealthy ? 'green' : 'amber'}`}>
+                    {securityOverview?.health?.jwtSecretStrength || 'Checking...'}
+                  </span>
+                </div>
+
+                <div className="config-webhook-box">
+                  <div className="config-webhook-box-title">Encryption Key Status</div>
+                  <span className={`config-webhook-badge ${securityOverview?.health?.encryptionKeyHealthy ? 'green' : 'amber'}`}>
+                    {securityOverview?.health?.encryptionKeyStatus || 'Checking...'}
+                  </span>
+                </div>
+
+                <div className="config-webhook-box">
+                  <div className="config-webhook-box-title">CORS Origin Protection</div>
+                  <span className="config-webhook-badge green">
+                    {securityOverview?.health?.corsMode || 'Whitelist Enabled'}
+                  </span>
+                </div>
+
+                <div className="config-webhook-box">
+                  <div className="config-webhook-box-title">Recent Failed Logins</div>
+                  <div className="config-webhook-box-value fw-semibold">
+                    {securityOverview?.health?.recentFailedLogins ?? 0}
+                  </div>
+                </div>
+
+                <div className="config-webhook-box">
+                  <div className="config-webhook-box-title">Active Lockouts</div>
+                  <div className="config-webhook-box-value fw-semibold">
+                    {securityOverview?.health?.activeLockouts ?? 0}
+                  </div>
+                </div>
+
+                <div className="config-webhook-box">
+                  <div className="config-webhook-box-title">Global Session Epoch</div>
+                  <div className="config-webhook-box-value fw-semibold">
+                    v{securityOverview?.health?.tokenVersion ?? 1}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         ) : (
           <div className="config-detail-card">

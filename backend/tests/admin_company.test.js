@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as adminService from '../src/modules/admin/admin.service.js';
 import { recordWebhookAttempt } from '../src/modules/webhooks/webhooks.controller.js';
 import * as leadManagementService from '../src/modules/admin/leadManagement.service.js';
+import * as securityService from '../src/modules/admin/security.service.js';
 
 describe('Super Admin All Company Module', () => {
   const uniqueSuffix = Date.now();
@@ -195,6 +196,32 @@ describe('Super Admin All Company Module', () => {
 
     const capturedList = await leadManagementService.listCapturedLeads(createdBizId);
     assert.ok(capturedList.some((l) => l.customer_phone === '+919900112233' && l.status === 'Grey Lead'));
+
+    // Security policy enforcement tests
+    assert.throws(
+      () => securityService.validatePasswordAgainstPolicy('weakpass', { minPasswordLength: 8, requireStrongPassword: true }),
+      { code: 'WEAK_PASSWORD' }
+    );
+    assert.doesNotThrow(() =>
+      securityService.validatePasswordAgainstPolicy('StrongPass1!', { minPasswordLength: 8, requireStrongPassword: true })
+    );
+
+    const testPolicy = { maxFailedLoginAttempts: 2, lockoutDurationMinutes: 10 };
+    securityService.recordFailedLogin('lock@example.com', '1.2.3.4', testPolicy);
+    securityService.recordFailedLogin('lock@example.com', '1.2.3.4', testPolicy);
+    assert.throws(
+      () => securityService.checkLoginLockout('lock@example.com', '1.2.3.4', testPolicy),
+      { code: 'ACCOUNT_LOCKED', statusCode: 429 }
+    );
+    securityService.clearAllSecurityTrackers();
+
+    await adminService.savePlatformSettings({ security: { allowClientImpersonation: false } });
+    await assert.rejects(() => adminService.impersonateClient(createdBizId), { statusCode: 403 });
+    await adminService.savePlatformSettings({ security: { allowClientImpersonation: true } });
+
+    const beforeOverview = await securityService.getSecurityOverview();
+    const logoutRes = await securityService.forceLogoutAllSessions();
+    assert.strictEqual(logoutRes.tokenVersion, beforeOverview.health.tokenVersion + 1);
   });
 
   it('6. deletes company tenant cleanly via deleteBusiness', async () => {

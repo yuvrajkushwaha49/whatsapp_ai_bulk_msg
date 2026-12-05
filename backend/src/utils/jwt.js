@@ -9,8 +9,8 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1d';
 const REFRESH_SECRET = process.env.REFRESH_TOKEN_SECRET || 'dev_refresh_secret_campaignflow_key_98765';
 const REFRESH_EXPIRES_IN = process.env.REFRESH_TOKEN_EXPIRES_IN || '7d';
 
-export function signAccessToken(payload) {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+export function signAccessToken(payload, options = {}) {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: options.expiresIn || JWT_EXPIRES_IN });
 }
 
 export function verifyAccessToken(token) {

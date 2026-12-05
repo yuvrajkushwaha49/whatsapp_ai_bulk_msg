@@ -2,13 +2,14 @@ import { Router } from 'express';
 import * as adminService from './admin.service.js';
 import * as leadManagementService from './leadManagement.service.js';
 import * as platformMetaService from './platformMeta.service.js';
+import * as securityService from './security.service.js';
 import { companyLogoUpload } from './companyLogoUpload.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requireSuperAdmin } from '../../middleware/tenant.js';
 
 const router = Router();
 
-router.use(authenticate, requireSuperAdmin);
+router.use(authenticate, requireSuperAdmin, securityService.enforceAdminIpAllowlist);
 
 router.get('/dashboard', async (req, res, next) => {
   try {
@@ -441,6 +442,28 @@ router.get('/lead-management/captured', async (req, res, next) => {
     const businessId = req.query.businessId ? Number(req.query.businessId) : null;
     const leads = await leadManagementService.listCapturedLeads(businessId);
     res.json({ success: true, data: leads });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/security/overview', async (req, res, next) => {
+  try {
+    const overview = await securityService.getSecurityOverview();
+    res.json({ success: true, data: overview });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/security/force-logout-all', async (req, res, next) => {
+  try {
+    const result = await securityService.forceLogoutAllSessions();
+    res.json({
+      success: true,
+      message: 'All active user sessions have been invalidated.',
+      data: result
+    });
   } catch (err) {
     next(err);
   }
