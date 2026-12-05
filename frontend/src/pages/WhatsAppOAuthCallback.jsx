@@ -16,11 +16,37 @@ export default function WhatsAppOAuthCallback() {
     const code = searchParams.get('code');
     const error = searchParams.get('error_message') || searchParams.get('error_description') || searchParams.get('error');
 
+    const state = searchParams.get('state') || '';
+    const isPopupFlow = Boolean(
+      (window.opener && !window.opener.closed) ||
+      state.startsWith('multi_scan_')
+    );
+
+    const notifyParentWindow = (payload) => {
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, '*');
+        }
+      } catch (e) {
+        console.warn('postMessage error:', e);
+      }
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const ch = new BroadcastChannel('cf_fb_oauth');
+          ch.postMessage(payload);
+          ch.close();
+        }
+      } catch (_) {}
+      try {
+        localStorage.setItem('cf_fb_oauth_result', JSON.stringify({ ...payload, ts: Date.now() }));
+      } catch (_) {}
+    };
+
     if (error) {
       setStatus('error');
       setMessage(`Facebook Login Error: ${error}`);
-      if (window.opener) {
-        window.opener.postMessage({ type: 'FB_OAUTH_ERROR', error }, window.location.origin);
+      notifyParentWindow({ type: 'FB_OAUTH_ERROR', error, state });
+      if (isPopupFlow) {
         setTimeout(() => window.close(), 2500);
       }
       return;
@@ -32,25 +58,20 @@ export default function WhatsAppOAuthCallback() {
       return;
     }
 
-    const state = searchParams.get('state');
-
-    // If opened inside a popup window, transmit code & state to the opener tab and close
-    if (window.opener && !window.opener.closed) {
+    // If opened inside a popup window (or multi-scan OAuth where Facebook COOP may sever window.opener),
+    // transmit code & state back via postMessage + BroadcastChannel + localStorage and close.
+    if (isPopupFlow) {
       setStatus('success');
-      setMessage('Authenticated! Returning to CampaignFlow...');
-      try {
-        window.opener.postMessage({ type: 'FB_OAUTH_CODE', code, state }, '*');
-        window.opener.postMessage({ type: 'META_SIGNUP_AUTH_CODE', code, state }, '*');
-      } catch (e) {
-        console.warn('postMessage error:', e);
-      }
+      setMessage('Authenticated! Returning to your workspace...');
+      notifyParentWindow({ type: 'FB_OAUTH_CODE', code, state });
+      notifyParentWindow({ type: 'META_SIGNUP_AUTH_CODE', code, state });
       setTimeout(() => {
         window.close();
       }, 800);
       return;
     }
 
-    // If opened directly in a new tab (not popup): Complete onboarding via backend API directly
+    // If opened directly in a standalone tab (Embedded Signup): Complete onboarding via backend API directly
     async function completeDirectly() {
       try {
         const res = await api.post('/whatsapp/accounts/connect/complete', {
@@ -65,7 +86,12 @@ export default function WhatsAppOAuthCallback() {
         }
       } catch (err) {
         setStatus('error');
-        setMessage(err.response?.data?.message || 'Failed to complete Meta onboarding');
+        setMessage(
+          err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          err.message ||
+          'Failed to complete Meta onboarding'
+        );
       }
     }
 

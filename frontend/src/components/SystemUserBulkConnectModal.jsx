@@ -125,13 +125,25 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
       );
       popupRef.current = popup;
 
-      // 3. Listen for postMessage from /whatsapp/callback
-      const handlePopupMessage = async (event) => {
-        if (event.origin !== window.location.origin) return;
+      // 3. Listen via postMessage, BroadcastChannel, and localStorage (survives Facebook COOP severing window.opener)
+      let handled = false;
+      let bc = null;
 
-        if (event.data?.type === 'FB_OAUTH_CODE' || event.data?.type === 'META_SIGNUP_AUTH_CODE') {
-          window.removeEventListener('message', handlePopupMessage);
-          const { code } = event.data;
+      const cleanupListeners = () => {
+        window.removeEventListener('message', handleWindowMessage);
+        window.removeEventListener('storage', handleStorageEvent);
+        if (bc) {
+          try { bc.close(); } catch (_) {}
+          bc = null;
+        }
+      };
+
+      const processOAuthPayload = async (payload) => {
+        if (!payload || handled) return;
+        if (payload.type === 'FB_OAUTH_CODE' || payload.type === 'META_SIGNUP_AUTH_CODE') {
+          handled = true;
+          cleanupListeners();
+          const { code } = payload;
 
           try {
             // Exchange code on backend & discover all WABAs and phone numbers
@@ -174,14 +186,35 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
           } finally {
             setScanning(false);
           }
-        } else if (event.data?.type === 'FB_OAUTH_ERROR') {
-          window.removeEventListener('message', handlePopupMessage);
-          setScanError(`Facebook Login cancelled or failed: ${event.data.error}`);
+        } else if (payload.type === 'FB_OAUTH_ERROR') {
+          handled = true;
+          cleanupListeners();
+          setScanError(`Facebook Login cancelled or failed: ${payload.error}`);
           setScanning(false);
         }
       };
 
-      window.addEventListener('message', handlePopupMessage);
+      const handleWindowMessage = (event) => {
+        if (event.origin !== window.location.origin) return;
+        processOAuthPayload(event.data);
+      };
+
+      const handleStorageEvent = (event) => {
+        if (event.key !== 'cf_fb_oauth_result' || !event.newValue) return;
+        try {
+          const parsed = JSON.parse(event.newValue);
+          processOAuthPayload(parsed);
+        } catch (_) {}
+      };
+
+      window.addEventListener('message', handleWindowMessage);
+      window.addEventListener('storage', handleStorageEvent);
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          bc = new BroadcastChannel('cf_fb_oauth');
+          bc.onmessage = (e) => processOAuthPayload(e.data);
+        } catch (_) {}
+      }
 
     } catch (err) {
       setScanError(err.message || 'Failed to initialize Facebook Login popup.');
