@@ -329,10 +329,34 @@ router.get('/contact-requests', async (req, res, next) => {
   }
 });
 
+router.post('/contact-requests', async (req, res, next) => {
+  try {
+    const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+    const created = await adminService.createContactRequest({
+      ...req.body,
+      ip_address: req.body.ip_address || ip,
+      city: req.body.city || req.headers['cf-ipcity'] || req.headers['x-vercel-ip-city'] || null,
+      user_agent: req.body.user_agent || req.headers['user-agent'] || null
+    });
+    res.status(201).json({ success: true, message: 'Contact request created', data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.patch('/contact-requests/:id/status', async (req, res, next) => {
   try {
     const result = await adminService.updateContactRequestStatus(req.params.id, req.body.status);
     res.json({ success: true, message: 'Contact request status updated', data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/contact-requests/:id', async (req, res, next) => {
+  try {
+    const result = await adminService.deleteContactRequest(req.params.id);
+    res.json({ success: true, message: 'Contact request deleted', data: result });
   } catch (err) {
     next(err);
   }

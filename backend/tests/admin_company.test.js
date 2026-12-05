@@ -98,13 +98,32 @@ describe('Super Admin All Company Module', () => {
     assert.strictEqual(detailAfter.business.automations_limit, 12);
   });
 
-  it('5. exposes platform users, contact requests, and persists platform settings', async () => {
+  it('5. exposes platform users, contact requests CRUD, and persists platform settings', async () => {
     const users = await adminService.listPlatformUsers();
     assert.ok(Array.isArray(users));
     assert.ok(users.length > 0);
 
+    const createdReq = await adminService.createContactRequest({
+      email: 'visitor@acme.com',
+      subject: 'Enterprise Pricing Inquiry',
+      description: 'Need quote for 50k monthly messages',
+      ip_address: '103.21.244.0',
+      city: 'Chandigarh',
+      user_agent: 'Mozilla/5.0'
+    });
+    assert.ok(createdReq.id);
+    assert.strictEqual(createdReq.email, 'visitor@acme.com');
+    assert.strictEqual(createdReq.status, 'pending');
+
     const requests = await adminService.listAllContactRequests();
-    assert.ok(Array.isArray(requests));
+    assert.ok(requests.some(r => Number(r.id) === Number(createdReq.id)));
+
+    await adminService.updateContactRequestStatus(createdReq.id, 'resolved');
+    const updatedReqs = await adminService.listAllContactRequests();
+    assert.strictEqual(updatedReqs.find(r => Number(r.id) === Number(createdReq.id)).status, 'resolved');
+
+    const deletedReq = await adminService.deleteContactRequest(createdReq.id);
+    assert.strictEqual(deletedReq.deleted, true);
 
     const savedSettings = await adminService.savePlatformSettings({
       general: { platformName: 'Aiveexa Test Platform' }

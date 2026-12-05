@@ -1977,45 +1977,147 @@ export async function deletePlatformUser(userId) {
   return { id: numId, deleted: true };
 }
 
-export async function listAllContactRequests() {
-  if (isUsingFallback()) {
-    const store = getMemoryStore();
-    return [...(store.automation_callbacks || [])]
-      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-      .map(cb => {
-        const biz = (store.businesses || []).find(b => Number(b.id) === Number(cb.business_id));
-        return {
-          ...cb,
-          company_name: biz?.name || 'Platform'
-        };
-      });
-  }
-
+let ensuredContactRequestsTable = false;
+async function ensureContactRequestsTable() {
+  if (ensuredContactRequestsTable || isUsingFallback()) return;
   try {
-    return await executeQuery(`
-      SELECT cb.*, COALESCE(b.name, 'Platform') as company_name
-      FROM automation_callbacks cb
-      LEFT JOIN businesses b ON cb.business_id = b.id
-      ORDER BY cb.created_at DESC
-      LIMIT 200
+    await executeQuery(`
+      CREATE TABLE IF NOT EXISTS contact_requests (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        email VARCHAR(255) NOT NULL,
+        subject VARCHAR(255) NOT NULL,
+        description TEXT NOT NULL,
+        ip_address VARCHAR(64) NULL,
+        city VARCHAR(120) NULL,
+        user_agent TEXT NULL,
+        status ENUM('pending', 'in_progress', 'resolved', 'closed') NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_contact_requests_status (status),
+        INDEX idx_contact_requests_created (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
-  } catch (_) {
-    return [];
+    ensuredContactRequestsTable = true;
+  } catch (err) {
+    logger.warn(`[ensureContactRequestsTable] ${err.message}`);
   }
 }
 
+export async function createContactRequest(payload = {}) {
+  await ensureContactRequestsTable();
+  const email = String(payload.email || '').trim();
+  const subject = String(payload.subject || '').trim();
+  const description = String(payload.description || '').trim();
+  const ip_address = payload.ip_address ? String(payload.ip_address).trim() : null;
+  const city = payload.city ? String(payload.city).trim() : null;
+  const user_agent = payload.user_agent ? String(payload.user_agent).trim() : null;
+
+  if (!email || !subject || !description) {
+    const err = new Error('Email, Subject, and Description are required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (!Array.isArray(store.contact_requests)) store.contact_requests = [];
+    const nextId = store.contact_requests.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1;
+    const item = {
+      id: nextId,
+      email,
+      subject,
+      description,
+      ip_address: ip_address || '127.0.0.1',
+      city: city || 'Unknown',
+      user_agent: user_agent || null,
+      status: 'pending',
+      created_at: new Date(),
+      updated_at: new Date()
+    };
+    store.contact_requests.unshift(item);
+    saveMemoryStore();
+    return item;
+  }
+
+  const res = await executeQuery(
+    `INSERT INTO contact_requests (email, subject, description, ip_address, city, user_agent, status)
+     VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+    [email, subject, description, ip_address, city, user_agent]
+  );
+  const rows = await executeQuery('SELECT * FROM contact_requests WHERE id = ? LIMIT 1', [res.insertId]);
+  return rows?.[0] || { id: res.insertId, email, subject, description, ip_address, city, user_agent, status: 'pending' };
+}
+
+export async function listAllContactRequests() {
+  await ensureContactRequestsTable();
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    return [...(store.contact_requests || [])]
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  }
+
+  return executeQuery('SELECT * FROM contact_requests ORDER BY created_at DESC LIMIT 500');
+}
+
 export async function updateContactRequestStatus(requestId, status) {
+  await ensureContactRequestsTable();
+  if (!['pending', 'in_progress', 'resolved', 'closed'].includes(status)) {
+    const err = new Error('Invalid contact request status');
+    err.statusCode = 400;
+    throw err;
+  }
   const numId = Number(requestId);
   if (isUsingFallback()) {
     const store = getMemoryStore();
-    const cb = (store.automation_callbacks || []).find(c => Number(c.id) === numId);
-    if (cb) cb.status = status;
+    const row = (store.contact_requests || []).find(c => Number(c.id) === numId);
+    if (!row) {
+      const err = new Error('Contact request not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    row.status = status;
+    row.updated_at = new Date();
     saveMemoryStore();
     return { id: numId, status };
   }
 
-  await executeQuery('UPDATE automation_callbacks SET status = ? WHERE id = ?', [status, numId]);
+  const rows = await executeQuery('SELECT id FROM contact_requests WHERE id = ? LIMIT 1', [numId]);
+  if (!rows || rows.length === 0) {
+    const err = new Error('Contact request not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  await executeQuery('UPDATE contact_requests SET status = ? WHERE id = ?', [status, numId]);
   return { id: numId, status };
+}
+
+export async function deleteContactRequest(requestId) {
+  await ensureContactRequestsTable();
+  const numId = Number(requestId);
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const list = store.contact_requests || [];
+    const idx = list.findIndex(c => Number(c.id) === numId);
+    if (idx === -1) {
+      const err = new Error('Contact request not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    list.splice(idx, 1);
+    saveMemoryStore();
+    return { id: numId, deleted: true };
+  }
+
+  const rows = await executeQuery('SELECT id FROM contact_requests WHERE id = ? LIMIT 1', [numId]);
+  if (!rows || rows.length === 0) {
+    const err = new Error('Contact request not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  await executeQuery('DELETE FROM contact_requests WHERE id = ?', [numId]);
+  return { id: numId, deleted: true };
 }
 
 const DEFAULT_PLATFORM_SETTINGS = {
@@ -2149,8 +2251,10 @@ export default {
   listPlatformUsers,
   updatePlatformUserStatus,
   deletePlatformUser,
+  createContactRequest,
   listAllContactRequests,
   updateContactRequestStatus,
+  deleteContactRequest,
   getPlatformSettings,
   savePlatformSettings
 };

@@ -55,7 +55,8 @@ const memoryStore = {
   whatsapp_conversation_assignments: [],
   whatsapp_conversation_notes: [],
   whatsapp_conversation_events: [],
-  password_resets: []
+  password_resets: [],
+  contact_requests: []
 };
 
 // Real Meta Approved Templates for live Cloud API sending

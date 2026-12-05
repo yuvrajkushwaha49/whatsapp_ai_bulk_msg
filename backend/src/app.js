@@ -24,6 +24,7 @@ import notificationsRouter from './modules/notifications/notifications.routes.js
 import interactiveButtonsRouter from './modules/interactive_buttons/interactiveButtons.routes.js';
 import automationsRouter from './modules/automations/automations.routes.js';
 import productsRouter from './modules/products/products.routes.js';
+import * as adminService from './modules/admin/admin.service.js';
 
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { isUsingFallback } from './database/db.js';
@@ -149,6 +150,28 @@ app.use('/api/interactive-buttons', interactiveButtonsRouter);
 app.use('/api/whatsapp/interactive-buttons', interactiveButtonsRouter);
 app.use('/api/automations', automationsRouter);
 app.use('/api/products', productsRouter);
+
+// Public Contact Request Submission Endpoint
+app.post('/api/contact-requests', async (req, res, next) => {
+  try {
+    const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+    const created = await adminService.createContactRequest({
+      email: req.body?.email,
+      subject: req.body?.subject,
+      description: req.body?.description,
+      ip_address: ip || null,
+      city: req.body?.city || req.headers['cf-ipcity'] || req.headers['x-vercel-ip-city'] || null,
+      user_agent: req.headers['user-agent'] || null
+    });
+    res.status(201).json({
+      success: true,
+      message: 'Your contact request has been submitted.',
+      data: created
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // 404 & Centralized Error Handler
 app.use(notFoundHandler);
