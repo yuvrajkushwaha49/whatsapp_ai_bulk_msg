@@ -65,9 +65,15 @@ describe('Super Admin All Company Module', () => {
     const detail = await adminService.getBusinessDetail(createdBizId);
     assert.strictEqual(detail.business.phone, '+91 98765 43210');
     assert.strictEqual(detail.business.logo_url, '/api/uploads/company-logos/sample-logo.png');
+    assert.strictEqual(detail.business.automation_enabled, true);
+    assert.strictEqual(detail.business.automations_limit, 5);
+    assert.ok(detail.metrics && typeof detail.metrics.membersCount === 'number');
+    assert.ok(Array.isArray(detail.campaigns));
+    assert.ok(Array.isArray(detail.templates));
+    assert.ok(Array.isArray(detail.leads));
   });
 
-  it('4. updates company profile fields via updateBusinessGovernance', async () => {
+  it('4. updates company profile fields and feature flags', async () => {
     const updated = await adminService.updateBusinessGovernance(createdBizId, {
       city: 'Noida',
       state: 'Uttar Pradesh',
@@ -79,6 +85,17 @@ describe('Super Admin All Company Module', () => {
     assert.strictEqual(updated.business.state, 'Uttar Pradesh');
     assert.strictEqual(updated.business.postal_code, '201301');
     assert.strictEqual(updated.business.description, 'Updated company description');
+
+    const featuresUpdated = await adminService.updateBusinessFeatures(createdBizId, {
+      automation_enabled: false,
+      automations_limit: 12
+    });
+    assert.strictEqual(featuresUpdated.automation_enabled, false);
+    assert.strictEqual(featuresUpdated.automations_limit, 12);
+
+    const detailAfter = await adminService.getBusinessDetail(createdBizId);
+    assert.strictEqual(detailAfter.business.automation_enabled, false);
+    assert.strictEqual(detailAfter.business.automations_limit, 12);
   });
 
   it('5. deletes company tenant cleanly via deleteBusiness', async () => {

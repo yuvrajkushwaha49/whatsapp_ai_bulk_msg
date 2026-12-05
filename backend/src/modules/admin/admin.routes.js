@@ -127,6 +127,16 @@ router.patch('/businesses/:id', async (req, res, next) => {
   }
 });
 
+// Update company feature flags (Automation messages toggle & Automations allowed limit)
+router.patch('/businesses/:id/features', async (req, res, next) => {
+  try {
+    const result = await adminService.updateBusinessFeatures(req.params.id, req.body);
+    res.json({ success: true, message: 'Company feature settings updated', data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Delete company tenant
 router.delete('/businesses/:id', async (req, res, next) => {
   try {

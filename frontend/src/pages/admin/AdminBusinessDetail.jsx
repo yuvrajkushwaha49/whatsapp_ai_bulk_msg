@@ -5,6 +5,34 @@ import { COUNTRY_OPTIONS, INDIAN_STATES, resolveCompanyLogoUrl } from './company
 import '../../styles/adminTenantDetail.css';
 import '../../styles/adminDashboard.css';
 
+function formatRelativeTime(dateInput) {
+  if (!dateInput) return 'never checked';
+  const diffMs = Math.max(0, Date.now() - new Date(dateInput).getTime());
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} minute${mins > 1 ? 's' : ''} ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} day${days > 1 ? 's' : ''} ago`;
+  const months = Math.floor(days / 30);
+  return `${months} month${months > 1 ? 's' : ''} ago`;
+}
+
+function formatDateTime(dateInput) {
+  if (!dateInput) return '—';
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+}
+
 export default function AdminBusinessDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -12,8 +40,13 @@ export default function AdminBusinessDetail() {
   const [data, setData] = useState(null);
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'numbers' | 'billing' | 'team' | 'logs'
+  const [activeTab, setActiveTab] = useState('members'); // 'members' | 'campaigns' | 'leads_templates'
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+
+  // Feature Flag State
+  const [automationEnabled, setAutomationEnabled] = useState(true);
+  const [automationsLimit, setAutomationsLimit] = useState(5);
+  const [savingFeatures, setSavingFeatures] = useState(false);
 
   // Modal States
   const [showEditModal, setShowEditModal] = useState(false);
@@ -54,8 +87,11 @@ export default function AdminBusinessDetail() {
       ]);
 
       if (resDetail.data?.success) {
-        setData(resDetail.data.data);
-        const b = resDetail.data.data.business;
+        const d = resDetail.data.data;
+        setData(d);
+        const b = d.business;
+        setAutomationEnabled(b.automation_enabled !== undefined ? Boolean(b.automation_enabled) : true);
+        setAutomationsLimit(b.automations_limit !== undefined ? Number(b.automations_limit) : 5);
         setEditForm({
           name: b.name || '',
           email: b.email || '',
@@ -78,10 +114,10 @@ export default function AdminBusinessDetail() {
         setPlans(resPlans.data.data);
       }
     } catch (err) {
-      console.error('Failed to load business details:', err);
+      console.error('Failed to load company details:', err);
       setFeedback({
         type: 'danger',
-        text: err.response?.data?.message || 'Failed to load business governance details.'
+        text: err.response?.data?.message || 'Failed to load company details.'
       });
     } finally {
       setLoading(false);
@@ -94,27 +130,70 @@ export default function AdminBusinessDetail() {
     }
   }, [id]);
 
-  // Governance Actions
-  const handleToggleStatus = async () => {
-    if (!data?.business) return;
-    const current = data.business.status;
-    const target = current === 'active' ? 'suspended' : 'active';
-    if (!window.confirm(`Are you sure you want to change status of "${data.business.name}" to "${target.toUpperCase()}"?`)) {
-      return;
-    }
-
+  const handleToggleAutomationFeature = async (nextVal) => {
+    setAutomationEnabled(nextVal);
+    setSavingFeatures(true);
     try {
-      await api.patch(`/admin/businesses/${id}/status`, { status: target });
+      await api.patch(`/admin/businesses/${id}/features`, {
+        automation_enabled: nextVal
+      });
       setFeedback({
         type: 'success',
-        text: `Business status successfully updated to ${target.toUpperCase()}`
+        text: `Automation messages ${nextVal ? 'enabled' : 'disabled'} for ${data?.business?.name}.`
       });
-      await fetchTenantDetail();
+    } catch (err) {
+      setAutomationEnabled(!nextVal);
+      setFeedback({ type: 'danger', text: 'Failed to update Automation messages toggle.' });
+    } finally {
+      setSavingFeatures(false);
+    }
+  };
+
+  const handleSaveAutomationsLimit = async () => {
+    setSavingFeatures(true);
+    try {
+      const val = Math.max(0, Number(automationsLimit) || 0);
+      await api.patch(`/admin/businesses/${id}/features`, {
+        automations_limit: val
+      });
+      setAutomationsLimit(val);
+      setFeedback({
+        type: 'success',
+        text: `Automations allowed limit saved (${val}).`
+      });
+    } catch (err) {
+      setFeedback({ type: 'danger', text: 'Failed to save automations limit.' });
+    } finally {
+      setSavingFeatures(false);
+    }
+  };
+
+  const handleDeleteCompany = async () => {
+    if (!data?.business) return;
+    if (!window.confirm(`Are you sure you want to permanently delete "${data.business.name}"?`)) return;
+
+    try {
+      await api.delete(`/admin/businesses/${id}`);
+      navigate('/admin/tenants');
     } catch (err) {
       setFeedback({
         type: 'danger',
-        text: err.response?.data?.message || 'Failed to update business status.'
+        text: err.response?.data?.message || 'Failed to delete company.'
       });
+    }
+  };
+
+  const handleToggleStatus = async () => {
+    if (!data?.business) return;
+    const target = data.business.status === 'active' ? 'suspended' : 'active';
+    if (!window.confirm(`Change status of "${data.business.name}" to "${target.toUpperCase()}"?`)) return;
+
+    try {
+      await api.patch(`/admin/businesses/${id}/status`, { status: target });
+      setFeedback({ type: 'success', text: `Company status updated to ${target.toUpperCase()}` });
+      await fetchTenantDetail();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: 'Failed to update status.' });
     }
   };
 
@@ -170,10 +249,7 @@ export default function AdminBusinessDetail() {
         allowed_phone_numbers: allowedArr
       });
 
-      setFeedback({
-        type: 'success',
-        text: 'Company profile & governance updated successfully!'
-      });
+      setFeedback({ type: 'success', text: 'Company profile updated successfully!' });
       setShowEditModal(false);
       await fetchTenantDetail();
     } catch (err) {
@@ -190,22 +266,15 @@ export default function AdminBusinessDetail() {
     e.preventDefault();
     if (!selectedPlanId) return;
     setUpdatingPlan(true);
-    setFeedback({ type: '', text: '' });
     try {
       await api.patch(`/admin/billing/tenants/${id}/plan`, {
-        plan_id: Number(selectedPlanId)
+        planId: Number(selectedPlanId)
       });
-      setFeedback({
-        type: 'success',
-        text: 'Subscription plan updated successfully for this tenant!'
-      });
+      setFeedback({ type: 'success', text: 'Subscription plan updated!' });
       setShowPlanModal(false);
       await fetchTenantDetail();
     } catch (err) {
-      setFeedback({
-        type: 'danger',
-        text: err.response?.data?.message || 'Failed to update tenant subscription plan.'
-      });
+      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to update plan.' });
     } finally {
       setUpdatingPlan(false);
     }
@@ -218,22 +287,15 @@ export default function AdminBusinessDetail() {
       return;
     }
     setResettingPass(true);
-    setFeedback({ type: '', text: '' });
     try {
       const res = await api.post(`/admin/businesses/${id}/reset-owner-password`, {
         password: newPassword
       });
-      setFeedback({
-        type: 'success',
-        text: res.data?.message || 'Owner password reset successfully!'
-      });
+      setFeedback({ type: 'success', text: res.data?.message || 'Owner password reset successfully!' });
       setShowPasswordModal(false);
       setNewPassword('');
     } catch (err) {
-      setFeedback({
-        type: 'danger',
-        text: err.response?.data?.message || 'Failed to reset owner password.'
-      });
+      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to reset password.' });
     } finally {
       setResettingPass(false);
     }
@@ -245,24 +307,18 @@ export default function AdminBusinessDetail() {
       await api.patch(`/admin/whatsapp-accounts/${accId}/admin-status`, {
         adminStatus: nextStatus
       });
-      setFeedback({
-        type: 'success',
-        text: `WhatsApp number status changed to ${nextStatus}`
-      });
+      setFeedback({ type: 'success', text: `WhatsApp number status changed to ${nextStatus}` });
       await fetchTenantDetail();
     } catch (err) {
-      setFeedback({
-        type: 'danger',
-        text: 'Failed to update WhatsApp account status'
-      });
+      setFeedback({ type: 'danger', text: 'Failed to update WhatsApp account status' });
     }
   };
 
   if (loading) {
     return (
-      <div className="tenant-detail-wrapper d-flex align-items-center justify-content-center">
-        <div className="spinner-border text-primary" role="status">
-          <span className="visually-hidden">Loading Tenant Governance...</span>
+      <div className="cd-wrapper d-flex align-items-center justify-content-center">
+        <div className="spinner-border text-success" role="status">
+          <span className="visually-hidden">Loading Company Details...</span>
         </div>
       </div>
     );
@@ -270,765 +326,629 @@ export default function AdminBusinessDetail() {
 
   if (!data?.business) {
     return (
-      <div className="tenant-detail-wrapper">
+      <div className="cd-wrapper">
         <div className="alert alert-danger shadow-sm">
-          <h5>Business Tenant Not Found</h5>
-          <p className="mb-0">The requested business tenant ID does not exist or has been removed.</p>
+          <h5>Company Not Found</h5>
+          <p className="mb-0">The requested company does not exist or has been removed.</p>
           <button className="btn btn-outline-danger btn-sm mt-3" onClick={() => navigate('/admin/tenants')}>
-            ← Back to All Company
+            ← Back to Companies
           </button>
         </div>
       </div>
     );
   }
 
-  const { business, owner, users, subscription, whatsappAccounts, metrics, auditLogs } = data;
-  const isSuspended = business.status === 'suspended';
+  const {
+    business,
+    owner,
+    users = [],
+    subscription,
+    whatsappAccounts = [],
+    campaigns = [],
+    templates = [],
+    leads = [],
+    metrics = {},
+    auditLogs = []
+  } = data;
 
-  // Quota Calculations
-  const maxMsgs = Number(subscription?.max_messages_per_month || 10000);
-  const sentMsgs = Number(metrics?.totalMessagesSent || 0);
-  const msgPercent = maxMsgs > 0 ? Math.min(100, Math.round((sentMsgs / maxMsgs) * 100)) : 0;
+  const statusLower = (business.status || 'active').toLowerCase();
+  const statusLabel = statusLower.charAt(0).toUpperCase() + statusLower.slice(1);
+  const contactLine = [business.email || owner?.email, business.phone].filter(Boolean).join(' · ');
 
-  const maxContacts = Number(subscription?.max_contacts || 2500);
-  const totalContacts = Number(metrics?.contactsCount || 0);
-  const contactPercent = maxContacts > 0 ? Math.min(100, Math.round((totalContacts / maxContacts) * 100)) : 0;
+  const latestActivity = auditLogs[0]
+    ? `${formatRelativeTime(auditLogs[0].created_at)} — ${auditLogs[0].action}`
+    : `${formatRelativeTime(business.updated_at || business.created_at)}`;
 
-  const maxMembers = Number(subscription?.max_team_members || 5);
-  const totalMembers = Number(users?.length || 1);
-  const memberPercent = maxMembers > 0 ? Math.min(100, Math.round((totalMembers / maxMembers) * 100)) : 0;
+  const sent30d = Number(metrics.sent30d || 0);
+  const delivered30d = Number(metrics.delivered30d || 0);
+  const read30d = Number(metrics.read30d || 0);
+  const failed30d = Number(metrics.failed30d || 0);
+  const pct = (val) => (sent30d > 0 ? ((val / sent30d) * 100).toFixed(1) : '0.0');
 
   return (
-    <div className="tenant-detail-wrapper">
-      {/* Sticky Header with Breadcrumb & Actions */}
-      <header className="tenant-detail-header">
-        <div className="tenant-breadcrumb-bar">
-          <span className="tenant-breadcrumb-link" onClick={() => navigate('/admin/tenants')}>
-            <i className="bi bi-chevron-left"></i>
-            <span>All Company</span>
-          </span>
-          <span>/</span>
-          <span className="text-dark fw-semibold">{business.name}</span>
-        </div>
-
-        <div className="tenant-header-main">
-          <div className="tenant-header-title-box">
-            {business.logo_url && (
-              <img
-                src={resolveCompanyLogoUrl(business.logo_url)}
-                alt={business.name}
-                style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '10px',
-                  objectFit: 'contain',
-                  border: '1px solid #e2e8f0',
-                  background: '#ffffff'
-                }}
-              />
-            )}
-            <h1 className="tenant-title">{business.name}</h1>
-            <span className="tenant-slug-badge">ID #{business.id} • {business.slug}</span>
-            <span className={`tenant-status-badge ${isSuspended ? 'tenant-status-badge-suspended' : 'tenant-status-badge-active'}`}>
-              <i className={`bi ${isSuspended ? 'bi-x-circle-fill' : 'bi-check-circle-fill'}`}></i>
-              {business.status}
-            </span>
-            <span className="tenant-plan-pill">
-              <i className="bi bi-award-fill me-1"></i>
-              {subscription?.plan_name || 'Free Trial'}
-            </span>
-          </div>
-
-          <div className="tenant-header-actions">
-            <button
-              className="tenant-btn tenant-btn-secondary"
-              onClick={() => setShowEditModal(true)}
-              title="Edit Profile & Allowed Numbers"
-            >
-              <i className="bi bi-pencil-square"></i>
-              <span>Edit Profile</span>
-            </button>
-
-            <button
-              className="tenant-btn tenant-btn-secondary"
-              onClick={() => {
-                setSelectedPlanId(subscription?.plan_id || '');
-                setShowPlanModal(true);
-              }}
-              title="Change Plan Tier"
-            >
-              <i className="bi bi-arrow-left-right"></i>
-              <span>Change Plan</span>
-            </button>
-
-            <button
-              className="tenant-btn tenant-btn-secondary"
-              onClick={() => setShowPasswordModal(true)}
-              title="Reset Owner Password"
-            >
-              <i className="bi bi-key-fill text-warning"></i>
-              <span>Reset Owner Pass</span>
-            </button>
-
-            <button
-              className={`tenant-btn ${isSuspended ? 'tenant-btn-success' : 'tenant-btn-danger'}`}
-              onClick={handleToggleStatus}
-              title={isSuspended ? 'Activate Business Access' : 'Suspend All Business Operations'}
-            >
-              <i className={`bi ${isSuspended ? 'bi-play-circle-fill' : 'bi-pause-circle-fill'}`}></i>
-              <span>{isSuspended ? 'Activate Business' : 'Suspend Business'}</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Alert Feedback */}
+    <div className="cd-wrapper">
+      {/* Global Feedback Banner */}
       {feedback.text && (
-        <div className={`alert alert-${feedback.type} alert-dismissible fade show mb-4 shadow-sm admin-feedback-banner`} role="alert">
+        <div className={`alert alert-${feedback.type} alert-dismissible fade show mb-3 shadow-sm`} role="alert">
           {feedback.text}
           <button type="button" className="btn-close" onClick={() => setFeedback({ type: '', text: '' })}></button>
         </div>
       )}
 
-      {/* Top 6 KPI Metric Summary Row (Strict Single Line) */}
-      <section className="tenant-kpi-grid">
-        {/* KPI 1: WhatsApp Channels */}
-        <div className="tenant-kpi-card">
-          <div className="tenant-kpi-icon admin-kpi-icon-blue">
-            <i className="bi bi-telephone-fill"></i>
-          </div>
-          <div className="tenant-kpi-info">
-            <span className="tenant-kpi-label">WhatsApp Numbers</span>
-            <span className="tenant-kpi-value">{whatsappAccounts.length}</span>
-            <span className="tenant-kpi-sub">
-              {whatsappAccounts.filter(a => a.admin_status === 'ACTIVE').length} Active / {whatsappAccounts.length} Total
-            </span>
-          </div>
-        </div>
+      {/* 1. Top Hero Row: Main Company Card + Right Green Delivery Card */}
+      <div className="cd-top-grid">
+        {/* Left Main White Card */}
+        <div className="cd-card">
+          <div className="cd-hero-header">
+            <button
+              type="button"
+              className="cd-back-link"
+              onClick={() => navigate('/admin/tenants')}
+            >
+              <i className="bi bi-arrow-left"></i>
+              <span>Companies</span>
+            </button>
 
-        {/* KPI 2: Messages Quota */}
-        <div className="tenant-kpi-card">
-          <div className="tenant-kpi-icon admin-kpi-icon-purple">
-            <i className="bi bi-send-fill"></i>
+            <div className="cd-header-actions">
+              <button
+                type="button"
+                className="cd-btn-outline-slate"
+                onClick={() => {
+                  setSelectedPlanId(subscription?.plan_id || '');
+                  setShowPlanModal(true);
+                }}
+                title="Change Plan"
+              >
+                <i className="bi bi-award"></i>
+                <span>{subscription?.plan_name || 'Plan'}</span>
+              </button>
+              <button
+                type="button"
+                className="cd-btn-outline-slate"
+                onClick={() => setShowPasswordModal(true)}
+                title="Reset Owner Password"
+              >
+                <i className="bi bi-key"></i>
+                <span>Reset Pass</span>
+              </button>
+              <button
+                type="button"
+                className="cd-btn-outline-slate"
+                onClick={handleToggleStatus}
+                title={statusLower === 'active' ? 'Suspend Company' : 'Activate Company'}
+              >
+                <i className={`bi ${statusLower === 'active' ? 'bi-pause-circle' : 'bi-play-circle'}`}></i>
+                <span>{statusLower === 'active' ? 'Suspend' : 'Activate'}</span>
+              </button>
+              <button
+                type="button"
+                className="cd-btn-outline-green"
+                onClick={() => setShowEditModal(true)}
+              >
+                <i className="bi bi-pencil"></i>
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                className="cd-btn-outline-red"
+                onClick={handleDeleteCompany}
+              >
+                <i className="bi bi-trash"></i>
+                <span>Delete</span>
+              </button>
+            </div>
           </div>
-          <div className="tenant-kpi-info">
-            <span className="tenant-kpi-label">Monthly Messages</span>
-            <span className="tenant-kpi-value">{sentMsgs.toLocaleString()}</span>
-            <span className="tenant-kpi-sub">
-              Limit: {maxMsgs.toLocaleString()} ({msgPercent}%)
-            </span>
-          </div>
-        </div>
 
-        {/* KPI 3: Audience Contacts */}
-        <div className="tenant-kpi-card">
-          <div className="tenant-kpi-icon admin-kpi-icon-green">
-            <i className="bi bi-person-lines-fill"></i>
-          </div>
-          <div className="tenant-kpi-info">
-            <span className="tenant-kpi-label">Audience Contacts</span>
-            <span className="tenant-kpi-value">{totalContacts.toLocaleString()}</span>
-            <span className="tenant-kpi-sub">
-              Limit: {maxContacts.toLocaleString()} ({contactPercent}%)
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 4: Team Members */}
-        <div className="tenant-kpi-card">
-          <div className="tenant-kpi-icon admin-kpi-icon-mint">
-            <i className="bi bi-people-fill"></i>
-          </div>
-          <div className="tenant-kpi-info">
-            <span className="tenant-kpi-label">Team Members</span>
-            <span className="tenant-kpi-value">{totalMembers}</span>
-            <span className="tenant-kpi-sub">
-              Limit: {maxMembers} Seats ({memberPercent}%)
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 5: Monthly Revenue */}
-        <div className="tenant-kpi-card">
-          <div className="tenant-kpi-icon admin-kpi-icon-amber">
-            <i className="bi bi-coin"></i>
-          </div>
-          <div className="tenant-kpi-info">
-            <span className="tenant-kpi-label">Monthly Billing</span>
-            <span className="tenant-kpi-value">${Number(subscription?.monthly_price || 0).toFixed(2)}</span>
-            <span className="tenant-kpi-sub">
-              Status: {subscription?.status || 'active'}
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 6: Campaigns Launched */}
-        <div className="tenant-kpi-card">
-          <div className="tenant-kpi-icon admin-kpi-icon-violet">
-            <i className="bi bi-megaphone-fill"></i>
-          </div>
-          <div className="tenant-kpi-info">
-            <span className="tenant-kpi-label">Campaigns Total</span>
-            <span className="tenant-kpi-value">{metrics.campaignsCount}</span>
-            <span className="tenant-kpi-sub">
-              Delivered: {metrics.totalMessagesDelivered} msgs
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* Governance Tabs Bar */}
-      <nav className="tenant-tabs-bar">
-        <button
-          className={`tenant-tab-btn ${activeTab === 'overview' ? 'active' : ''}`}
-          onClick={() => setActiveTab('overview')}
-        >
-          <i className="bi bi-speedometer2"></i>
-          <span>Overview & Quotas</span>
-        </button>
-
-        <button
-          className={`tenant-tab-btn ${activeTab === 'numbers' ? 'active' : ''}`}
-          onClick={() => setActiveTab('numbers')}
-        >
-          <i className="bi bi-whatsapp"></i>
-          <span>WhatsApp Phone Numbers</span>
-          <span className="tenant-tab-count">{whatsappAccounts.length}</span>
-        </button>
-
-        <button
-          className={`tenant-tab-btn ${activeTab === 'billing' ? 'active' : ''}`}
-          onClick={() => setActiveTab('billing')}
-        >
-          <i className="bi bi-credit-card-2-front"></i>
-          <span>Subscription & Billing</span>
-        </button>
-
-        <button
-          className={`tenant-tab-btn ${activeTab === 'team' ? 'active' : ''}`}
-          onClick={() => setActiveTab('team')}
-        >
-          <i className="bi bi-people"></i>
-          <span>Team & Users</span>
-          <span className="tenant-tab-count">{users.length}</span>
-        </button>
-
-        <button
-          className={`tenant-tab-btn ${activeTab === 'logs' ? 'active' : ''}`}
-          onClick={() => setActiveTab('logs')}
-        >
-          <i className="bi bi-shield-check"></i>
-          <span>Business Audit Logs</span>
-          <span className="tenant-tab-count">{auditLogs.length}</span>
-        </button>
-      </nav>
-
-      {/* Tab 1: Overview & Quotas */}
-      {activeTab === 'overview' && (
-        <div className="row g-4">
-          {/* Left Column: Business Identity & Primary Owner */}
-          <div className="col-12 col-lg-7">
-            <div className="tenant-card">
-              <div className="tenant-card-header">
-                <h2 className="tenant-card-title">
-                  <i className="bi bi-building-check admin-icon-purple"></i>
-                  <span>Business Identity & Platform Information</span>
-                </h2>
-              </div>
-
-              <div className="tenant-info-grid mb-4">
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Company Name</span>
-                  <span className="tenant-info-value">{business.name}</span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Email</span>
-                  <span className="tenant-info-value">{business.email || owner?.email || '—'}</span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Phone</span>
-                  <span className="tenant-info-value">{business.phone || '—'}</span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">GST Number</span>
-                  <span className="tenant-info-value font-monospace">{business.gst_number || '—'}</span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Website</span>
-                  <span className="tenant-info-value">
-                    {business.website ? (
-                      <a href={business.website} target="_blank" rel="noreferrer">{business.website}</a>
-                    ) : '—'}
+          <div className="cd-hero-body">
+            {/* Mint Company Identity Card */}
+            <div className="cd-identity-box">
+              <div className="cd-logo-wrap">
+                {business.logo_url ? (
+                  <img src={resolveCompanyLogoUrl(business.logo_url)} alt={business.name} />
+                ) : (
+                  <span className="cd-logo-monogram">
+                    {(business.name || 'C').charAt(0).toUpperCase()}
                   </span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Timezone</span>
-                  <span className="tenant-info-value">{business.timezone || 'Asia/Kolkata'}</span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">City / State / Postal Code</span>
-                  <span className="tenant-info-value">
-                    {[business.city, business.state, business.postal_code].filter(Boolean).join(', ') || '—'}
-                  </span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Country</span>
-                  <span className="tenant-info-value">{business.country || 'India'}</span>
-                </div>
-                <div className="tenant-info-item" style={{ gridColumn: '1 / -1' }}>
-                  <span className="tenant-info-label">Address</span>
-                  <span className="tenant-info-value">{business.address || '—'}</span>
-                </div>
-                {business.description && (
-                  <div className="tenant-info-item" style={{ gridColumn: '1 / -1' }}>
-                    <span className="tenant-info-label">Description</span>
-                    <span className="tenant-info-value">{business.description}</span>
-                  </div>
                 )}
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Company Status</span>
-                  <span className="tenant-info-value">
-                    <span className={`tenant-status-badge ${isSuspended ? 'tenant-status-badge-suspended' : 'tenant-status-badge-active'}`}>
-                      {business.status}
-                    </span>
-                  </span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Registration Date</span>
-                  <span className="tenant-info-value">{new Date(business.created_at).toLocaleString()}</span>
-                </div>
               </div>
 
-              {/* Owner Profile Box */}
-              <div className="p-3 bg-light rounded-3 border">
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div className="d-flex align-items-center gap-2">
-                    <i className="bi bi-person-badge-fill text-primary fs-5"></i>
-                    <div>
-                      <div className="fw-semibold text-dark">Business Owner Account</div>
-                      <small className="text-muted">Primary administrator with business management privileges</small>
+              <h1 className="cd-company-title">{business.name}</h1>
+              {contactLine && <div className="cd-company-contact">{contactLine}</div>}
+
+              <span className={`cd-status-badge ${statusLower}`}>
+                {statusLabel}
+              </span>
+
+              <div className="cd-meta-lines">
+                <div>Last active {latestActivity}</div>
+                <div>Account {statusLower}</div>
+                <div>Created {formatDateTime(business.created_at)}</div>
+                {business.gst_number && <div>GST {business.gst_number}</div>}
+                {(business.city || business.state) && (
+                  <div>{[business.city, business.state, business.postal_code].filter(Boolean).join(', ')}</div>
+                )}
+                {business.website && (
+                  <a
+                    href={/^https?:\/\//i.test(business.website) ? business.website : `https://${business.website}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-success text-decoration-none mt-1"
+                  >
+                    <i className="bi bi-globe2 me-1"></i>
+                    {business.website}
+                  </a>
+                )}
+              </div>
+            </div>
+
+            {/* 2x3 Metric Tiles Grid */}
+            <div className="cd-metrics-grid">
+              <div className="cd-metric-tile members">
+                <div className="cd-metric-left">
+                  <span className="cd-metric-icon"><i className="bi bi-people"></i></span>
+                  <div>
+                    <div className="cd-metric-name">Members</div>
+                  </div>
+                </div>
+                <span className="cd-metric-val">{metrics.membersCount ?? users.length}</span>
+              </div>
+
+              <div className="cd-metric-tile contacts">
+                <div className="cd-metric-left">
+                  <span className="cd-metric-icon"><i className="bi bi-person-vcard"></i></span>
+                  <div>
+                    <div className="cd-metric-name">Contacts</div>
+                  </div>
+                </div>
+                <span className="cd-metric-val">{metrics.contactsCount || 0}</span>
+              </div>
+
+              <div className="cd-metric-tile campaigns">
+                <div className="cd-metric-left">
+                  <span className="cd-metric-icon"><i className="bi bi-send"></i></span>
+                  <div>
+                    <div className="cd-metric-name">Campaigns</div>
+                  </div>
+                </div>
+                <span className="cd-metric-val">{metrics.campaignsCount || 0}</span>
+              </div>
+
+              <div className="cd-metric-tile templates">
+                <div className="cd-metric-left">
+                  <span className="cd-metric-icon"><i className="bi bi-file-earmark-text"></i></span>
+                  <div>
+                    <div className="cd-metric-name">Templates</div>
+                  </div>
+                </div>
+                <span className="cd-metric-val">{metrics.templatesCount || 0}</span>
+              </div>
+
+              <div className="cd-metric-tile leads">
+                <div className="cd-metric-left">
+                  <span className="cd-metric-icon"><i className="bi bi-briefcase"></i></span>
+                  <div>
+                    <div className="cd-metric-name">Leads</div>
+                  </div>
+                </div>
+                <span className="cd-metric-val">{metrics.leadsCount || 0}</span>
+              </div>
+
+              <div className="cd-metric-tile conversations">
+                <div className="cd-metric-left">
+                  <span className="cd-metric-icon"><i className="bi bi-chat-dots"></i></span>
+                  <div>
+                    <div className="cd-metric-name">Conversations</div>
+                    <div className="cd-metric-sub">
+                      {metrics.conversationsInCount || 0} in · {metrics.conversationsOutCount || 0} out
                     </div>
                   </div>
-                  <button
-                    className="btn btn-outline-primary btn-sm"
-                    onClick={() => setShowPasswordModal(true)}
-                  >
-                    Reset Password
-                  </button>
                 </div>
-                <div className="row g-3 mt-1">
-                  <div className="col-sm-6">
-                    <span className="text-muted small d-block">Owner Full Name</span>
-                    <span className="fw-medium text-dark">{owner?.name || 'N/A'}</span>
-                  </div>
-                  <div className="col-sm-6">
-                    <span className="text-muted small d-block">Owner Login Email</span>
-                    <span className="fw-medium text-dark">{owner?.email || 'N/A'}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Pre-Approved / Allowed Numbers */}
-              <div className="mt-4">
-                <span className="tenant-info-label d-block mb-2">Allowed / Pre-Approved Phone Numbers</span>
-                {(!business.allowed_phone_numbers || business.allowed_phone_numbers.length === 0) ? (
-                  <span className="text-muted small">No specific number restriction configured (Any verified number allowed).</span>
-                ) : (
-                  <div className="d-flex flex-wrap gap-2">
-                    {business.allowed_phone_numbers.map((num, idx) => (
-                      <span key={idx} className="tenant-number-pill">
-                        <i className="bi bi-shield-lock-fill text-success"></i>
-                        <span>{num}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Right Column: Quota Utilization & Governance Limits */}
-          <div className="col-12 col-lg-5">
-            <div className="tenant-card">
-              <div className="tenant-card-header">
-                <h2 className="tenant-card-title">
-                  <i className="bi bi-pie-chart-fill admin-icon-purple"></i>
-                  <span>Resource Quotas & Limits</span>
-                </h2>
-              </div>
-
-              <div className="tenant-quota-list">
-                {/* Quota 1: Monthly Messages */}
-                <div className="tenant-quota-item">
-                  <div className="tenant-quota-header">
-                    <span className="tenant-quota-name">Monthly Outbound Messages</span>
-                    <span className="tenant-quota-stat">{sentMsgs.toLocaleString()} / {maxMsgs.toLocaleString()}</span>
-                  </div>
-                  <div className="tenant-quota-track">
-                    <div
-                      className={`tenant-quota-fill ${msgPercent > 80 ? 'tenant-fill-amber' : 'tenant-fill-purple'}`}
-                      style={{ width: `${msgPercent}%` }}
-                    />
-                  </div>
-                  <small className="text-muted">{maxMsgs - sentMsgs} messages available this billing cycle</small>
-                </div>
-
-                {/* Quota 2: Audience Contacts */}
-                <div className="tenant-quota-item">
-                  <div className="tenant-quota-header">
-                    <span className="tenant-quota-name">Contact Database Limit</span>
-                    <span className="tenant-quota-stat">{totalContacts.toLocaleString()} / {maxContacts.toLocaleString()}</span>
-                  </div>
-                  <div className="tenant-quota-track">
-                    <div
-                      className={`tenant-quota-fill ${contactPercent > 80 ? 'tenant-fill-amber' : 'tenant-fill-green'}`}
-                      style={{ width: `${contactPercent}%` }}
-                    />
-                  </div>
-                  <small className="text-muted">{maxContacts - totalContacts} contacts remaining</small>
-                </div>
-
-                {/* Quota 3: Team Seats */}
-                <div className="tenant-quota-item">
-                  <div className="tenant-quota-header">
-                    <span className="tenant-quota-name">Team Member Seats</span>
-                    <span className="tenant-quota-stat">{totalMembers} / {maxMembers}</span>
-                  </div>
-                  <div className="tenant-quota-track">
-                    <div
-                      className={`tenant-quota-fill ${memberPercent > 80 ? 'tenant-fill-amber' : 'tenant-fill-blue'}`}
-                      style={{ width: `${memberPercent}%` }}
-                    />
-                  </div>
-                  <small className="text-muted">{maxMembers - totalMembers} available user seats</small>
-                </div>
-
-                {/* Quota 4: WhatsApp Number Slots */}
-                <div className="tenant-quota-item">
-                  <div className="tenant-quota-header">
-                    <span className="tenant-quota-name">Allotted WhatsApp Channels</span>
-                    <span className="tenant-quota-stat">{whatsappAccounts.length} Allotted</span>
-                  </div>
-                  <div className="tenant-quota-track">
-                    <div className="tenant-quota-fill tenant-fill-green tenant-fill-full" />
-                  </div>
-                  <small className="text-muted">{whatsappAccounts.filter(a => a.admin_status === 'ACTIVE').length} currently active and ready</small>
-                </div>
+                <span className="cd-metric-val">{metrics.conversationsCount || 0}</span>
               </div>
             </div>
           </div>
         </div>
-      )}
 
-      {/* Tab 2: WhatsApp Phone Numbers */}
-      {activeTab === 'numbers' && (
-        <div className="tenant-card">
-          <div className="tenant-card-header">
-            <h2 className="tenant-card-title">
-              <i className="bi bi-whatsapp text-success"></i>
-              <span>Allotted WhatsApp Business Accounts ({whatsappAccounts.length})</span>
-            </h2>
+        {/* Right Gradient Card: WhatsApp Delivery 30 Days */}
+        <div className="cd-delivery-card">
+          <div>
+            <div className="cd-delivery-eyebrow">WHATSAPP DELIVERY · 30 DAYS</div>
+            <div className="cd-delivery-hero-num">{sent30d.toLocaleString()}</div>
+            <div className="cd-delivery-hero-sub">campaign messages sent</div>
+
+            <div className="cd-delivery-bars">
+              <div>
+                <div className="cd-delivery-bar-head">
+                  <span>Delivered</span>
+                  <span>{delivered30d.toLocaleString()}</span>
+                </div>
+                <div className="cd-delivery-track">
+                  <div className="cd-delivery-fill" style={{ width: `${Math.min(100, Number(pct(delivered30d)))}%` }} />
+                </div>
+                <div className="cd-delivery-pct">{pct(delivered30d)}%</div>
+              </div>
+
+              <div>
+                <div className="cd-delivery-bar-head">
+                  <span>Read</span>
+                  <span>{read30d.toLocaleString()}</span>
+                </div>
+                <div className="cd-delivery-track">
+                  <div className="cd-delivery-fill" style={{ width: `${Math.min(100, Number(pct(read30d)))}%` }} />
+                </div>
+                <div className="cd-delivery-pct">{pct(read30d)}%</div>
+              </div>
+
+              <div>
+                <div className="cd-delivery-bar-head">
+                  <span>Failed</span>
+                  <span>{failed30d.toLocaleString()}</span>
+                </div>
+                <div className="cd-delivery-track">
+                  <div className="cd-delivery-fill" style={{ width: `${Math.min(100, Number(pct(failed30d)))}%` }} />
+                </div>
+                <div className="cd-delivery-pct">{pct(failed30d)}%</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="cd-delivery-footer">
+            {Number(metrics.totalMessagesSent || 0).toLocaleString()} sent all time · {Number(metrics.totalMessagesFailed || 0).toLocaleString()} failed
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Middle Row: WhatsApp Health + Recent Activity */}
+      <div className="cd-mid-grid">
+        {/* WhatsApp Health Card */}
+        <div className="cd-card">
+          <div className="cd-card-head">
+            <h2 className="cd-card-title">WhatsApp health</h2>
+            <span className="small text-muted">
+              {whatsappAccounts.length} {whatsappAccounts.length === 1 ? 'number' : 'numbers'}
+            </span>
+          </div>
+
+          {whatsappAccounts.length === 0 ? (
+            <div className="text-muted small py-3">
+              No WhatsApp numbers connected for this company yet.
+            </div>
+          ) : (
+            whatsappAccounts.map(acc => {
+              const isConn = acc.status === 'connected' || acc.connection_status === 'CONNECTED';
+              return (
+                <div key={acc.id} className="cd-wa-row">
+                  <div className="cd-wa-left">
+                    <span className={`cd-wa-dot ${isConn ? 'connected' : 'offline'}`} />
+                    <div>
+                      <div className="fw-semibold text-dark" style={{ fontSize: '0.9rem' }}>
+                        {acc.phone_number || 'Unknown number'}
+                        {acc.is_primary === 1 && (
+                          <span className="cd-wa-default-pill">Default</span>
+                        )}
+                      </div>
+                      <div className="small text-muted">
+                        {acc.verified_name || acc.display_name || 'No verified name'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-end">
+                    <div className="fw-semibold text-dark" style={{ fontSize: '0.84rem' }}>
+                      {acc.quality_rating && acc.quality_rating !== 'UNKNOWN' ? acc.quality_rating : 'Not reported'}
+                    </div>
+                    <div className="small text-success">
+                      <i className="bi bi-check-circle me-1"></i>
+                      {acc.status || 'connected'}
+                    </div>
+                    <div className="text-muted" style={{ fontSize: '0.73rem' }}>
+                      {acc.last_verified_at ? formatRelativeTime(acc.last_verified_at) : 'never checked'}
+                      {' · '}
+                      <button
+                        type="button"
+                        className="btn btn-link btn-sm p-0 text-decoration-none"
+                        style={{ fontSize: '0.73rem' }}
+                        onClick={() => handleToggleAccountAdminStatus(acc.id, acc.admin_status)}
+                      >
+                        {acc.admin_status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Recent Activity Card */}
+        <div className="cd-card">
+          <div className="cd-card-head">
+            <h2 className="cd-card-title">Recent activity</h2>
+          </div>
+
+          {auditLogs.length === 0 ? (
+            <div className="text-muted small py-3">
+              No recent activity recorded for this company yet.
+            </div>
+          ) : (
+            <div className="cd-timeline">
+              {auditLogs.slice(0, 4).map((log) => (
+                <div key={log.id} className="cd-timeline-item">
+                  <span className="cd-timeline-icon">
+                    <i className="bi bi-activity"></i>
+                  </span>
+                  <div>
+                    <div className="fw-medium text-dark" style={{ fontSize: '0.88rem' }}>
+                      {log.details?.message || log.action}
+                    </div>
+                    <div className="text-muted" style={{ fontSize: '0.76rem' }}>
+                      {formatRelativeTime(log.created_at)}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Features Card */}
+      <div className="cd-card cd-features-card">
+        <h2 className="cd-card-title mb-1">Features</h2>
+        <p className="small text-muted mb-3">
+          Switch optional features on or off for this company. Changes apply immediately.
+        </p>
+
+        <div className="mb-3">
+          <label className="cd-toggle-switch mb-2">
+            <input
+              type="checkbox"
+              checked={automationEnabled}
+              disabled={savingFeatures}
+              onChange={(e) => handleToggleAutomationFeature(e.target.checked)}
+            />
+            <span className="cd-toggle-slider"></span>
+          </label>
+          <div className="fw-semibold text-dark" style={{ fontSize: '0.92rem' }}>
+            Automation messages
+          </div>
+          <div className="small text-muted mt-1">
+            Lets the company admin build automatic WhatsApp conversations (product info, menus, questions) that offer customers a call back. Turning it off stops every automated conversation the company has running.
+          </div>
+        </div>
+
+        <div>
+          <label className="fw-semibold text-dark small d-block">Automations allowed</label>
+          <div className="cd-limit-row">
+            <input
+              type="number"
+              min="0"
+              className="cd-limit-input"
+              value={automationsLimit}
+              onChange={(e) => setAutomationsLimit(e.target.value)}
+              disabled={savingFeatures}
+            />
             <button
-              className="btn btn-primary btn-sm"
-              onClick={() => navigate('/admin/numbers')}
+              type="button"
+              className="cd-btn-outline-green"
+              disabled={savingFeatures}
+              onClick={handleSaveAutomationsLimit}
             >
-              <i className="bi bi-plus-circle-fill me-1"></i>
-              Manage Numbers Matrix
+              {savingFeatures ? 'Saving...' : 'Save'}
             </button>
           </div>
+          <small className="text-muted d-block mt-2">
+            How many automations the company admin can create. Default 5. Lowering it keeps the ones they already have, but they can't add more until they are below it.
+          </small>
+        </div>
+      </div>
 
+      {/* 4. Bottom Tabbed Card: Members · Campaigns · Leads & templates */}
+      <div className="cd-card cd-tabs-card">
+        <div className="cd-tabs-header">
+          <button
+            type="button"
+            className={`cd-tab-btn ${activeTab === 'members' ? 'active' : ''}`}
+            onClick={() => setActiveTab('members')}
+          >
+            Members · {users.length}
+          </button>
+          <button
+            type="button"
+            className={`cd-tab-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
+            onClick={() => setActiveTab('campaigns')}
+          >
+            Campaigns · {campaigns.length}
+          </button>
+          <button
+            type="button"
+            className={`cd-tab-btn ${activeTab === 'leads_templates' ? 'active' : ''}`}
+            onClick={() => setActiveTab('leads_templates')}
+          >
+            Leads &amp; templates
+          </button>
+        </div>
+
+        {/* Tab 1: Members */}
+        {activeTab === 'members' && (
           <div className="table-responsive">
-            <table className="tenant-table">
+            <table className="table cd-table align-middle">
               <thead>
                 <tr>
-                  <th>Phone Number</th>
-                  <th>Display Name</th>
-                  <th>Verified Name</th>
-                  <th>Quality Rating</th>
-                  <th>Limit Tier</th>
-                  <th>Admin Status</th>
-                  <th>Channel Status</th>
-                  <th className="text-end">Actions</th>
+                  <th>Member</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Last seen</th>
                 </tr>
               </thead>
               <tbody>
-                {whatsappAccounts.length === 0 ? (
+                {users.length === 0 ? (
                   <tr>
-                    <td colSpan="8" className="text-center py-5 text-muted">
-                      No WhatsApp phone numbers are currently allotted to this business tenant.
+                    <td colSpan="4" className="text-center py-4 text-muted">
+                      No members registered for this company.
                     </td>
                   </tr>
                 ) : (
-                  whatsappAccounts.map(acc => (
-                    <tr key={acc.id}>
-                      <td>
-                        <div className="fw-semibold text-dark">{acc.phone_number || 'N/A'}</div>
-                        {acc.is_primary === 1 && (
-                          <span className="badge bg-primary-subtle text-primary tenant-primary-badge">
-                            PRIMARY CHANNEL
-                          </span>
-                        )}
-                      </td>
-                      <td className="fw-medium text-dark">{acc.display_name || 'N/A'}</td>
-                      <td className="text-muted small">{acc.verified_name || 'N/A'}</td>
-                      <td>
-                        <span className="badge bg-success-subtle text-success">
-                          {acc.quality_rating || 'GREEN'}
-                        </span>
-                      </td>
-                      <td className="small text-muted">{acc.messaging_limit_tier || 'TIER_250'}</td>
-                      <td>
-                        <span className={`badge ${acc.admin_status === 'ACTIVE' ? 'bg-success' : 'bg-secondary'}`}>
-                          {acc.admin_status || 'ACTIVE'}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`badge-status badge-${acc.status === 'connected' ? 'active' : 'suspended'}`}>
-                          {acc.status || 'connected'}
-                        </span>
-                      </td>
-                      <td className="text-end">
-                        <button
-                          className={`btn btn-sm ${acc.admin_status === 'ACTIVE' ? 'btn-outline-danger' : 'btn-outline-success'}`}
-                          onClick={() => handleToggleAccountAdminStatus(acc.id, acc.admin_status)}
-                        >
-                          {acc.admin_status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 3: Subscription & Billing */}
-      {activeTab === 'billing' && (
-        <div className="row g-4">
-          <div className="col-12 col-lg-6">
-            <div className="tenant-card">
-              <div className="tenant-card-header">
-                <h2 className="tenant-card-title">
-                  <i className="bi bi-award-fill admin-icon-purple"></i>
-                  <span>Active Subscription Plan</span>
-                </h2>
-                <button
-                  className="btn btn-outline-primary btn-sm"
-                  onClick={() => {
-                    setSelectedPlanId(subscription?.plan_id || '');
-                    setShowPlanModal(true);
-                  }}
-                >
-                  Change Plan
-                </button>
-              </div>
-
-              <div className="tenant-info-grid mb-4">
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Plan Name</span>
-                  <span className="tenant-info-value fs-5 fw-semibold text-primary">
-                    {subscription?.plan_name || 'Free Trial'}
-                  </span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Monthly Price</span>
-                  <span className="tenant-info-value fs-5 fw-semibold text-dark">
-                    ${Number(subscription?.monthly_price || 0).toFixed(2)} / month
-                  </span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Subscription Status</span>
-                  <span className="tenant-info-value">
-                    <span className="tenant-status-badge tenant-status-badge-active">
-                      {subscription?.status || 'active'}
-                    </span>
-                  </span>
-                </div>
-                <div className="tenant-info-item">
-                  <span className="tenant-info-label">Renewal Date</span>
-                  <span className="tenant-info-value">
-                    {subscription?.current_period_end ? new Date(subscription.current_period_end).toLocaleDateString() : 'Continuous'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3 bg-light rounded-3 border">
-                <div className="fw-semibold text-dark mb-2">Entitled Tier Features:</div>
-                <div className="row g-2 small text-muted">
-                  <div className="col-sm-6">
-                    <i className="bi bi-check-circle-fill text-success me-1"></i>
-                    Max Outbound: {maxMsgs.toLocaleString()} msgs/mo
-                  </div>
-                  <div className="col-sm-6">
-                    <i className="bi bi-check-circle-fill text-success me-1"></i>
-                    Max Contacts: {maxContacts.toLocaleString()} contacts
-                  </div>
-                  <div className="col-sm-6">
-                    <i className="bi bi-check-circle-fill text-success me-1"></i>
-                    Max Team: {maxMembers} seats
-                  </div>
-                  <div className="col-sm-6">
-                    <i className="bi bi-check-circle-fill text-success me-1"></i>
-                    Multi-Agent Inbox & Automation
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="col-12 col-lg-6">
-            <div className="tenant-card">
-              <div className="tenant-card-header">
-                <h2 className="tenant-card-title">
-                  <i className="bi bi-receipt admin-icon-purple"></i>
-                  <span>Platform Plan Matrix Quick Reference</span>
-                </h2>
-              </div>
-
-              <div className="table-responsive">
-                <table className="tenant-table">
-                  <thead>
-                    <tr>
-                      <th>Plan</th>
-                      <th>Price</th>
-                      <th>Messages</th>
-                      <th>Contacts</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {plans.map(p => (
-                      <tr key={p.id}>
-                        <td className="fw-semibold text-dark">{p.name}</td>
-                        <td className="fw-bold">${Number(p.monthly_price).toFixed(2)}</td>
-                        <td className="small text-muted">{Number(p.max_messages_per_month).toLocaleString()}</td>
-                        <td className="small text-muted">{Number(p.max_contacts).toLocaleString()}</td>
+                  users.map(u => {
+                    const roleLabel = u.role === 'owner' ? 'Admin' : u.role.charAt(0).toUpperCase() + u.role.slice(1);
+                    const uStatus = u.status || 'active';
+                    return (
+                      <tr key={u.id}>
                         <td>
-                          {subscription?.plan_id === p.id ? (
-                            <span className="badge bg-success-subtle text-success">Current</span>
-                          ) : (
-                            <button
-                              className="btn btn-outline-secondary btn-sm"
-                              onClick={() => {
-                                setSelectedPlanId(p.id);
-                                setShowPlanModal(true);
+                          <div className="d-flex align-items-center gap-2">
+                            <span className="cd-member-avatar">
+                              {(u.name || 'U').charAt(0).toUpperCase()}
+                            </span>
+                            <div>
+                              <div className="fw-semibold text-dark">{u.name}</div>
+                              <div className="small text-muted">{u.email}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="badge bg-info text-white px-2 py-1" style={{ fontSize: '0.74rem' }}>
+                            {roleLabel}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="d-inline-flex align-items-center gap-1 small fw-medium text-dark">
+                            <span
+                              style={{
+                                width: '7px',
+                                height: '7px',
+                                borderRadius: '50%',
+                                background: uStatus === 'active' ? '#10b981' : '#ef4444'
                               }}
-                            >
-                              Select
-                            </button>
-                          )}
+                            />
+                            {uStatus.charAt(0).toUpperCase() + uStatus.slice(1)}
+                          </span>
+                        </td>
+                        <td className="small text-muted">
+                          {formatRelativeTime(u.updated_at || u.created_at)}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 4: Team & Users */}
-      {activeTab === 'team' && (
-        <div className="tenant-card">
-          <div className="tenant-card-header">
-            <h2 className="tenant-card-title">
-              <i className="bi bi-people-fill admin-icon-purple"></i>
-              <span>Registered Business Users ({users.length})</span>
-            </h2>
-          </div>
-
-          <div className="table-responsive">
-            <table className="tenant-table">
-              <thead>
-                <tr>
-                  <th>User</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Joined Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map(u => (
-                  <tr key={u.id}>
-                    <td>
-                      <div className="fw-semibold text-dark">{u.name}</div>
-                    </td>
-                    <td className="text-dark">{u.email}</td>
-                    <td>
-                      <span className={`badge ${u.role === 'owner' ? 'bg-primary' : u.role === 'admin' ? 'bg-info text-dark' : 'bg-light text-dark border'}`}>
-                        {u.role ? u.role.toUpperCase() : 'USER'}
-                      </span>
-                    </td>
-                    <td className="text-muted small">
-                      {new Date(u.created_at).toLocaleDateString()}
-                    </td>
-                  </tr>
-                ))}
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Tab 5: Business Audit Logs */}
-      {activeTab === 'logs' && (
-        <div className="tenant-card">
-          <div className="tenant-card-header">
-            <h2 className="tenant-card-title">
-              <i className="bi bi-shield-check admin-icon-purple"></i>
-              <span>Business Security & Audit Logs ({auditLogs.length})</span>
-            </h2>
-          </div>
-
+        {/* Tab 2: Campaigns */}
+        {activeTab === 'campaigns' && (
           <div className="table-responsive">
-            <table className="tenant-table">
+            <table className="table cd-table align-middle">
               <thead>
                 <tr>
-                  <th>Action</th>
-                  <th>Actor / User</th>
-                  <th>IP Address</th>
-                  <th>Timestamp</th>
+                  <th>Campaign</th>
+                  <th>Status</th>
+                  <th>Sent</th>
+                  <th>Delivered</th>
+                  <th>Failed</th>
+                  <th>Created</th>
                 </tr>
               </thead>
               <tbody>
-                {auditLogs.length === 0 ? (
+                {campaigns.length === 0 ? (
                   <tr>
-                    <td colSpan="4" className="text-center py-5 text-muted">
-                      No audit logs recorded for this business yet.
+                    <td colSpan="6" className="text-center py-4 text-muted">
+                      No campaigns launched by this company yet.
                     </td>
                   </tr>
                 ) : (
-                  auditLogs.map(log => (
-                    <tr key={log.id}>
+                  campaigns.map(c => (
+                    <tr key={c.id}>
+                      <td className="fw-semibold text-dark">{c.name}</td>
                       <td>
-                        <span className="badge bg-light text-primary border font-monospace">
-                          {log.action}
-                        </span>
+                        <span className="badge bg-light text-dark border text-capitalize">{c.status}</span>
                       </td>
-                      <td>
-                        <div className="small fw-medium text-dark">{log.user_name || 'System / Automated'}</div>
-                        <div className="small text-muted">{log.user_email || 'internal'}</div>
-                      </td>
-                      <td className="small text-muted font-monospace">{log.ip_address || '—'}</td>
-                      <td className="small text-muted">{new Date(log.created_at).toLocaleString()}</td>
+                      <td>{Number(c.sent_count || 0).toLocaleString()}</td>
+                      <td className="text-success fw-semibold">{Number(c.delivered_count || 0).toLocaleString()}</td>
+                      <td className="text-danger">{Number(c.failed_count || 0).toLocaleString()}</td>
+                      <td className="small text-muted">{formatDateTime(c.created_at)}</td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Modal 1: Edit Company Profile & Allowed Numbers */}
+        {/* Tab 3: Leads & Templates */}
+        {activeTab === 'leads_templates' && (
+          <div className="p-4">
+            <div className="row g-4">
+              <div className="col-lg-6">
+                <h6 className="fw-bold text-dark mb-3">Templates ({templates.length})</h6>
+                {templates.length === 0 ? (
+                  <p className="small text-muted">No WhatsApp templates created yet.</p>
+                ) : (
+                  <div className="table-responsive border rounded">
+                    <table className="table table-sm mb-0 align-middle">
+                      <thead className="table-light">
+                        <tr>
+                          <th>Name</th>
+                          <th>Category</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {templates.map(t => (
+                          <tr key={t.id}>
+                            <td className="fw-medium">{t.name}</td>
+                            <td className="small text-muted">{t.category}</td>
+                            <td>
+                              <span className="badge bg-success-subtle text-success">{t.status}</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="col-lg-6">
+                <h6 className="fw-bold text-dark mb-3">Callback Leads ({leads.length})</h6>
+                {leads.length === 0 ? (
+                  <p className="small text-muted">No callback leads captured yet.</p>
+                ) : (
+                  <div className="table-responsive border rounded">
+                    <table className="table table-sm mb-0 align-middle">
+                      <thead className="table-light">
+                        <tr>
+                          <th>Contact</th>
+                          <th>Phone</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {leads.map(l => (
+                          <tr key={l.id}>
+                            <td className="fw-medium">{l.contact_name || 'Customer'}</td>
+                            <td className="small font-monospace">{l.contact_phone}</td>
+                            <td>
+                              <span className="badge bg-warning-subtle text-dark">{l.status}</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Modal 1: Edit Company Profile & Settings */}
       {showEditModal && (
         <div className="tenant-modal-backdrop">
           <div className="tenant-modal-box" style={{ maxWidth: '680px', width: '95%' }}>
             <div className="tenant-modal-header">
-              <h5 className="tenant-modal-title">Edit Company Profile & Settings</h5>
+              <h5 className="tenant-modal-title">Edit Company Profile &amp; Settings</h5>
               <button
                 type="button"
                 className="btn-close"
@@ -1053,7 +973,7 @@ export default function AdminBusinessDetail() {
                       )}
                       <div className="flex-grow-1">
                         <div className="d-flex gap-2 align-items-center mb-1">
-                          <label className={`btn btn-sm btn-outline-primary mb-0 ${uploadingEditLogo ? 'disabled' : ''}`}>
+                          <label className={`btn btn-sm btn-outline-success mb-0 ${uploadingEditLogo ? 'disabled' : ''}`}>
                             {uploadingEditLogo ? 'Uploading...' : 'Upload Logo'}
                             <input
                               type="file"
@@ -1257,7 +1177,6 @@ export default function AdminBusinessDetail() {
                       onChange={(e) => setEditForm({ ...editForm, allowedNumbersInput: e.target.value })}
                       disabled={updatingBiz}
                     />
-                    <small className="text-muted">Numbers authorized for this company</small>
                   </div>
                 </div>
               </div>
@@ -1265,7 +1184,7 @@ export default function AdminBusinessDetail() {
               <div className="tenant-modal-footer">
                 <button
                   type="button"
-                  className="tenant-btn tenant-btn-secondary"
+                  className="btn btn-outline-secondary btn-sm"
                   disabled={updatingBiz}
                   onClick={() => setShowEditModal(false)}
                 >
@@ -1273,7 +1192,7 @@ export default function AdminBusinessDetail() {
                 </button>
                 <button
                   type="submit"
-                  className="tenant-btn tenant-btn-primary"
+                  className="btn btn-success btn-sm"
                   disabled={updatingBiz || uploadingEditLogo}
                 >
                   {updatingBiz ? 'Saving...' : 'Save Changes'}
@@ -1289,7 +1208,7 @@ export default function AdminBusinessDetail() {
         <div className="tenant-modal-backdrop">
           <div className="tenant-modal-box">
             <div className="tenant-modal-header">
-              <h5 className="tenant-modal-title">Change Business Subscription Plan</h5>
+              <h5 className="tenant-modal-title">Change Company Subscription Plan</h5>
               <button
                 type="button"
                 className="btn-close"
@@ -1300,7 +1219,7 @@ export default function AdminBusinessDetail() {
             <form onSubmit={handleChangePlan}>
               <div className="tenant-modal-body">
                 <p className="text-muted small mb-3">
-                  Switch <strong>{business.name}</strong> to a different plan tier. Quotas and limits will be applied immediately.
+                  Switch <strong>{business.name}</strong> to a different plan tier. Quotas and limits apply immediately.
                 </p>
 
                 <div className="mb-3">
@@ -1325,7 +1244,7 @@ export default function AdminBusinessDetail() {
               <div className="tenant-modal-footer">
                 <button
                   type="button"
-                  className="tenant-btn tenant-btn-secondary"
+                  className="btn btn-outline-secondary btn-sm"
                   disabled={updatingPlan}
                   onClick={() => setShowPlanModal(false)}
                 >
@@ -1333,7 +1252,7 @@ export default function AdminBusinessDetail() {
                 </button>
                 <button
                   type="submit"
-                  className="tenant-btn tenant-btn-primary"
+                  className="btn btn-success btn-sm"
                   disabled={updatingPlan || !selectedPlanId}
                 >
                   {updatingPlan ? 'Updating...' : 'Update Plan'}
@@ -1349,7 +1268,7 @@ export default function AdminBusinessDetail() {
         <div className="tenant-modal-backdrop">
           <div className="tenant-modal-box">
             <div className="tenant-modal-header">
-              <h5 className="tenant-modal-title">Reset Business Owner Password</h5>
+              <h5 className="tenant-modal-title">Reset Owner Password</h5>
               <button
                 type="button"
                 className="btn-close"
@@ -1360,7 +1279,7 @@ export default function AdminBusinessDetail() {
             <form onSubmit={handleResetPassword}>
               <div className="tenant-modal-body">
                 <div className="p-3 bg-light rounded-3 mb-3 border">
-                  <div className="small text-muted">Business: <strong>{business.name}</strong></div>
+                  <div className="small text-muted">Company: <strong>{business.name}</strong></div>
                   <div className="small text-muted">Owner Email: <strong>{owner?.email || 'N/A'}</strong></div>
                 </div>
 
@@ -1393,7 +1312,7 @@ export default function AdminBusinessDetail() {
               <div className="tenant-modal-footer">
                 <button
                   type="button"
-                  className="tenant-btn tenant-btn-secondary"
+                  className="btn btn-outline-secondary btn-sm"
                   disabled={resettingPass}
                   onClick={() => setShowPasswordModal(false)}
                 >
@@ -1401,7 +1320,7 @@ export default function AdminBusinessDetail() {
                 </button>
                 <button
                   type="submit"
-                  className="tenant-btn tenant-btn-primary"
+                  className="btn btn-success btn-sm"
                   disabled={resettingPass || !newPassword}
                 >
                   {resettingPass ? 'Resetting...' : 'Set New Password'}

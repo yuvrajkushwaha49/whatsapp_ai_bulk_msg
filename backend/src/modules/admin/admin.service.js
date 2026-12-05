@@ -595,6 +595,35 @@ export async function getBusinessDetail(businessId) {
       return safe;
     });
 
+    const bizCampaigns = (store.campaigns || []).filter(c => Number(c.business_id) === bId);
+    const bizTemplates = (store.templates || []).filter(t => Number(t.business_id) === bId);
+    const bizContacts = (store.contacts || []).filter(c => Number(c.business_id) === bId);
+    const bizCallbacks = (store.automation_callbacks || []).filter(cb => Number(cb.business_id) === bId);
+    const bizWaMsgs = (store.whatsapp_messages || []).filter(m => Number(m.business_id) === bId);
+    const bizMsgs = (store.messages || []).filter(m => Number(m.business_id) === bId);
+    const bizAuditLogs = [...(store.audit_logs || []).filter(l => Number(l.business_id) === bId)]
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+      .slice(0, 15);
+
+    const now30d = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const camps30d = bizCampaigns.filter(c => new Date(c.created_at || 0).getTime() >= now30d);
+
+    const totalMessagesSent = bizCampaigns.reduce((s, c) => s + (Number(c.sent_count) || 0), 0);
+    const totalMessagesDelivered = bizCampaigns.reduce((s, c) => s + (Number(c.delivered_count) || 0), 0);
+    const totalMessagesRead = bizCampaigns.reduce((s, c) => s + (Number(c.read_count) || 0), 0);
+    const totalMessagesFailed = bizCampaigns.reduce((s, c) => s + (Number(c.failed_count) || 0), 0);
+
+    const sent30d = camps30d.reduce((s, c) => s + (Number(c.sent_count) || 0), 0);
+    const delivered30d = camps30d.reduce((s, c) => s + (Number(c.delivered_count) || 0), 0);
+    const read30d = camps30d.reduce((s, c) => s + (Number(c.read_count) || 0), 0);
+    const failed30d = camps30d.reduce((s, c) => s + (Number(c.failed_count) || 0), 0);
+
+    const conversationsInCount =
+      bizWaMsgs.filter(m => m.direction === 'inbound').length +
+      (store.inbound_conversations || []).filter(c => Number(c.business_id) === bId).length;
+    const conversationsOutCount =
+      bizWaMsgs.filter(m => m.direction === 'outbound').length + bizMsgs.length;
+
     let allowed = [];
     try {
       allowed = biz.allowed_phone_numbers ? (typeof biz.allowed_phone_numbers === 'string' ? JSON.parse(biz.allowed_phone_numbers) : biz.allowed_phone_numbers) : [];
@@ -603,7 +632,12 @@ export async function getBusinessDetail(businessId) {
     }
 
     return {
-      business: { ...biz, allowed_phone_numbers: allowed },
+      business: {
+        ...biz,
+        automation_enabled: biz.automation_enabled !== undefined ? Boolean(biz.automation_enabled) : true,
+        automations_limit: biz.automations_limit !== undefined ? Number(biz.automations_limit) : 5,
+        allowed_phone_numbers: allowed
+      },
       owner,
       users,
       subscription: sub ? {
@@ -628,13 +662,28 @@ export async function getBusinessDetail(businessId) {
         features: {}
       },
       whatsappAccounts: waAccounts,
+      campaigns: bizCampaigns.slice(0, 20),
+      templates: bizTemplates.slice(0, 20),
+      leads: bizCallbacks.slice(0, 20),
       metrics: {
-        totalMessagesSent: 0,
-        totalMessagesDelivered: 0,
-        campaignsCount: 0,
-        contactsCount: 0
+        membersCount: users.length,
+        totalMessagesSent,
+        totalMessagesDelivered,
+        totalMessagesRead,
+        totalMessagesFailed,
+        sent30d,
+        delivered30d,
+        read30d,
+        failed30d,
+        campaignsCount: bizCampaigns.length,
+        templatesCount: bizTemplates.length,
+        leadsCount: bizCallbacks.length,
+        contactsCount: bizContacts.length,
+        conversationsInCount,
+        conversationsOutCount,
+        conversationsCount: conversationsInCount + conversationsOutCount
       },
-      auditLogs: []
+      auditLogs: bizAuditLogs
     };
   }
 
@@ -655,7 +704,7 @@ export async function getBusinessDetail(businessId) {
 
   // Fetch Users
   const users = await executeQuery(
-    'SELECT id, name, email, role, created_at FROM users WHERE business_id = ? ORDER BY CASE WHEN role = "owner" THEN 1 WHEN role = "admin" THEN 2 ELSE 3 END, id ASC',
+    'SELECT id, name, email, role, status, updated_at, created_at FROM users WHERE business_id = ? ORDER BY CASE WHEN role = "owner" THEN 1 WHEN role = "admin" THEN 2 ELSE 3 END, id ASC',
     [bId]
   );
   const owner = users.find(u => u.role === 'owner') || users[0] || null;
@@ -686,7 +735,7 @@ export async function getBusinessDetail(businessId) {
   // Fetch WhatsApp Accounts
   const waAccounts = await executeQuery(
     `SELECT id, business_id, phone_number, display_name, verified_name, quality_rating, 
-            messaging_limit_tier, status, connection_status, is_primary, 
+            messaging_limit_tier, status, connection_status, is_primary, last_verified_at,
             COALESCE(admin_status, 'ACTIVE') as admin_status, created_at 
      FROM whatsapp_accounts 
      WHERE business_id = ? 
@@ -694,25 +743,88 @@ export async function getBusinessDetail(businessId) {
     [bId]
   );
 
-  // Fetch Real Database Usage Metrics
+  // Fetch Real Database Usage Metrics & Lists
   let totalMessagesSent = 0;
   let totalMessagesDelivered = 0;
+  let totalMessagesRead = 0;
+  let totalMessagesFailed = 0;
+  let sent30d = 0;
+  let delivered30d = 0;
+  let read30d = 0;
+  let failed30d = 0;
   let campaignsCount = 0;
+  let templatesCount = 0;
+  let leadsCount = 0;
   let contactsCount = 0;
+  let conversationsInCount = 0;
+  let conversationsOutCount = 0;
+  let campaigns = [];
+  let templates = [];
+  let leads = [];
 
   try {
     const campStats = (await executeQuery(
-      'SELECT COUNT(*) as camp_count, COALESCE(SUM(sent_count), 0) as total_sent, COALESCE(SUM(delivered_count), 0) as total_delivered FROM campaigns WHERE business_id = ?',
+      `SELECT COUNT(*) as camp_count,
+              COALESCE(SUM(sent_count), 0) as total_sent,
+              COALESCE(SUM(delivered_count), 0) as total_delivered,
+              COALESCE(SUM(read_count), 0) as total_read,
+              COALESCE(SUM(failed_count), 0) as total_failed,
+              COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN sent_count ELSE 0 END), 0) as sent_30d,
+              COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN delivered_count ELSE 0 END), 0) as delivered_30d,
+              COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN read_count ELSE 0 END), 0) as read_30d,
+              COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN failed_count ELSE 0 END), 0) as failed_30d
+       FROM campaigns WHERE business_id = ?`,
       [bId]
     ))[0];
     campaignsCount = Number(campStats?.camp_count || 0);
     totalMessagesSent = Number(campStats?.total_sent || 0);
     totalMessagesDelivered = Number(campStats?.total_delivered || 0);
+    totalMessagesRead = Number(campStats?.total_read || 0);
+    totalMessagesFailed = Number(campStats?.total_failed || 0);
+    sent30d = Number(campStats?.sent_30d || 0);
+    delivered30d = Number(campStats?.delivered_30d || 0);
+    read30d = Number(campStats?.read_30d || 0);
+    failed30d = Number(campStats?.failed_30d || 0);
+
+    campaigns = await executeQuery(
+      'SELECT id, name, status, sent_count, delivered_count, read_count, failed_count, created_at FROM campaigns WHERE business_id = ? ORDER BY created_at DESC LIMIT 20',
+      [bId]
+    );
   } catch (_) {}
 
   try {
     const contactStats = (await executeQuery('SELECT COUNT(*) as cnt FROM contacts WHERE business_id = ?', [bId]))[0];
     contactsCount = Number(contactStats?.cnt || 0);
+  } catch (_) {}
+
+  try {
+    const tplStats = (await executeQuery('SELECT COUNT(*) as cnt FROM templates WHERE business_id = ?', [bId]))[0];
+    templatesCount = Number(tplStats?.cnt || 0);
+    templates = await executeQuery(
+      'SELECT id, name, category, status, language, created_at FROM templates WHERE business_id = ? ORDER BY created_at DESC LIMIT 20',
+      [bId]
+    );
+  } catch (_) {}
+
+  try {
+    const leadStats = (await executeQuery('SELECT COUNT(*) as cnt FROM automation_callbacks WHERE business_id = ?', [bId]))[0];
+    leadsCount = Number(leadStats?.cnt || 0);
+    leads = await executeQuery(
+      'SELECT id, contact_name, contact_phone, status, notes, created_at FROM automation_callbacks WHERE business_id = ? ORDER BY created_at DESC LIMIT 20',
+      [bId]
+    );
+  } catch (_) {}
+
+  try {
+    const msgDir = (await executeQuery(
+      `SELECT
+         SUM(CASE WHEN direction = 'inbound' THEN 1 ELSE 0 END) as in_cnt,
+         SUM(CASE WHEN direction = 'outbound' THEN 1 ELSE 0 END) as out_cnt
+       FROM whatsapp_messages WHERE business_id = ?`,
+      [bId]
+    ))[0];
+    conversationsInCount = Number(msgDir?.in_cnt || 0);
+    conversationsOutCount = Number(msgDir?.out_cnt || 0);
   } catch (_) {}
 
   // Fetch Tenant-Specific Audit Logs
@@ -729,16 +841,36 @@ export async function getBusinessDetail(businessId) {
   } catch (_) {}
 
   return {
-    business: { ...biz, allowed_phone_numbers: allowed },
+    business: {
+      ...biz,
+      automation_enabled: biz.automation_enabled !== undefined ? Boolean(Number(biz.automation_enabled)) : true,
+      automations_limit: biz.automations_limit !== undefined ? Number(biz.automations_limit) : 5,
+      allowed_phone_numbers: allowed
+    },
     owner,
     users: users || [],
     subscription,
     whatsappAccounts: waAccounts || [],
+    campaigns: campaigns || [],
+    templates: templates || [],
+    leads: leads || [],
     metrics: {
+      membersCount: (users || []).length,
       totalMessagesSent,
       totalMessagesDelivered,
+      totalMessagesRead,
+      totalMessagesFailed,
+      sent30d,
+      delivered30d,
+      read30d,
+      failed30d,
       campaignsCount,
-      contactsCount
+      templatesCount,
+      leadsCount,
+      contactsCount,
+      conversationsInCount,
+      conversationsOutCount,
+      conversationsCount: conversationsInCount + conversationsOutCount
     },
     auditLogs: auditLogs || []
   };
@@ -1003,6 +1135,8 @@ export async function ensureBusinessCompanyColumns() {
     if (!colNames.has('city')) alters.push('ADD COLUMN city VARCHAR(100) NULL AFTER state');
     if (!colNames.has('postal_code')) alters.push('ADD COLUMN postal_code VARCHAR(20) NULL AFTER city');
     if (!colNames.has('description')) alters.push('ADD COLUMN description TEXT NULL AFTER postal_code');
+    if (!colNames.has('automation_enabled')) alters.push('ADD COLUMN automation_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER description');
+    if (!colNames.has('automations_limit')) alters.push('ADD COLUMN automations_limit INT UNSIGNED NOT NULL DEFAULT 5 AFTER automation_enabled');
 
     if (alters.length > 0) {
       await executeQuery(`ALTER TABLE businesses ${alters.join(', ')}`);
@@ -1012,6 +1146,52 @@ export async function ensureBusinessCompanyColumns() {
   } catch (err) {
     logger.warn(`[ensureBusinessCompanyColumns] ${err.message}`);
   }
+}
+
+export async function updateBusinessFeatures(businessId, { automation_enabled, automations_limit } = {}) {
+  await ensureBusinessCompanyColumns();
+  const bId = Number(businessId);
+  const parsedLimit = automations_limit !== undefined ? Math.max(0, Number(automations_limit) || 0) : undefined;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const b = store.businesses?.find(item => Number(item.id) === bId);
+    if (!b) {
+      const err = new Error('Company not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (automation_enabled !== undefined) b.automation_enabled = Boolean(automation_enabled);
+    if (parsedLimit !== undefined) b.automations_limit = parsedLimit;
+    saveMemoryStore();
+    return {
+      id: bId,
+      automation_enabled: b.automation_enabled !== undefined ? Boolean(b.automation_enabled) : true,
+      automations_limit: b.automations_limit !== undefined ? Number(b.automations_limit) : 5
+    };
+  }
+
+  const updates = [];
+  const params = [];
+  if (automation_enabled !== undefined) {
+    updates.push('automation_enabled = ?');
+    params.push(automation_enabled ? 1 : 0);
+  }
+  if (parsedLimit !== undefined) {
+    updates.push('automations_limit = ?');
+    params.push(parsedLimit);
+  }
+  if (updates.length > 0) {
+    params.push(bId);
+    await executeQuery(`UPDATE businesses SET ${updates.join(', ')} WHERE id = ?`, params);
+  }
+  const rows = await executeQuery('SELECT automation_enabled, automations_limit FROM businesses WHERE id = ? LIMIT 1', [bId]);
+  const r = rows?.[0] || {};
+  return {
+    id: bId,
+    automation_enabled: r.automation_enabled !== undefined ? Boolean(Number(r.automation_enabled)) : true,
+    automations_limit: r.automations_limit !== undefined ? Number(r.automations_limit) : 5
+  };
 }
 
 let ensuredAllowedNumbersColumn = false;
@@ -1695,6 +1875,7 @@ export default {
   listAllBusinesses,
   getBusinessDetail,
   updateBusinessGovernance,
+  updateBusinessFeatures,
   deleteBusiness,
   resetBusinessOwnerPassword,
   impersonateClient,
