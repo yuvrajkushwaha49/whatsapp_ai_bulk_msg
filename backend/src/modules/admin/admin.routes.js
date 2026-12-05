@@ -398,4 +398,16 @@ router.get('/webhooks-status', async (req, res, next) => {
   }
 });
 
+router.post('/email-test', async (req, res, next) => {
+  try {
+    const result = await adminService.sendTestEmail(req.body?.to);
+    res.json({ success: true, message: `Test email sent to ${result.to}`, data: result });
+  } catch (err) {
+    if (err.status === 400) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    next(err);
+  }
+});
+
 export default router;

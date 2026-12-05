@@ -1,37 +1,113 @@
+import axios from 'axios';
 import logger from '../utils/logger.js';
 
-let transporter = null;
-
-async function getTransporter() {
-  if (transporter) return transporter;
-
-  const host = process.env.SMTP_HOST;
-  const port = parseInt(process.env.SMTP_PORT || '587', 10);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  const secure = process.env.SMTP_SECURE === 'true' || port === 465;
-
-  if (host && user && pass) {
+export async function sendPlatformEmail({ to, subject, text, html, config = null }) {
+  let cfg = config;
+  if (!cfg) {
     try {
-      const nodemailerModule = await import('nodemailer');
-      const nodemailer = nodemailerModule.default || nodemailerModule;
-
-      transporter = nodemailer.createTransport({
-        host,
-        port,
-        secure,
-        auth: { user, pass },
-        tls: {
-          rejectUnauthorized: false
-        }
-      });
-      logger.info(`SMTP mailer initialized with host: ${host}:${port}`);
-    } catch (err) {
-      logger.warn(`[EMAIL SERVICE] Nodemailer initialization skipped (${err.message}). Using resilient mock fallback.`);
+      const adminService = await import('../modules/admin/admin.service.js');
+      cfg = await adminService.getRawEmailConfig();
+    } catch (_) {
+      cfg = {};
     }
   }
 
-  return transporter;
+  const provider = cfg.provider || 'Brevo';
+  const apiKey = (cfg.apiKey || process.env.BREVO_API_KEY || '').trim();
+  const fromEmail = (cfg.fromEmail || process.env.SMTP_FROM_EMAIL || 'noreply@aiveexa.com').trim();
+  const fromName = (cfg.fromName || process.env.SMTP_FROM_NAME || 'Aiwavo').trim();
+  const smtpHost = (cfg.smtpHost || process.env.SMTP_HOST || (provider === 'Brevo' ? 'smtp-relay.brevo.com' : '')).trim();
+  const smtpPort = parseInt(cfg.smtpPort || process.env.SMTP_PORT || '587', 10);
+  const smtpUser = (cfg.smtpUsername || process.env.SMTP_USER || '').trim();
+  const smtpPass = (cfg.smtpPassword || process.env.SMTP_PASS || '').trim();
+
+  // 1. Brevo API Key (Recommended)
+  if (provider === 'Brevo' && apiKey) {
+    try {
+      const resp = await axios.post(
+        'https://api.brevo.com/v3/smtp/email',
+        {
+          sender: { name: fromName, email: fromEmail },
+          to: [{ email: to }],
+          subject,
+          htmlContent: html || `<p>${text || ''}</p>`,
+          textContent: text || ''
+        },
+        {
+          headers: {
+            'api-key': apiKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          timeout: 12000
+        }
+      );
+      logger.info(`[EMAIL SERVICE] Sent email via Brevo API to ${to}: ${resp.data?.messageId || 'ok'}`);
+      return {
+        success: true,
+        isDelivered: true,
+        provider: 'Brevo API',
+        messageId: resp.data?.messageId || null
+      };
+    } catch (err) {
+      const apiErrMsg = err.response?.data?.message || err.message || 'Brevo API request failed';
+      logger.error(`[EMAIL SERVICE] Brevo API failed: ${apiErrMsg}`);
+      return {
+        success: false,
+        isDelivered: false,
+        provider: 'Brevo API',
+        error: apiErrMsg
+      };
+    }
+  }
+
+  // 2. Nodemailer SMTP (Brevo SMTP or Custom SMTP)
+  if (smtpHost && smtpUser && smtpPass) {
+    try {
+      const nodemailerModule = await import('nodemailer');
+      const nodemailer = nodemailerModule.default || nodemailerModule;
+      const secure = process.env.SMTP_SECURE === 'true' || smtpPort === 465;
+
+      const mailTransporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure,
+        auth: { user: smtpUser, pass: smtpPass },
+        tls: { rejectUnauthorized: false }
+      });
+
+      const fromHeader = fromName ? `"${fromName}" <${fromEmail}>` : fromEmail;
+      const info = await mailTransporter.sendMail({
+        from: fromHeader,
+        to,
+        subject,
+        text,
+        html
+      });
+      logger.info(`[EMAIL SERVICE] Sent email via SMTP (${smtpHost}) to ${to}: ${info.messageId}`);
+      return {
+        success: true,
+        isDelivered: true,
+        provider: `${provider} SMTP`,
+        messageId: info.messageId
+      };
+    } catch (err) {
+      logger.error(`[EMAIL SERVICE] SMTP failed: ${err.message}`);
+      return {
+        success: false,
+        isDelivered: false,
+        provider: `${provider} SMTP`,
+        error: err.message
+      };
+    }
+  }
+
+  return {
+    success: false,
+    isDelivered: false,
+    unconfigured: true,
+    error: 'No Email API Key or SMTP credentials configured.'
+  };
 }
 
 /**
@@ -96,29 +172,15 @@ export async function sendPasswordResetOtpEmail({ to, name = 'Valued User', otp,
 
   const text = `Hello ${name},\n\nYour CampaignFlow password reset verification code is: ${otp}\n\nThis OTP is valid for ${expiresInMinutes} minutes.\nIf you did not request this, please ignore this email.\n\nCampaignFlow Security Team`;
 
-  const mailTransporter = await getTransporter();
+  const result = await sendPlatformEmail({ to, subject, text, html });
 
-  if (mailTransporter) {
-    try {
-      const info = await mailTransporter.sendMail({
-        from,
-        to,
-        subject,
-        text,
-        html
-      });
-      logger.info(`[EMAIL SERVICE] Password reset OTP sent to ${to}: ${info.messageId}`);
-      return { success: true, messageId: info.messageId, isDelivered: true };
-    } catch (err) {
-      logger.error(`[EMAIL SERVICE] Failed to send email via SMTP: ${err.message}`);
-      logOtpToConsole(to, otp, expiresInMinutes);
-      return { success: true, isDelivered: false, simulated: true, error: err.message };
-    }
-  } else {
-    // Development / Local / Fallback Mode
-    logOtpToConsole(to, otp, expiresInMinutes);
-    return { success: true, isDelivered: false, simulated: true };
+  if (result.success) {
+    return { success: true, messageId: result.messageId, isDelivered: true };
   }
+
+  // Development / Local / Fallback Mode
+  logOtpToConsole(to, otp, expiresInMinutes);
+  return { success: true, isDelivered: false, simulated: true, error: result.error };
 }
 
 function logOtpToConsole(to, otp, expiresInMinutes) {
@@ -131,5 +193,6 @@ function logOtpToConsole(to, otp, expiresInMinutes) {
 }
 
 export default {
+  sendPlatformEmail,
   sendPasswordResetOtpEmail
 };

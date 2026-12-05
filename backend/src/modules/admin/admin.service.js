@@ -8,6 +8,8 @@ import Redis from 'ioredis';
 import { getSchedulerHealthStatus } from '../../services/campaignScheduler.js';
 import { getWebhookTelemetry } from '../webhooks/webhooks.controller.js';
 import { getPlatformMetaConfig } from './platformMeta.service.js';
+import { encryptToken, decryptToken } from '../../utils/crypto.js';
+import { sendPlatformEmail } from '../../services/emailService.js';
 import { signAccessToken } from '../../utils/jwt.js';
 import * as authService from '../auth/auth.service.js';
 
@@ -2141,10 +2143,15 @@ const DEFAULT_PLATFORM_SETTINGS = {
     logPayloads: true
   },
   email: {
-    provider: process.env.SMTP_HOST ? 'Custom SMTP' : 'System Default',
-    fromName: process.env.SMTP_FROM_NAME || 'Aiveexa Platform',
+    provider: process.env.SMTP_HOST && !String(process.env.SMTP_HOST).includes('brevo') ? 'Custom SMTP' : 'Brevo',
+    smtpUsername: process.env.SMTP_USER || '',
+    smtpHost: process.env.SMTP_HOST || 'smtp-relay.brevo.com',
+    smtpPort: Number(process.env.SMTP_PORT || 587),
+    fromName: process.env.SMTP_FROM_NAME || 'Aiwavo',
     fromEmail: process.env.SMTP_FROM_EMAIL || 'noreply@aiveexa.com',
-    smtpHost: process.env.SMTP_HOST || ''
+    dailySendingLimit: '',
+    verificationLinkExpiryMinutes: 1440,
+    queueEmails: false
   },
   leads: {
     defaultLeadStatus: 'pending',
@@ -2163,7 +2170,7 @@ const DEFAULT_PLATFORM_SETTINGS = {
   }
 };
 
-export async function getPlatformSettings() {
+async function loadRawPlatformSettings() {
   let webhookEventsCount = 0;
   let storedSettings = {};
 
@@ -2191,10 +2198,57 @@ export async function getPlatformSettings() {
     } catch (_) {}
   }
 
+  return { storedSettings, webhookEventsCount };
+}
+
+export async function getRawEmailConfig() {
+  const { storedSettings } = await loadRawPlatformSettings();
+  const rawEmail = { ...DEFAULT_PLATFORM_SETTINGS.email, ...(storedSettings.email || {}) };
+  const decryptedApiKey = rawEmail.encryptedApiKey ? decryptToken(rawEmail.encryptedApiKey) : '';
+  const decryptedSmtpPass = rawEmail.encryptedSmtpPassword ? decryptToken(rawEmail.encryptedSmtpPassword) : '';
+
+  return {
+    provider: rawEmail.provider || 'Brevo',
+    apiKey: decryptedApiKey || process.env.BREVO_API_KEY || '',
+    smtpUsername: rawEmail.smtpUsername || process.env.SMTP_USER || '',
+    smtpPassword: decryptedSmtpPass || process.env.SMTP_PASS || '',
+    smtpHost: rawEmail.smtpHost || process.env.SMTP_HOST || 'smtp-relay.brevo.com',
+    smtpPort: Number(rawEmail.smtpPort || process.env.SMTP_PORT || 587),
+    fromEmail: rawEmail.fromEmail || process.env.SMTP_FROM_EMAIL || 'noreply@aiveexa.com',
+    fromName: rawEmail.fromName || process.env.SMTP_FROM_NAME || 'Aiwavo',
+    dailySendingLimit: rawEmail.dailySendingLimit ?? '',
+    verificationLinkExpiryMinutes: Number(rawEmail.verificationLinkExpiryMinutes || 1440),
+    queueEmails: Boolean(rawEmail.queueEmails)
+  };
+}
+
+export async function getPlatformSettings() {
+  const { storedSettings, webhookEventsCount } = await loadRawPlatformSettings();
+  const storedEmail = storedSettings.email || {};
+  const {
+    encryptedApiKey,
+    encryptedSmtpPassword,
+    apiKey: _ignoredKey,
+    smtpPassword: _ignoredPass,
+    ...safeEmailFields
+  } = { ...DEFAULT_PLATFORM_SETTINGS.email, ...storedEmail };
+
+  const apiKeyConfigured = Boolean(
+    (encryptedApiKey && decryptToken(encryptedApiKey)) || process.env.BREVO_API_KEY
+  );
+  const smtpPasswordConfigured = Boolean(
+    (encryptedSmtpPassword && decryptToken(encryptedSmtpPassword)) || process.env.SMTP_PASS
+  );
+
   return {
     general: { ...DEFAULT_PLATFORM_SETTINGS.general, ...(storedSettings.general || {}) },
     webhooks: { ...DEFAULT_PLATFORM_SETTINGS.webhooks, ...(storedSettings.webhooks || {}), webhookEventsCount },
-    email: { ...DEFAULT_PLATFORM_SETTINGS.email, ...(storedSettings.email || {}), smtpConfigured: Boolean(process.env.SMTP_HOST) },
+    email: {
+      ...safeEmailFields,
+      apiKeyConfigured,
+      smtpPasswordConfigured,
+      smtpConfigured: Boolean(apiKeyConfigured || (safeEmailFields.smtpUsername && smtpPasswordConfigured))
+    },
     leads: { ...DEFAULT_PLATFORM_SETTINGS.leads, ...(storedSettings.leads || {}) },
     security: { ...DEFAULT_PLATFORM_SETTINGS.security, ...(storedSettings.security || {}) },
     maintenance: {
@@ -2206,21 +2260,45 @@ export async function getPlatformSettings() {
 }
 
 export async function savePlatformSettings(payload = {}) {
-  const current = await getPlatformSettings();
+  const { storedSettings } = await loadRawPlatformSettings();
+  const existingEmail = storedSettings.email || {};
+  const incomingEmail = { ...(payload.email || {}) };
+
+  const rawApiKey = typeof incomingEmail.apiKey === 'string' ? incomingEmail.apiKey.trim() : '';
+  const rawSmtpPassword = typeof incomingEmail.smtpPassword === 'string' ? incomingEmail.smtpPassword.trim() : '';
+  delete incomingEmail.apiKey;
+  delete incomingEmail.smtpPassword;
+  delete incomingEmail.apiKeyConfigured;
+  delete incomingEmail.smtpPasswordConfigured;
+  delete incomingEmail.smtpConfigured;
+
+  const nextEmail = {
+    ...DEFAULT_PLATFORM_SETTINGS.email,
+    ...existingEmail,
+    ...incomingEmail
+  };
+
+  if (rawApiKey) {
+    nextEmail.encryptedApiKey = encryptToken(rawApiKey);
+  }
+  if (rawSmtpPassword) {
+    nextEmail.encryptedSmtpPassword = encryptToken(rawSmtpPassword);
+  }
+
   const merged = {
-    general: { ...current.general, ...(payload.general || {}) },
-    webhooks: { ...current.webhooks, ...(payload.webhooks || {}) },
-    email: { ...current.email, ...(payload.email || {}) },
-    leads: { ...current.leads, ...(payload.leads || {}) },
-    security: { ...current.security, ...(payload.security || {}) },
-    maintenance: { ...current.maintenance, ...(payload.maintenance || {}) }
+    general: { ...DEFAULT_PLATFORM_SETTINGS.general, ...(storedSettings.general || {}), ...(payload.general || {}) },
+    webhooks: { ...DEFAULT_PLATFORM_SETTINGS.webhooks, ...(storedSettings.webhooks || {}), ...(payload.webhooks || {}) },
+    email: nextEmail,
+    leads: { ...DEFAULT_PLATFORM_SETTINGS.leads, ...(storedSettings.leads || {}), ...(payload.leads || {}) },
+    security: { ...DEFAULT_PLATFORM_SETTINGS.security, ...(storedSettings.security || {}), ...(payload.security || {}) },
+    maintenance: { ...DEFAULT_PLATFORM_SETTINGS.maintenance, ...(storedSettings.maintenance || {}), ...(payload.maintenance || {}) }
   };
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
     store.platform_settings = merged;
     saveMemoryStore();
-    return merged;
+    return getPlatformSettings();
   }
 
   await executeQuery(
@@ -2228,7 +2306,52 @@ export async function savePlatformSettings(payload = {}) {
      ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json)`,
     [JSON.stringify(merged)]
   );
-  return merged;
+  return getPlatformSettings();
+}
+
+export async function sendTestEmail(toEmail) {
+  const recipient = String(toEmail || '').trim();
+  if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+    const err = new Error('Please enter a valid recipient email address.');
+    err.status = 400;
+    throw err;
+  }
+
+  const emailConfig = await getRawEmailConfig();
+  const senderLabel = emailConfig.fromName || 'Aiwavo';
+  const result = await sendPlatformEmail({
+    to: recipient,
+    config: emailConfig,
+    subject: `${senderLabel} — Test Email Configuration Verified`,
+    text: `Hello,\n\nThis is a test email from ${senderLabel} (${emailConfig.provider}). Your Email Service configuration is working properly.\n\nSent at: ${new Date().toISOString()}`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; background: #f8fafc;">
+        <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 24px;">
+          <h2 style="margin: 0 0 12px 0; color: #0f172a; font-size: 18px;">${senderLabel} — Test Email</h2>
+          <p style="margin: 0 0 12px 0; color: #475569; font-size: 14px; line-height: 1.6;">
+            Your <strong>Email Service</strong> configuration (<strong>${emailConfig.provider}</strong>) is working correctly.
+          </p>
+          <p style="margin: 0; color: #64748b; font-size: 12px;">
+            Sender: ${emailConfig.fromEmail}<br/>
+            Sent at: ${new Date().toISOString()}
+          </p>
+        </div>
+      </div>
+    `
+  });
+
+  if (!result.success) {
+    const err = new Error(result.error || 'Failed to send test email');
+    err.status = 400;
+    throw err;
+  }
+
+  return {
+    to: recipient,
+    provider: result.provider,
+    messageId: result.messageId || null,
+    sentAt: new Date().toISOString()
+  };
 }
 
 let lastRedisFallbackAt = null;
@@ -2483,6 +2606,8 @@ export default {
   deleteContactRequest,
   getPlatformSettings,
   savePlatformSettings,
+  getRawEmailConfig,
+  sendTestEmail,
   getSystemHealthStatus,
   getWebhookStatus
 };

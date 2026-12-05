@@ -151,6 +151,23 @@ describe('Super Admin All Company Module', () => {
     assert.strictEqual(whStatus.lastHttpStatus, 200);
     assert.ok(whStatus.webhookCallbackUrl);
     assert.ok(whStatus.webhookVerifyToken);
+
+    const savedEmailSettings = await adminService.savePlatformSettings({
+      email: {
+        provider: 'Brevo',
+        apiKey: 'xkeysib-unit-test-secret-key',
+        smtpUsername: 'aiwavo9@gmail.com',
+        fromEmail: 'aiwavo9@gmail.com',
+        fromName: 'Aiwavo',
+        verificationLinkExpiryMinutes: 1440,
+        queueEmails: false
+      }
+    });
+    assert.strictEqual(savedEmailSettings.email.apiKeyConfigured, true);
+    assert.strictEqual(savedEmailSettings.email.apiKey, undefined);
+    const rawEmailCfg = await adminService.getRawEmailConfig();
+    assert.strictEqual(rawEmailCfg.apiKey, 'xkeysib-unit-test-secret-key');
+    await assert.rejects(() => adminService.sendTestEmail('not-an-email'), { status: 400 });
   });
 
   it('6. deletes company tenant cleanly via deleteBusiness', async () => {

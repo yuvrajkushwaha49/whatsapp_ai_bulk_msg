@@ -81,6 +81,11 @@ export default function AdminConfigurations() {
   const [refreshingHealth, setRefreshingHealth] = useState(false);
   const [webhookStatus, setWebhookStatus] = useState(null);
   const [refreshingWebhook, setRefreshingWebhook] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [showSmtpPassword, setShowSmtpPassword] = useState(false);
+  const [testEmailTo, setTestEmailTo] = useState('');
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
@@ -123,6 +128,7 @@ export default function AdminConfigurations() {
       ]);
       if (settingsRes.data?.success) {
         setSettings(settingsRes.data.data);
+        setTestEmailTo((prev) => prev || settingsRes.data.data?.email?.fromEmail || '');
       }
       if (healthRes.data?.success) {
         setSystemHealth(healthRes.data.data);
@@ -149,12 +155,40 @@ export default function AdminConfigurations() {
       const res = await api.put('/admin/platform-settings', settings);
       if (res.data?.success) {
         setFeedback({ type: 'success', text: 'Platform configuration saved successfully!' });
-        setSettings(prev => ({ ...prev, ...res.data.data }));
+        setSettings(res.data.data);
       }
     } catch (err) {
       setFeedback({ type: 'danger', text: 'Failed to save configuration' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleResetEmail = async () => {
+    setFeedback({ type: '', text: '' });
+    setTestEmailResult(null);
+    await loadSettings();
+  };
+
+  const handleSendTestEmail = async (e) => {
+    e.preventDefault();
+    setSendingTestEmail(true);
+    setTestEmailResult(null);
+    try {
+      const res = await api.post('/admin/email-test', { to: testEmailTo });
+      if (res.data?.success) {
+        setTestEmailResult({
+          success: true,
+          message: `Test email sent to ${res.data.data?.to || testEmailTo} via ${res.data.data?.provider || 'Email Service'}.`
+        });
+      }
+    } catch (err) {
+      setTestEmailResult({
+        success: false,
+        message: err.response?.data?.message || err.message || 'Failed to send test email.'
+      });
+    } finally {
+      setSendingTestEmail(false);
     }
   };
 
@@ -475,6 +509,244 @@ export default function AdminConfigurations() {
             <p className="config-webhook-note">
               These values are configured on the Meta Platform page.
             </p>
+          </div>
+        ) : activeSection === 'email' ? (
+          <div>
+            {/* Card 1: Configuration - Email Service */}
+            <div className="config-general-card">
+              <div className="mb-4">
+                <h2 className="config-general-title">Configuration - Email Service</h2>
+              </div>
+
+              <form onSubmit={handleSave}>
+                <div className="row g-3">
+                  <div className="col-md-6">
+                    <label htmlFor="cfg-email-provider" className="form-label">Provider *</label>
+                    <select
+                      id="cfg-email-provider"
+                      name="provider"
+                      className="form-select"
+                      value={settings.email.provider || 'Brevo'}
+                      onChange={(e) => updateGroupField('email', 'provider', e.target.value)}
+                    >
+                      <option value="Brevo">Brevo</option>
+                      <option value="Custom SMTP">Custom SMTP</option>
+                    </select>
+                  </div>
+
+                  <div className="col-md-6">
+                    <label htmlFor="cfg-email-apikey" className="form-label">API Key (recommended)</label>
+                    <div className="config-email-input-wrap">
+                      <input
+                        id="cfg-email-apikey"
+                        name="apiKey"
+                        type={showApiKey ? 'text' : 'password'}
+                        className={`form-control pe-5 ${settings.email.apiKeyConfigured && !settings.email.apiKey ? 'config-email-apikey-filled' : ''}`}
+                        placeholder={settings.email.apiKeyConfigured ? '••••••••••••' : 'Enter Brevo API key'}
+                        value={settings.email.apiKey || ''}
+                        onChange={(e) => updateGroupField('email', 'apiKey', e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="config-email-eye-btn"
+                        aria-label={showApiKey ? 'Hide API Key' : 'Show API Key'}
+                        onClick={() => setShowApiKey((v) => !v)}
+                      >
+                        <i className={`bi ${showApiKey ? 'bi-eye-slash' : 'bi-eye'}`}></i>
+                      </button>
+                    </div>
+                    <p className="config-email-helper">
+                      From Brevo &rarr; SMTP &amp; API settings &rarr; API Keys tab. When set, this is used instead of SMTP and is the simpler, recommended integration. Brevo may block requests from unrecognised server IPs &mdash; see Security &rarr; Authorised IPs in your Brevo account if a test send fails.
+                    </p>
+                  </div>
+
+                  <div className="col-md-6">
+                    <label htmlFor="cfg-smtp-user" className="form-label">SMTP Username</label>
+                    <input
+                      id="cfg-smtp-user"
+                      name="smtpUsername"
+                      type="text"
+                      className="form-control"
+                      placeholder="your-smtp-login@example.com"
+                      value={settings.email.smtpUsername || ''}
+                      onChange={(e) => updateGroupField('email', 'smtpUsername', e.target.value)}
+                    />
+                    <p className="config-email-helper">Only used when no API Key is set above.</p>
+                  </div>
+
+                  <div className="col-md-6">
+                    <label htmlFor="cfg-smtp-pass" className="form-label">SMTP Password</label>
+                    <div className="config-email-input-wrap">
+                      <input
+                        id="cfg-smtp-pass"
+                        name="smtpPassword"
+                        type={showSmtpPassword ? 'text' : 'password'}
+                        className="form-control pe-5"
+                        placeholder={settings.email.smtpPasswordConfigured ? 'Leave blank to keep existing' : 'Leave blank to keep existing'}
+                        value={settings.email.smtpPassword || ''}
+                        onChange={(e) => updateGroupField('email', 'smtpPassword', e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="config-email-eye-btn"
+                        aria-label={showSmtpPassword ? 'Hide SMTP Password' : 'Show SMTP Password'}
+                        onClick={() => setShowSmtpPassword((v) => !v)}
+                      >
+                        <i className={`bi ${showSmtpPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
+                      </button>
+                    </div>
+                    <p className="config-email-helper">
+                      Brevo&apos;s SMTP password is a separate &ldquo;SMTP key&rdquo; from the SMTP tab &mdash; not your account password and not the API Key above.
+                    </p>
+                  </div>
+
+                  {settings.email.provider === 'Custom SMTP' && (
+                    <>
+                      <div className="col-md-6">
+                        <label htmlFor="cfg-smtp-host-custom" className="form-label">SMTP Host</label>
+                        <input
+                          id="cfg-smtp-host-custom"
+                          name="smtpHost"
+                          type="text"
+                          className="form-control"
+                          placeholder="smtp.gmail.com"
+                          value={settings.email.smtpHost || ''}
+                          onChange={(e) => updateGroupField('email', 'smtpHost', e.target.value)}
+                        />
+                      </div>
+                      <div className="col-md-6">
+                        <label htmlFor="cfg-smtp-port-custom" className="form-label">SMTP Port</label>
+                        <input
+                          id="cfg-smtp-port-custom"
+                          name="smtpPort"
+                          type="number"
+                          className="form-control"
+                          placeholder="587"
+                          value={settings.email.smtpPort ?? 587}
+                          onChange={(e) => updateGroupField('email', 'smtpPort', Number(e.target.value))}
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  <div className="col-md-6">
+                    <label htmlFor="cfg-sender-email" className="form-label">Sender Email *</label>
+                    <input
+                      id="cfg-sender-email"
+                      name="fromEmail"
+                      type="email"
+                      required
+                      className="form-control"
+                      value={settings.email.fromEmail || ''}
+                      onChange={(e) => updateGroupField('email', 'fromEmail', e.target.value)}
+                    />
+                  </div>
+
+                  <div className="col-md-6">
+                    <label htmlFor="cfg-sender-name" className="form-label">Sender Name *</label>
+                    <input
+                      id="cfg-sender-name"
+                      name="fromName"
+                      type="text"
+                      required
+                      className="form-control"
+                      value={settings.email.fromName || ''}
+                      onChange={(e) => updateGroupField('email', 'fromName', e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <h3 className="config-email-subheading">Email Settings</h3>
+                <div className="row g-3 align-items-start">
+                  <div className="col-md-4">
+                    <label htmlFor="cfg-daily-limit" className="form-label">Daily Sending Limit</label>
+                    <input
+                      id="cfg-daily-limit"
+                      name="dailySendingLimit"
+                      type="number"
+                      min="0"
+                      className="form-control"
+                      value={settings.email.dailySendingLimit ?? ''}
+                      onChange={(e) => updateGroupField('email', 'dailySendingLimit', e.target.value === '' ? '' : Number(e.target.value))}
+                    />
+                  </div>
+
+                  <div className="col-md-4">
+                    <label htmlFor="cfg-expiry-mins" className="form-label">Verification Link Expiry (minutes) *</label>
+                    <input
+                      id="cfg-expiry-mins"
+                      name="verificationLinkExpiryMinutes"
+                      type="number"
+                      min="1"
+                      required
+                      className="form-control"
+                      value={settings.email.verificationLinkExpiryMinutes ?? 1440}
+                      onChange={(e) => updateGroupField('email', 'verificationLinkExpiryMinutes', Number(e.target.value))}
+                    />
+                    <p className="config-email-helper">
+                      &asymp; {((Number(settings.email.verificationLinkExpiryMinutes) || 0) / 60).toFixed(1)} hours
+                    </p>
+                  </div>
+
+                  <div className="col-md-4">
+                    <label className="form-label d-block">Queue Emails</label>
+                    <div className="form-check form-switch config-email-switch mt-1">
+                      <input
+                        id="cfg-queue-emails"
+                        type="checkbox"
+                        role="switch"
+                        className="form-check-input"
+                        checked={Boolean(settings.email.queueEmails)}
+                        onChange={(e) => updateGroupField('email', 'queueEmails', e.target.checked)}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="d-flex align-items-center gap-2 mt-4">
+                  <button type="submit" className="company-btn-add" disabled={saving}>
+                    <i className="bi bi-check2"></i>
+                    <span>{saving ? 'Saving...' : 'Save'}</span>
+                  </button>
+                  <button type="button" className="config-email-reset-btn" onClick={handleResetEmail} disabled={saving}>
+                    <i className="bi bi-arrow-clockwise"></i>
+                    <span>Reset</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Card 2: Send Test Email */}
+            <div className="config-general-card">
+              <h3 className="config-general-title mb-3" style={{ fontSize: '18px' }}>Send Test Email</h3>
+              <form onSubmit={handleSendTestEmail}>
+                <label htmlFor="cfg-test-email-to" className="form-label">Send test email to</label>
+                <div className="config-test-email-row">
+                  <input
+                    id="cfg-test-email-to"
+                    type="email"
+                    required
+                    className="form-control config-test-email-input"
+                    placeholder="recipient@example.com"
+                    value={testEmailTo}
+                    onChange={(e) => setTestEmailTo(e.target.value)}
+                  />
+                  <button type="submit" className="company-btn-add" disabled={sendingTestEmail}>
+                    <i className="bi bi-send"></i>
+                    <span>{sendingTestEmail ? 'Sending...' : 'Send Test Email'}</span>
+                  </button>
+                </div>
+              </form>
+
+              {testEmailResult && (
+                <div className="config-test-result-box">
+                  <span className={`config-webhook-badge ${testEmailResult.success ? 'green' : 'red'}`}>
+                    {testEmailResult.success ? 'Success' : 'Failed'}
+                  </span>
+                  <div className="config-test-result-msg">{testEmailResult.message}</div>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="config-detail-card">

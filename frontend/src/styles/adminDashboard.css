@@ -1718,5 +1718,108 @@
   margin: 16px 0 0 0;
 }
 
+/* ── Email Service View ── */
+.config-email-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.config-email-apikey-filled {
+  background-color: #eff6ff !important;
+}
+
+.config-email-eye-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: #64748b;
+  padding: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+}
+
+.config-email-eye-btn:hover {
+  color: #0f172a;
+}
+
+.config-email-helper {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.45;
+  margin: 6px 0 0 0;
+}
+
+.config-email-subheading {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 22px 0 12px 0;
+}
+
+.config-email-switch .form-check-input {
+  width: 44px;
+  height: 24px;
+  cursor: pointer;
+  border-color: #cbd5e1;
+}
+
+.config-email-switch .form-check-input:checked {
+  background-color: #10b981;
+  border-color: #10b981;
+}
+
+.config-email-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid #86efac;
+  background: #ffffff;
+  color: #10b981;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.config-email-reset-btn:hover:not(:disabled) {
+  background: #ecfdf5;
+  border-color: #10b981;
+}
+
+.config-test-email-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.config-test-email-input {
+  max-width: 280px;
+}
+
+.config-test-result-box {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.config-test-result-msg {
+  margin-top: 8px;
+  font-size: 13.5px;
+  color: #475569;
+}
+
+
 
 
