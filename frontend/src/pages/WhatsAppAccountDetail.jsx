@@ -528,7 +528,12 @@ export default function WhatsAppAccountDetail() {
               {checkingBilling ? 'Checking...' : 'Check Billing Status'}
             </button>
             <a
-              href={billingStatus?.metaBillingUrl || 'https://business.facebook.com/latest/billing_hub/accounts/'}
+              href={
+                billingStatus?.metaBillingUrl ||
+                (account?.meta_business_id
+                  ? `https://business.facebook.com/latest/billing_hub/accounts/?business_id=${encodeURIComponent(account.meta_business_id)}`
+                  : 'https://business.facebook.com/latest/billing_hub/accounts/')
+              }
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-success btn-sm"

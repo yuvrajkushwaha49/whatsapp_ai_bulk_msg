@@ -10,6 +10,7 @@ export default function Billing() {
   const [plans, setPlans] = useState([]);
   const [subscription, setSubscription] = useState(null);
   const [usage, setUsage] = useState(null);
+  const [metaBusinessId, setMetaBusinessId] = useState('');
   const [loading, setLoading] = useState(true);
   const [upgradingId, setUpgradingId] = useState(null);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
@@ -21,10 +22,11 @@ export default function Billing() {
   const fetchBillingData = async () => {
     try {
       setLoading(true);
-      const [plansRes, subRes, usageRes] = await Promise.all([
+      const [plansRes, subRes, usageRes, waRes] = await Promise.all([
         api.get('/billing/plans').catch(() => ({ data: { success: false } })),
         api.get('/billing/subscription').catch(() => ({ data: { success: false } })),
-        api.get('/billing/usage').catch(() => ({ data: { success: false } }))
+        api.get('/billing/usage').catch(() => ({ data: { success: false } })),
+        api.get('/whatsapp/accounts').catch(() => ({ data: { success: false } }))
       ]);
 
       if (plansRes.data?.success && Array.isArray(plansRes.data.data)) {
@@ -35,6 +37,21 @@ export default function Billing() {
       }
       if (usageRes.data?.success && usageRes.data.data) {
         setUsage(usageRes.data.data);
+      }
+      if (waRes.data?.success && Array.isArray(waRes.data.data) && waRes.data.data.length > 0) {
+        const waList = waRes.data.data;
+        const primaryAcc = waList.find((a) => a.is_primary) || waList[0];
+        if (primaryAcc?.meta_business_id) {
+          setMetaBusinessId(primaryAcc.meta_business_id);
+        } else if (primaryAcc?.hash_id) {
+          api.get(`/whatsapp/accounts/${primaryAcc.hash_id}/billing-status`)
+            .then((billRes) => {
+              if (billRes.data?.data?.metaBusinessId) {
+                setMetaBusinessId(billRes.data.data.metaBusinessId);
+              }
+            })
+            .catch(() => {});
+        }
       }
     } catch (err) {
       console.error('Failed to load billing details', err);
@@ -214,7 +231,11 @@ export default function Billing() {
             </div>
           </div>
           <a
-            href="https://business.facebook.com/latest/billing_hub/accounts/"
+            href={
+              metaBusinessId
+                ? `https://business.facebook.com/latest/billing_hub/accounts/?business_id=${encodeURIComponent(metaBusinessId)}`
+                : 'https://business.facebook.com/latest/billing_hub/accounts/'
+            }
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-outline-success btn-sm fw-semibold flex-shrink-0 d-inline-flex align-items-center gap-1 px-3 py-2"

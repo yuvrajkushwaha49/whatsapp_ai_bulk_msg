@@ -197,7 +197,22 @@ export default function WhatsAppAccounts() {
       setLoading(true);
       const res = await api.get('/whatsapp/accounts');
       if (res.data?.success) {
-        setAccounts(res.data.data || []);
+        const list = res.data.data || [];
+        setAccounts(list);
+        const primaryAcc = list.find((a) => a.is_primary) || list[0];
+        if (primaryAcc && !primaryAcc.meta_business_id) {
+          const targetId = primaryAcc.hash_id || encodeHashId(primaryAcc.id);
+          api.get(`/whatsapp/accounts/${targetId}/billing-status`)
+            .then((billRes) => {
+              const bizId = billRes.data?.data?.metaBusinessId;
+              if (bizId) {
+                setAccounts((prev) =>
+                  prev.map((item) => (item.id === primaryAcc.id ? { ...item, meta_business_id: bizId } : item))
+                );
+              }
+            })
+            .catch(() => {});
+        }
       }
       checkDetectedMeta();
     } catch (err) {
@@ -502,7 +517,11 @@ export default function WhatsAppAccounts() {
             </div>
           </div>
           <a
-            href="https://business.facebook.com/latest/billing_hub/accounts/"
+            href={
+              (accounts.find((a) => a.is_primary) || accounts[0])?.meta_business_id
+                ? `https://business.facebook.com/latest/billing_hub/accounts/?business_id=${encodeURIComponent((accounts.find((a) => a.is_primary) || accounts[0]).meta_business_id)}`
+                : 'https://business.facebook.com/latest/billing_hub/accounts/'
+            }
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-success btn-sm fw-semibold flex-shrink-0 d-inline-flex align-items-center gap-1 px-3 py-2"

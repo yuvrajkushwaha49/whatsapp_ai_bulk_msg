@@ -492,25 +492,33 @@ export async function getMetaDirectBillingStatus(businessId, accountId) {
     throw err;
   }
 
-  const metaBillingUrl = 'https://business.facebook.com/latest/billing_hub/accounts/';
+  const existingBizId = account.meta_business_id ? String(account.meta_business_id).trim() : '';
+  const buildMetaBillingUrl = (bizId) =>
+    bizId
+      ? `https://business.facebook.com/latest/billing_hub/accounts/?business_id=${encodeURIComponent(bizId)}`
+      : 'https://business.facebook.com/latest/billing_hub/accounts/';
+
   const baseResult = {
     billingMode: 'CLIENT_DIRECT_META',
     billingLabel: 'Direct to Meta (Client Business Account)',
     creditLineShared: false,
     wabaId: account.waba_id || '',
     wabaName: account.display_name || account.verified_name || 'WhatsApp Business Account',
+    metaBusinessId: existingBizId,
+    metaBusinessName: '',
     currency: 'INR',
     ownershipType: 'CLIENT_OWNED',
     accountReviewStatus: account.status === 'connected' ? 'APPROVED' : 'PENDING',
     businessVerificationStatus: 'not_checked',
     paymentReady: account.status === 'connected',
-    metaBillingUrl,
+    metaBillingUrl: buildMetaBillingUrl(existingBizId),
     checkedAt: new Date().toISOString()
   };
 
   let token = '';
   try {
-    token = account.encrypted_access_token ? decryptToken(account.encrypted_access_token) : '';
+    const encryptedVal = account.access_token_encrypted || account.encrypted_access_token;
+    token = encryptedVal ? decryptToken(encryptedVal) : '';
   } catch (_) {}
 
   if (!token || !account.waba_id || token.startsWith('mock_') || String(account.waba_id).startsWith('waba_mock')) {
@@ -518,7 +526,7 @@ export async function getMetaDirectBillingStatus(businessId, accountId) {
   }
 
   try {
-    const url = `https://graph.facebook.com/v21.0/${account.waba_id}?fields=id,name,currency,account_review_status,business_verification_status,ownership_type`;
+    const url = `https://graph.facebook.com/v21.0/${account.waba_id}?fields=id,name,currency,account_review_status,business_verification_status,ownership_type,owner_business_info,on_behalf_of_business_info`;
     const resp = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(8000)
@@ -526,14 +534,35 @@ export async function getMetaDirectBillingStatus(businessId, accountId) {
     const data = await resp.json();
     if (resp.ok && data && !data.error) {
       const reviewStatus = data.account_review_status || baseResult.accountReviewStatus;
+      const resolvedMetaBusinessId = String(
+        data.owner_business_info?.id || data.on_behalf_of_business_info?.id || existingBizId || ''
+      ).trim();
+      const resolvedMetaBusinessName =
+        data.owner_business_info?.name || data.on_behalf_of_business_info?.name || '';
+
+      if (resolvedMetaBusinessId && resolvedMetaBusinessId !== existingBizId) {
+        if (isUsingFallback()) {
+          account.meta_business_id = resolvedMetaBusinessId;
+          saveMemoryStore();
+        } else {
+          executeQuery('UPDATE whatsapp_accounts SET meta_business_id = ? WHERE id = ?', [
+            resolvedMetaBusinessId,
+            numAccountId
+          ]).catch(() => {});
+        }
+      }
+
       return {
         ...baseResult,
         wabaName: data.name || baseResult.wabaName,
+        metaBusinessId: resolvedMetaBusinessId,
+        metaBusinessName: resolvedMetaBusinessName,
         currency: data.currency || baseResult.currency,
         ownershipType: data.ownership_type || baseResult.ownershipType,
         accountReviewStatus: reviewStatus,
         businessVerificationStatus: data.business_verification_status || baseResult.businessVerificationStatus,
-        paymentReady: reviewStatus === 'APPROVED' && account.status === 'connected'
+        paymentReady: reviewStatus === 'APPROVED' && account.status === 'connected',
+        metaBillingUrl: buildMetaBillingUrl(resolvedMetaBusinessId)
       };
     }
   } catch (_) {}
