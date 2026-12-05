@@ -1935,6 +1935,48 @@ export async function updatePlatformUserStatus(userId, status) {
   return { id: numId, status };
 }
 
+export async function deletePlatformUser(userId) {
+  const numId = Number(userId);
+  if (!numId) {
+    const err = new Error('Invalid user ID');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const idx = (store.users || []).findIndex(u => Number(u.id) === numId);
+    if (idx === -1) {
+      const err = new Error('User not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (store.users[idx].role === 'superadmin') {
+      const err = new Error('Cannot delete a SuperAdmin account');
+      err.statusCode = 400;
+      throw err;
+    }
+    store.users.splice(idx, 1);
+    saveMemoryStore();
+    return { id: numId, deleted: true };
+  }
+
+  const rows = await executeQuery('SELECT id, role FROM users WHERE id = ? LIMIT 1', [numId]);
+  if (!rows || rows.length === 0) {
+    const err = new Error('User not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (rows[0].role === 'superadmin') {
+    const err = new Error('Cannot delete a SuperAdmin account');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  await executeQuery('DELETE FROM users WHERE id = ?', [numId]);
+  return { id: numId, deleted: true };
+}
+
 export async function listAllContactRequests() {
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -2106,6 +2148,7 @@ export default {
   updateTenantSubscription,
   listPlatformUsers,
   updatePlatformUserStatus,
+  deletePlatformUser,
   listAllContactRequests,
   updateContactRequestStatus,
   getPlatformSettings,

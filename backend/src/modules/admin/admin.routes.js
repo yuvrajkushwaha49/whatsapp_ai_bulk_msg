@@ -311,6 +311,15 @@ router.patch('/platform-users/:id/status', async (req, res, next) => {
   }
 });
 
+router.delete('/platform-users/:id', async (req, res, next) => {
+  try {
+    const result = await adminService.deletePlatformUser(req.params.id);
+    res.json({ success: true, message: 'User deleted successfully', data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/contact-requests', async (req, res, next) => {
   try {
     const requests = await adminService.listAllContactRequests();

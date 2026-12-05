@@ -145,6 +145,13 @@ describe('Super Admin All Company Module', () => {
     assert.strictEqual(autoCreated.owner.email, `auto-${uniqueSuffix}@example.in`);
     assert.ok(autoCreated.generatedPassword && autoCreated.generatedPassword.startsWith('Pass@'));
 
+    await adminService.updatePlatformUserStatus(autoCreated.owner.id, 'suspended');
+    const afterSuspend = (await adminService.listPlatformUsers()).find(u => Number(u.id) === Number(autoCreated.owner.id));
+    assert.strictEqual(afterSuspend.status, 'suspended');
+
+    const delUser = await adminService.deletePlatformUser(autoCreated.owner.id);
+    assert.strictEqual(delUser.deleted, true);
+
     await adminService.deleteBusiness(autoCreated.business.id);
   });
 });
