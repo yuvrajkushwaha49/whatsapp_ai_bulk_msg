@@ -3,7 +3,7 @@ import path from 'path';
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { MetaCloudApiClient } from './metaClient.js';
 import { encryptToken, decryptToken } from '../../utils/crypto.js';
-import { ensureAllowedNumbersColumn } from '../admin/admin.service.js';
+import { ensureAllowedNumbersColumn, getNumberAllocationEnabled } from '../admin/admin.service.js';
 import logger from '../../utils/logger.js';
 import { emitToTenant } from '../../socket.js';
 import { encodeHashId, decodeHashId } from '../../utils/hashId.js';
@@ -245,8 +245,9 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
     }
   }
 
+  const allocationEnforced = await getNumberAllocationEnabled();
   const hasAllocatedNumbers = Array.isArray(allowedList) && allowedList.length > 0;
-  const isAllowed = hasAllocatedNumbers && isNumberAllocatedToTenant(targetPhoneId, phoneNumber, allowedList);
+  const isAllowed = !allocationEnforced || (hasAllocatedNumbers && isNumberAllocatedToTenant(targetPhoneId, phoneNumber, allowedList));
 
   if (!isAllowed) {
     const errMsg = !hasAllocatedNumbers
@@ -2973,6 +2974,7 @@ export async function discoverSystemUserAccounts(businessId, payload = {}, reque
     existingPhoneMap.set(String(acc.phone_number_id), acc);
   }
 
+  const allocationEnforced = await getNumberAllocationEnabled();
   const normalizeDigits = (p) => String(p || '').replace(/\D/g, '');
 
   // Verification helper: Determine if a Meta discovered phone number is approved/allocated for this client
@@ -3002,6 +3004,11 @@ export async function discoverSystemUserAccounts(businessId, payload = {}, reque
 
     // If account already exists and is active, it is allowed!
     if (myExisting && myExisting.admin_status !== 'DEACTIVE') {
+      return true;
+    }
+
+    // If Number Allocation & Approval Matrix enforcement is OFF, allow discovering all non-taken numbers
+    if (!allocationEnforced) {
       return true;
     }
 
@@ -3050,13 +3057,13 @@ export async function discoverSystemUserAccounts(businessId, payload = {}, reque
     };
   });
 
-  const hasAllocatedNumbers = Array.isArray(allowedList) && allowedList.length > 0;
+  const hasAllocatedNumbers = !allocationEnforced || (Array.isArray(allowedList) && allowedList.length > 0);
   // Only keep WABAs that have at least 1 visible allowed number
   const visibleWabas = annotatedWabas.filter(w => w.phoneNumbers.length > 0);
 
   const totalPhoneNumbers = visibleWabas.reduce((sum, w) => sum + (w.phoneNumbers?.length || 0), 0);
 
-  logger.info(`🔍 [SystemUserDiscover] Result for Business #${numBusinessId}: ${totalPhoneNumbers} allowed numbers (Total in Meta: ${totalDiscoveredFromMeta})`);
+  logger.info(`🔍 [SystemUserDiscover] Result for Business #${numBusinessId}: ${totalPhoneNumbers} allowed numbers (Total in Meta: ${totalDiscoveredFromMeta}, Enforced: ${allocationEnforced})`);
 
   return {
     success: true,
@@ -3065,12 +3072,15 @@ export async function discoverSystemUserAccounts(businessId, payload = {}, reque
     totalWabas: visibleWabas.length,
     totalPhoneNumbers,
     totalDiscoveredFromMeta,
+    allocationEnforced,
     hasAllocatedNumbers,
-    isFilteredBySuperAdmin: true,
+    isFilteredBySuperAdmin: allocationEnforced,
     allowedPhoneNumbers: allowedList || [],
-    allocationWarning: !hasAllocatedNumbers
-      ? 'No WhatsApp numbers have been allocated to this business by the Super Admin in the Number Allocation & Approval Matrix. Please allocate an approved number first.'
-      : (totalPhoneNumbers === 0 ? 'None of the discovered WhatsApp numbers in this Meta account match the numbers allocated to this business by the Super Admin.' : null),
+    allocationWarning: allocationEnforced
+      ? (!hasAllocatedNumbers
+          ? 'No WhatsApp numbers have been allocated to this business by the Super Admin in the Number Allocation & Approval Matrix. Please allocate an approved number first.'
+          : (totalPhoneNumbers === 0 ? 'None of the discovered WhatsApp numbers in this Meta account match the numbers allocated to this business by the Super Admin.' : null))
+      : null,
     wabas: visibleWabas
   };
 }
@@ -3130,6 +3140,7 @@ export async function bulkConnectSystemUserAccounts(businessId, payload = {}, re
 
   const normalizeDigits = (p) => String(p || '').replace(/\D/g, '');
 
+  const allocationEnforced = await getNumberAllocationEnabled();
   const isAllowed = (candId, candPhone) => {
     const candDigits = normalizeDigits(candPhone);
     const idStr = String(candId || '');
@@ -3148,6 +3159,8 @@ export async function bulkConnectSystemUserAccounts(businessId, payload = {}, re
     });
     if (myExisting && myExisting.admin_status === 'DEACTIVE') return false;
     if (myExisting && myExisting.admin_status !== 'DEACTIVE') return true;
+
+    if (!allocationEnforced) return true;
 
     return isNumberAllocatedToTenant(idStr, candPhone, allowedList);
   };

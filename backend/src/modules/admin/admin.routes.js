@@ -80,6 +80,19 @@ router.get('/number-allocation-matrix', async (req, res, next) => {
   }
 });
 
+router.patch('/number-allocation-matrix/toggle', async (req, res, next) => {
+  try {
+    const data = await adminService.setNumberAllocationEnabled(req.body?.enabled);
+    res.json({
+      success: true,
+      message: `Client Number Allocation & Approval Matrix ${data.numberAllocationEnabled ? 'enabled' : 'disabled'}.`,
+      data
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.patch('/whatsapp-accounts/:id/admin-status', async (req, res, next) => {
   try {
     const adminStatus = req.body.adminStatus || req.body.admin_status || req.body.status;

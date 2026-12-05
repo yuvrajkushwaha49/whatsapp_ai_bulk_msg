@@ -4,6 +4,7 @@ import * as adminService from '../src/modules/admin/admin.service.js';
 import { recordWebhookAttempt } from '../src/modules/webhooks/webhooks.controller.js';
 import * as leadManagementService from '../src/modules/admin/leadManagement.service.js';
 import * as securityService from '../src/modules/admin/security.service.js';
+import * as metaSetupService from '../src/modules/whatsapp/metaSetup.service.js';
 
 describe('Super Admin All Company Module', () => {
   const uniqueSuffix = Date.now();
@@ -222,6 +223,18 @@ describe('Super Admin All Company Module', () => {
     const beforeOverview = await securityService.getSecurityOverview();
     const logoutRes = await securityService.forceLogoutAllSessions();
     assert.strictEqual(logoutRes.tokenVersion, beforeOverview.health.tokenVersion + 1);
+
+    // Number Allocation & Approval Matrix ON/OFF toggle test
+    await adminService.setNumberAllocationEnabled(false);
+    assert.strictEqual(await adminService.getNumberAllocationEnabled(), false);
+    const readinessWhenOff = await metaSetupService.checkClientReadiness(createdBizId);
+    assert.strictEqual(readinessWhenOff.allocationEnforced, false);
+    assert.strictEqual(readinessWhenOff.hasAllocatedNumbers, true);
+
+    await adminService.setNumberAllocationEnabled(true);
+    assert.strictEqual(await adminService.getNumberAllocationEnabled(), true);
+    const readinessWhenOn = await metaSetupService.checkClientReadiness(createdBizId);
+    assert.strictEqual(readinessWhenOn.allocationEnforced, true);
   });
 
   it('6. deletes company tenant cleanly via deleteBusiness', async () => {

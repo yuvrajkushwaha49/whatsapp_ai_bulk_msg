@@ -352,7 +352,9 @@ export async function checkClientReadiness(businessId) {
     } catch (_) {}
   }
 
-  const hasAllocatedNumbers = Array.isArray(allowedList) && allowedList.length > 0;
+  const { getNumberAllocationEnabled } = await import('../admin/admin.service.js');
+  const allocationEnforced = await getNumberAllocationEnabled();
+  const hasAllocatedNumbers = !allocationEnforced || (Array.isArray(allowedList) && allowedList.length > 0);
   const appId = platformReadiness.appId || platformReadiness.metaAppId || platformReadiness.platformApp?.appId;
   const configId = platformReadiness.configId || platformReadiness.embeddedSignupConfigId || platformReadiness.platformApp?.configId;
 
@@ -363,9 +365,10 @@ export async function checkClientReadiness(businessId) {
     platformAppId: appId,
     configId,
     embeddedSignupConfigId: configId,
+    allocationEnforced,
     hasAllocatedNumbers,
     allowedPhoneNumbers: allowedList,
-    allocationWarning: !hasAllocatedNumbers
+    allocationWarning: allocationEnforced && !hasAllocatedNumbers
       ? 'No WhatsApp numbers have been allocated to this business by the Super Admin in the Number Allocation & Approval Matrix. Please allocate an approved phone number first before connecting.'
       : null
   };

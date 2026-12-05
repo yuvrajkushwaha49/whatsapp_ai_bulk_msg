@@ -6,7 +6,8 @@ import AiwavoHeader from '../../components/AiwavoHeader';
 export default function AdminNumbers() {
   const { onToggleSidebar } = useOutletContext() || {};
 
-  const [matrixData, setMatrixData] = useState({ businesses: [], unassignedAccounts: [] });
+  const [matrixData, setMatrixData] = useState({ businesses: [], unassignedAccounts: [], numberAllocationEnabled: true });
+  const [togglingMatrix, setTogglingMatrix] = useState(false);
   const [loading, setLoading] = useState(true);
   const [matrixSearch, setMatrixSearch] = useState('');
   const [selectedClientDetail, setSelectedClientDetail] = useState(null);
@@ -39,6 +40,31 @@ export default function AdminNumbers() {
   useEffect(() => {
     fetchMatrixData();
   }, []);
+
+  const handleToggleMatrixEnforcement = async () => {
+    const currentEnabled = matrixData.numberAllocationEnabled !== false;
+    const nextEnabled = !currentEnabled;
+    try {
+      setTogglingMatrix(true);
+      const res = await api.patch('/admin/number-allocation-matrix/toggle', { enabled: nextEnabled });
+      if (res.data?.success) {
+        setMatrixData(prev => ({ ...prev, numberAllocationEnabled: nextEnabled }));
+        setFeedback({
+          type: 'success',
+          text: nextEnabled
+            ? 'Client Number Allocation & Approval Matrix is now ON. Only pre-approved numbers can be connected.'
+            : 'Client Number Allocation & Approval Matrix is now OFF. Clients can freely connect any WhatsApp number from Meta.'
+        });
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        text: err.response?.data?.message || 'Failed to update Matrix toggle'
+      });
+    } finally {
+      setTogglingMatrix(false);
+    }
+  };
 
   const handleToggleAdminStatus = async (accountId, newStatus) => {
     try {
@@ -284,6 +310,34 @@ export default function AdminNumbers() {
             </div>
           </div>
 
+          <div className="px-4 py-3 border-bottom d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2" style={{ background: matrixData.numberAllocationEnabled !== false ? '#f0fdf4' : '#f8fafc' }}>
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              <span className={`badge ${matrixData.numberAllocationEnabled !== false ? 'bg-success' : 'bg-secondary'}`}>
+                {matrixData.numberAllocationEnabled !== false ? 'ON — Enforcement Active' : 'OFF — Bypassed'}
+              </span>
+              <span className="small text-secondary">
+                {matrixData.numberAllocationEnabled !== false
+                  ? 'Clients can only discover and connect WhatsApp numbers pre-approved in this matrix.'
+                  : 'Allocation logic is OFF: clients can freely discover & connect any WhatsApp number from Meta without pre-approval.'}
+              </span>
+            </div>
+            <div className="form-check form-switch m-0 d-flex align-items-center gap-2 flex-shrink-0">
+              <input
+                id="toggle-number-allocation-matrix"
+                type="checkbox"
+                role="switch"
+                className="form-check-input"
+                style={{ width: '44px', height: '22px', cursor: 'pointer' }}
+                checked={matrixData.numberAllocationEnabled !== false}
+                disabled={togglingMatrix || loading}
+                onChange={handleToggleMatrixEnforcement}
+              />
+              <label htmlFor="toggle-number-allocation-matrix" className="form-check-label small fw-semibold text-dark" style={{ cursor: 'pointer' }}>
+                {togglingMatrix ? 'Updating...' : (matrixData.numberAllocationEnabled !== false ? 'Matrix Enabled' : 'Matrix Disabled')}
+              </label>
+            </div>
+          </div>
+
           <div className="table-responsive">
             <table className="table cf-table align-middle">
               <thead>
@@ -436,7 +490,35 @@ export default function AdminNumbers() {
               <p className="text-muted small">
                 These WhatsApp accounts are connected to the platform but currently not allotted to any client tenant.
               </p>
-              <div className="table-responsive">
+              <div className="px-4 py-3 border-bottom d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2" style={{ background: matrixData.numberAllocationEnabled !== false ? '#f0fdf4' : '#f8fafc' }}>
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              <span className={`badge ${matrixData.numberAllocationEnabled !== false ? 'bg-success' : 'bg-secondary'}`}>
+                {matrixData.numberAllocationEnabled !== false ? 'ON — Enforcement Active' : 'OFF — Bypassed'}
+              </span>
+              <span className="small text-secondary">
+                {matrixData.numberAllocationEnabled !== false
+                  ? 'Clients can only discover and connect WhatsApp numbers pre-approved in this matrix.'
+                  : 'Allocation logic is OFF: clients can freely discover & connect any WhatsApp number from Meta without pre-approval.'}
+              </span>
+            </div>
+            <div className="form-check form-switch m-0 d-flex align-items-center gap-2 flex-shrink-0">
+              <input
+                id="toggle-number-allocation-matrix"
+                type="checkbox"
+                role="switch"
+                className="form-check-input"
+                style={{ width: '44px', height: '22px', cursor: 'pointer' }}
+                checked={matrixData.numberAllocationEnabled !== false}
+                disabled={togglingMatrix || loading}
+                onChange={handleToggleMatrixEnforcement}
+              />
+              <label htmlFor="toggle-number-allocation-matrix" className="form-check-label small fw-semibold text-dark" style={{ cursor: 'pointer' }}>
+                {togglingMatrix ? 'Updating...' : (matrixData.numberAllocationEnabled !== false ? 'Matrix Enabled' : 'Matrix Disabled')}
+              </label>
+            </div>
+          </div>
+
+          <div className="table-responsive">
                 <table className="table table-sm align-middle">
                   <thead>
                     <tr>

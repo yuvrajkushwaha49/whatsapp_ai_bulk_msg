@@ -1284,12 +1284,41 @@ export async function updateBusinessAllowedNumbers(businessId, allowedNumbers) {
   return { id: Number(businessId), allowed_phone_numbers: formatted };
 }
 
+export async function getNumberAllocationEnabled() {
+  const { storedSettings } = await loadRawPlatformSettings();
+  if (storedSettings && typeof storedSettings.numberAllocationEnabled === 'boolean') {
+    return storedSettings.numberAllocationEnabled;
+  }
+  return true;
+}
+
+export async function setNumberAllocationEnabled(enabled) {
+  const nextVal = Boolean(enabled);
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    store.platform_settings = store.platform_settings || {};
+    store.platform_settings.numberAllocationEnabled = nextVal;
+    saveMemoryStore();
+    return { numberAllocationEnabled: nextVal };
+  }
+
+  const { storedSettings } = await loadRawPlatformSettings();
+  const nextJson = { ...storedSettings, numberAllocationEnabled: nextVal };
+  await executeQuery(
+    `INSERT INTO platform_settings (id, settings_json) VALUES (1, ?)
+     ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json)`,
+    [JSON.stringify(nextJson)]
+  );
+  return { numberAllocationEnabled: nextVal };
+}
+
 /**
  * Super Admin: Get Number Allocation & Approval Matrix (Users + Allotted Numbers)
  */
 export async function getNumberAllocationMatrix() {
   await ensureAdminStatusColumn();
   await ensureAllowedNumbersColumn();
+  const numberAllocationEnabled = await getNumberAllocationEnabled();
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -1336,7 +1365,7 @@ export async function getNumberAllocationMatrix() {
         admin_status: a.admin_status || 'ACTIVE'
       }));
 
-    return { businesses, unassignedAccounts };
+    return { businesses, unassignedAccounts, numberAllocationEnabled };
   }
 
   // Real MySQL implementation (100% immune to sql_mode=only_full_group_by)
@@ -1425,7 +1454,8 @@ export async function getNumberAllocationMatrix() {
 
   return {
     businesses: Array.from(businessMap.values()),
-    unassignedAccounts
+    unassignedAccounts,
+    numberAllocationEnabled
   };
 }
 
@@ -2619,6 +2649,8 @@ export default {
   listAllWhatsAppAccounts,
   updateBusinessStatus,
   getNumberAllocationMatrix,
+  getNumberAllocationEnabled,
+  setNumberAllocationEnabled,
   updateWhatsAppAccountAdminStatus,
   reassignWhatsAppAccount,
   updateBusinessAllowedNumbers,
