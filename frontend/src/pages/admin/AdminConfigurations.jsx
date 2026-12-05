@@ -86,6 +86,12 @@ export default function AdminConfigurations() {
   const [testEmailTo, setTestEmailTo] = useState('');
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
   const [testEmailResult, setTestEmailResult] = useState(null);
+  const [lmTab, setLmTab] = useState('statuses');
+  const [lmCompanyId, setLmCompanyId] = useState('');
+  const [lmCompanies, setLmCompanies] = useState([]);
+  const [lmConfig, setLmConfig] = useState({ statuses: [], sources: [], captureKeywords: [] });
+  const [lmSaving, setLmSaving] = useState(false);
+  const [lmModal, setLmModal] = useState(null); // { mode: 'add' | 'edit', tab, item: { id, name, order, color, locked } }
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
@@ -118,13 +124,27 @@ export default function AdminConfigurations() {
     }
   };
 
+  const fetchLeadManagement = async (companyId = lmCompanyId) => {
+    try {
+      const query = companyId ? `?businessId=${companyId}` : '';
+      const res = await api.get(`/admin/lead-management${query}`);
+      if (res.data?.success && res.data.data?.config) {
+        setLmConfig(res.data.data.config);
+      }
+    } catch (err) {
+      console.error('Failed to fetch lead management config:', err);
+    }
+  };
+
   const loadSettings = async () => {
     try {
       setLoading(true);
-      const [settingsRes, healthRes, webhookRes] = await Promise.all([
+      const [settingsRes, healthRes, webhookRes, lmRes, bizRes] = await Promise.all([
         api.get('/admin/platform-settings'),
         api.get('/admin/system-health').catch(() => ({ data: null })),
-        api.get('/admin/webhooks-status').catch(() => ({ data: null }))
+        api.get('/admin/webhooks-status').catch(() => ({ data: null })),
+        api.get('/admin/lead-management').catch(() => ({ data: null })),
+        api.get('/admin/businesses').catch(() => ({ data: null }))
       ]);
       if (settingsRes.data?.success) {
         setSettings(settingsRes.data.data);
@@ -135,6 +155,12 @@ export default function AdminConfigurations() {
       }
       if (webhookRes.data?.success) {
         setWebhookStatus(webhookRes.data.data);
+      }
+      if (lmRes.data?.success && lmRes.data.data?.config) {
+        setLmConfig(lmRes.data.data.config);
+      }
+      if (bizRes.data?.success) {
+        setLmCompanies(bizRes.data.data?.businesses || bizRes.data.data || []);
       }
     } catch (err) {
       setFeedback({ type: 'danger', text: 'Failed to load platform configurations' });
@@ -191,6 +217,81 @@ export default function AdminConfigurations() {
       setSendingTestEmail(false);
     }
   };
+
+  const persistLeadManagement = async (nextConfig) => {
+    setLmSaving(true);
+    try {
+      const res = await api.put('/admin/lead-management', {
+        businessId: lmCompanyId ? Number(lmCompanyId) : null,
+        ...nextConfig
+      });
+      if (res.data?.success && res.data.data?.config) {
+        setLmConfig(res.data.data.config);
+        setFeedback({ type: 'success', text: 'Lead management updated successfully.' });
+      }
+    } catch (err) {
+      setFeedback({ type: 'danger', text: 'Failed to save lead management settings.' });
+    } finally {
+      setLmSaving(false);
+    }
+  };
+
+  const handleOpenLmAdd = () => {
+    const currentList = lmConfig[lmTab] || [];
+    const nextOrder = currentList.length > 0 ? Math.max(...currentList.map(i => Number(i.order) || 0)) + 1 : 0;
+    setLmModal({
+      mode: 'add',
+      tab: lmTab,
+      item: {
+        id: `${lmTab}_${Date.now()}`,
+        name: '',
+        order: nextOrder,
+        color: '#2563eb',
+        locked: false
+      }
+    });
+  };
+
+  const handleOpenLmEdit = (item) => {
+    setLmModal({
+      mode: 'edit',
+      tab: lmTab,
+      item: { ...item }
+    });
+  };
+
+  const handleDeleteLmItem = async (item) => {
+    if (item.locked) return;
+    const currentList = lmConfig[lmTab] || [];
+    const nextList = currentList.filter((i) => i.id !== item.id);
+    await persistLeadManagement({
+      ...lmConfig,
+      [lmTab]: nextList
+    });
+  };
+
+  const handleSaveLmModal = async (e) => {
+    e.preventDefault();
+    if (!lmModal || !lmModal.item.name.trim()) return;
+    const { mode, tab, item } = lmModal;
+    const cleaned = {
+      ...item,
+      name: item.name.trim(),
+      order: Number(item.order) || 0
+    };
+    const currentList = lmConfig[tab] || [];
+    const nextList = mode === 'add'
+      ? [...currentList, cleaned]
+      : currentList.map((existing) => (existing.id === cleaned.id ? cleaned : existing));
+
+    await persistLeadManagement({
+      ...lmConfig,
+      [tab]: nextList
+    });
+    setLmModal(null);
+  };
+
+  const selectedCompanyName = lmCompanies.find((c) => String(c.id) === String(lmCompanyId))?.business_name || '';
 
   const updateGroupField = (group, field, value) => {
     setSettings(prev => ({
@@ -747,6 +848,213 @@ export default function AdminConfigurations() {
                 </div>
               )}
             </div>
+          </div>
+        ) : activeSection === 'leads' ? (
+          <div>
+            <div className="config-general-card">
+              <div className="config-lm-header">
+                <div>
+                  <h2 className="config-general-title">Lead Management</h2>
+                  <p className="config-lm-subtitle">
+                    {lmCompanyId
+                      ? `Editing ${selectedCompanyName || 'selected company'}'s own lead configuration copy.`
+                      : 'Editing the platform defaults. A company starts from these the first time it uses leads; after that it keeps its own copy.'}
+                  </p>
+                </div>
+                <select
+                  aria-label="Select company scope"
+                  className="form-select config-lm-company-select"
+                  value={lmCompanyId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setLmCompanyId(nextId);
+                    fetchLeadManagement(nextId);
+                  }}
+                >
+                  <option value="">Platform Defaults</option>
+                  {lmCompanies.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.business_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="config-lm-tabs" role="tablist">
+                {[
+                  { key: 'statuses', label: 'Statuses' },
+                  { key: 'sources', label: 'Sources' },
+                  { key: 'captureKeywords', label: 'Capture Keywords' }
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={lmTab === tab.key}
+                    className={`config-lm-tab-btn ${lmTab === tab.key ? 'active' : ''}`}
+                    onClick={() => setLmTab(tab.key)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="config-lm-subbar">
+                <p className="config-lm-subtext">
+                  {lmTab === 'statuses'
+                    ? 'The stages a lead moves through. New Lead and Grey Lead are used by the app itself, so they can be renamed but not deleted.'
+                    : lmTab === 'sources'
+                    ? 'Where a lead came from. WhatsApp is given to every lead captured from or converted in the inbox, so it can be renamed but not deleted.'
+                    : 'A free-text WhatsApp reply containing one of these words or phrases (whole words, any case) captures the sender as a Grey Lead.'}
+                </p>
+                <button type="button" className="company-btn-add flex-shrink-0" onClick={handleOpenLmAdd} disabled={lmSaving}>
+                  <i className="bi bi-plus-lg"></i>
+                  <span>
+                    {lmTab === 'statuses' ? 'Add Status' : lmTab === 'sources' ? 'Add Source' : 'Add Keyword'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="table-responsive">
+                <table className="config-lm-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th className="text-end" style={{ width: '90px' }}>Order</th>
+                      <th style={{ width: '110px' }}></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(lmConfig[lmTab] || []).map((item) => (
+                      <tr key={item.id}>
+                        <td>
+                          {lmTab === 'statuses' ? (
+                            <span
+                              className="config-lm-status-pill"
+                              style={{ backgroundColor: item.color || '#2563eb' }}
+                            >
+                              {item.hasCheck && <i className="bi bi-check-circle me-1"></i>}
+                              {item.name}
+                            </span>
+                          ) : (
+                            <span className="config-lm-item-name">{item.name}</span>
+                          )}
+                        </td>
+                        <td className="text-end text-muted">{item.order}</td>
+                        <td>
+                          <div className="config-lm-actions">
+                            <span className="config-lm-lock-slot">
+                              {item.locked && <i className="bi bi-lock text-muted" title="System item (cannot be deleted)"></i>}
+                            </span>
+                            <button
+                              type="button"
+                              className="config-lm-icon-btn edit"
+                              title="Edit"
+                              onClick={() => handleOpenLmEdit(item)}
+                              disabled={lmSaving}
+                            >
+                              <i className="bi bi-pencil"></i>
+                            </button>
+                            <span className="config-lm-del-slot">
+                              {!item.locked && (
+                                <button
+                                  type="button"
+                                  className="config-lm-icon-btn delete"
+                                  title="Delete"
+                                  onClick={() => handleDeleteLmItem(item)}
+                                  disabled={lmSaving}
+                                >
+                                  <i className="bi bi-trash"></i>
+                                </button>
+                              )}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {lmModal && (
+              <div className="config-lm-modal-backdrop" onClick={() => setLmModal(null)}>
+                <div className="config-lm-modal" onClick={(e) => e.stopPropagation()}>
+                  <div className="d-flex align-items-center justify-content-between mb-3">
+                    <h4 className="fw-bold mb-0" style={{ fontSize: '17px' }}>
+                      {lmModal.mode === 'add' ? 'Add' : 'Edit'}{' '}
+                      {lmModal.tab === 'statuses' ? 'Status' : lmModal.tab === 'sources' ? 'Source' : 'Keyword'}
+                    </h4>
+                    <button type="button" className="btn-close" onClick={() => setLmModal(null)}></button>
+                  </div>
+
+                  <form onSubmit={handleSaveLmModal}>
+                    <div className="mb-3">
+                      <label className="form-label">Name *</label>
+                      <input
+                        type="text"
+                        required
+                        className="form-control"
+                        autoFocus
+                        value={lmModal.item.name}
+                        onChange={(e) =>
+                          setLmModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))
+                        }
+                      />
+                    </div>
+
+                    <div className="mb-3">
+                      <label className="form-label">Order</label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        value={lmModal.item.order}
+                        onChange={(e) =>
+                          setLmModal((prev) => ({ ...prev, item: { ...prev.item, order: Number(e.target.value) } }))
+                        }
+                      />
+                    </div>
+
+                    {lmModal.tab === 'statuses' && (
+                      <div className="mb-3">
+                        <label className="form-label">Badge Color</label>
+                        <div className="d-flex align-items-center gap-2 flex-wrap">
+                          {['#2563eb', '#94a3b8', '#f59e0b', '#10b981', '#ef4444', '#475569', '#f97316', '#8b5cf6'].map((col) => (
+                            <button
+                              key={col}
+                              type="button"
+                              className={`config-lm-color-dot ${lmModal.item.color === col ? 'active' : ''}`}
+                              style={{ backgroundColor: col }}
+                              onClick={() =>
+                                setLmModal((prev) => ({ ...prev, item: { ...prev.item, color: col } }))
+                              }
+                            />
+                          ))}
+                          <input
+                            type="color"
+                            className="form-control form-control-color"
+                            value={lmModal.item.color || '#2563eb'}
+                            onChange={(e) =>
+                              setLmModal((prev) => ({ ...prev, item: { ...prev.item, color: e.target.value } }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="d-flex justify-content-end gap-2 mt-4">
+                      <button type="button" className="btn btn-light" onClick={() => setLmModal(null)}>
+                        Cancel
+                      </button>
+                      <button type="submit" className="company-btn-add" disabled={lmSaving}>
+                        <i className="bi bi-check2"></i>
+                        <span>{lmSaving ? 'Saving...' : 'Save'}</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="config-detail-card">

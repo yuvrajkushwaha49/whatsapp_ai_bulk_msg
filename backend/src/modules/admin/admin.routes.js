@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as adminService from './admin.service.js';
+import * as leadManagementService from './leadManagement.service.js';
 import * as platformMetaService from './platformMeta.service.js';
 import { companyLogoUpload } from './companyLogoUpload.js';
 import { authenticate } from '../../middleware/auth.js';
@@ -406,6 +407,41 @@ router.post('/email-test', async (req, res, next) => {
     if (err.status === 400) {
       return res.status(400).json({ success: false, message: err.message });
     }
+    next(err);
+  }
+});
+
+router.get('/lead-management', async (req, res, next) => {
+  try {
+    const businessId = req.query.businessId ? Number(req.query.businessId) : null;
+    const data = await leadManagementService.getLeadManagementConfig(businessId);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/lead-management', async (req, res, next) => {
+  try {
+    const businessId = req.body?.businessId ? Number(req.body.businessId) : null;
+    const data = await leadManagementService.saveLeadManagementConfig({
+      businessId,
+      statuses: req.body?.statuses,
+      sources: req.body?.sources,
+      captureKeywords: req.body?.captureKeywords
+    });
+    res.json({ success: true, message: 'Lead management configuration saved', data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/lead-management/captured', async (req, res, next) => {
+  try {
+    const businessId = req.query.businessId ? Number(req.query.businessId) : null;
+    const leads = await leadManagementService.listCapturedLeads(businessId);
+    res.json({ success: true, data: leads });
+  } catch (err) {
     next(err);
   }
 });

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as adminService from '../src/modules/admin/admin.service.js';
 import { recordWebhookAttempt } from '../src/modules/webhooks/webhooks.controller.js';
+import * as leadManagementService from '../src/modules/admin/leadManagement.service.js';
 
 describe('Super Admin All Company Module', () => {
   const uniqueSuffix = Date.now();
@@ -168,6 +169,32 @@ describe('Super Admin All Company Module', () => {
     const rawEmailCfg = await adminService.getRawEmailConfig();
     assert.strictEqual(rawEmailCfg.apiKey, 'xkeysib-unit-test-secret-key');
     await assert.rejects(() => adminService.sendTestEmail('not-an-email'), { status: 400 });
+
+    // Lead Management config + keyword auto-capture test
+    const defaultLm = await leadManagementService.getLeadManagementConfig();
+    assert.strictEqual(defaultLm.config.statuses.length, 7);
+    assert.strictEqual(defaultLm.config.sources.length, 6);
+    assert.strictEqual(defaultLm.config.captureKeywords.length, 7);
+
+    const noMatch = await leadManagementService.captureLeadFromInboundMessage({
+      businessId: createdBizId,
+      contact: { id: 901, first_name: 'Rohan', last_name: 'Verma', phone: '+919900112233', tags: [] },
+      messageText: 'Hello good morning'
+    });
+    assert.strictEqual(noMatch.captured, false);
+
+    const matched = await leadManagementService.captureLeadFromInboundMessage({
+      businessId: createdBizId,
+      contact: { id: 901, first_name: 'Rohan', last_name: 'Verma', phone: '+919900112233', tags: [] },
+      messageText: 'Can you send me the PRICE list?'
+    });
+    assert.strictEqual(matched.captured, true);
+    assert.strictEqual(matched.matchedKeyword, 'price');
+    assert.strictEqual(matched.lead.status, 'Grey Lead');
+    assert.strictEqual(matched.lead.source, 'WhatsApp');
+
+    const capturedList = await leadManagementService.listCapturedLeads(createdBizId);
+    assert.ok(capturedList.some((l) => l.customer_phone === '+919900112233' && l.status === 'Grey Lead'));
   });
 
   it('6. deletes company tenant cleanly via deleteBusiness', async () => {

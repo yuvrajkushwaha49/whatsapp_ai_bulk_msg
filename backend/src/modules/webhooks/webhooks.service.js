@@ -482,8 +482,20 @@ export async function processWebhookPayload(payload) {
               emitToTenant(matchedBusinessId, 'inbox:new_message', payloadData);
               emitToTenant(matchedBusinessId, 'inbox:conversation_updated', { conversation: payloadData.conversation });
 
-              // Trigger Conversational Automation Engine if not opted-out
+              // Trigger Conversational Automation Engine & Lead Capture if not opted-out
               if (!isOptOut) {
+                try {
+                  const { captureLeadFromInboundMessage } = await import('../admin/leadManagement.service.js');
+                  await captureLeadFromInboundMessage({
+                    businessId: matchedBusinessId,
+                    accountId: matchedAccountId,
+                    conversationId: conversation.id,
+                    contact,
+                    messageText: textBody
+                  });
+                } catch (leadErr) {
+                  logger.error('[Webhook:Fallback] Lead capture notice:', leadErr);
+                }
                 try {
                   const { handleInboundEvent } = await import('../automations/automationEngine.service.js');
                   await handleInboundEvent({
@@ -638,8 +650,20 @@ export async function processWebhookPayload(payload) {
                 emitToTenant(matchedBusinessId, 'inbox:new_message', socketPayload);
                 emitToTenant(matchedBusinessId, 'inbox:conversation_updated', { conversation: socketPayload.conversation });
 
-                // Trigger Conversational Automation Engine if not opted-out
+                // Trigger Conversational Automation Engine & Lead Capture if not opted-out
                 if (!isOptOut) {
+                  try {
+                    const { captureLeadFromInboundMessage } = await import('../admin/leadManagement.service.js');
+                    await captureLeadFromInboundMessage({
+                      businessId: matchedBusinessId,
+                      accountId: matchedAccountId,
+                      conversationId,
+                      contact: contactObj,
+                      messageText: textBody
+                    });
+                  } catch (leadErr) {
+                    logger.error('[Webhook:MySQL] Lead capture notice:', leadErr);
+                  }
                   try {
                     const { handleInboundEvent } = await import('../automations/automationEngine.service.js');
                     await handleInboundEvent({

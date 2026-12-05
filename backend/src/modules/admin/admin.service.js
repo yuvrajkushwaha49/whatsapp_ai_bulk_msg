@@ -673,7 +673,18 @@ export async function getBusinessDetail(businessId) {
       whatsappAccounts: waAccounts,
       campaigns: bizCampaigns.slice(0, 20),
       templates: bizTemplates.slice(0, 20),
-      leads: bizCallbacks.slice(0, 20),
+      leads: [
+        ...(store.leads || []).filter(l => Number(l.business_id) === Number(bId)).map(l => ({
+          id: `lead_${l.id}`,
+          contact_name: l.customer_name,
+          contact_phone: l.customer_phone,
+          status: l.status,
+          source: l.source,
+          notes: l.matched_keyword ? `Keyword: ${l.matched_keyword}` : (l.last_message || ''),
+          created_at: l.created_at
+        })),
+        ...bizCallbacks
+      ].slice(0, 20),
       metrics: {
         membersCount: users.length,
         totalMessagesSent,
@@ -686,7 +697,7 @@ export async function getBusinessDetail(businessId) {
         failed30d,
         campaignsCount: bizCampaigns.length,
         templatesCount: bizTemplates.length,
-        leadsCount: bizCallbacks.length,
+        leadsCount: bizCallbacks.length + (store.leads || []).filter(l => Number(l.business_id) === Number(bId)).length,
         contactsCount: bizContacts.length,
         conversationsInCount,
         conversationsOutCount,
@@ -817,11 +828,23 @@ export async function getBusinessDetail(businessId) {
 
   try {
     const leadStats = (await executeQuery('SELECT COUNT(*) as cnt FROM automation_callbacks WHERE business_id = ?', [bId]))[0];
-    leadsCount = Number(leadStats?.cnt || 0);
-    leads = await executeQuery(
+    const cbCount = Number(leadStats?.cnt || 0);
+    const cbLeads = await executeQuery(
       'SELECT id, contact_name, contact_phone, status, notes, created_at FROM automation_callbacks WHERE business_id = ? ORDER BY created_at DESC LIMIT 20',
       [bId]
     );
+    let capturedLeads = [];
+    let capturedCount = 0;
+    try {
+      const capStats = (await executeQuery('SELECT COUNT(*) as cnt FROM leads WHERE business_id = ?', [bId]))[0];
+      capturedCount = Number(capStats?.cnt || 0);
+      capturedLeads = await executeQuery(
+        'SELECT id, customer_name as contact_name, customer_phone as contact_phone, status, source, CONCAT("Keyword: ", COALESCE(matched_keyword, "")) as notes, created_at FROM leads WHERE business_id = ? ORDER BY updated_at DESC LIMIT 20',
+        [bId]
+      );
+    } catch (_) {}
+    leadsCount = cbCount + capturedCount;
+    leads = [...(capturedLeads || []), ...(cbLeads || [])].slice(0, 20);
   } catch (_) {}
 
   try {
