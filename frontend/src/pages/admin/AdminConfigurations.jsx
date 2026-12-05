@@ -279,7 +279,7 @@ export default function AdminConfigurations() {
               </div>
             </div>
 
-            {/* Secondary Card: Application Preferences */}
+            {/* Secondary Card: Application Preferences (temporarily commented out)
             <div className="config-detail-card" style={{ maxWidth: '100%' }}>
               <div className="d-flex align-items-center justify-content-between pb-3 mb-4 border-bottom">
                 <div className="d-flex align-items-center gap-3">
@@ -371,6 +371,7 @@ export default function AdminConfigurations() {
                 </div>
               </form>
             </div>
+            */}
           </div>
         ) : (
           <div className="config-detail-card">
