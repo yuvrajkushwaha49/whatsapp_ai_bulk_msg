@@ -44,7 +44,7 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
   }, [propReadiness]);
 
   useEffect(() => {
-    if (isOpen) {
+      if (isOpen) {
       setStep(1);
       setActiveTab('facebook');
       setScanError(null);
@@ -54,15 +54,13 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
       if (detectedToken) {
         setToken(detectedToken);
       }
-      if (!readiness) {
-        api.get('/meta/setup/client-readiness')
-          .then(res => {
-            if (res.data?.success) setReadiness(res.data.data);
-          })
-          .catch(() => {});
-      }
+      api.get('/meta/setup/client-readiness')
+        .then(res => {
+          if (res.data?.success) setReadiness(res.data.data);
+        })
+        .catch(() => {});
     }
-  }, [isOpen, detectedToken, readiness]);
+  }, [isOpen, detectedToken]);
 
   // Cleanup listener on unmount
   useEffect(() => {
@@ -722,16 +720,24 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
 
                 {discoveryData.totalPhoneNumbers === 0 && (
                   <div className="alert alert-warning rounded-3 p-4 text-center my-3 border shadow-sm">
-                    <i className="bi bi-shield-lock-fill text-warning fs-1 d-block mb-2"></i>
-                    <h6 className="fw-bold mb-1">No WhatsApp Numbers Allocated by SuperAdmin</h6>
+                    <i className={`bi ${discoveryData.allocationEnforced === false ? 'bi-whatsapp text-warning' : 'bi-shield-lock-fill text-warning'} fs-1 d-block mb-2`}></i>
+                    <h6 className="fw-bold mb-1">
+                      {discoveryData.allocationEnforced === false
+                        ? 'No Available WhatsApp Numbers Found'
+                        : 'No WhatsApp Numbers Allocated by SuperAdmin'}
+                    </h6>
                     <p className="text-muted small mb-3">
-                      {discoveryData.totalDiscoveredFromMeta > 0
-                        ? `Meta Business Manager contains ${discoveryData.totalDiscoveredFromMeta} numbers, but SuperAdmin has not allotted or approved any number for your account yet.`
-                        : 'No WhatsApp numbers were discovered in your Meta Business portfolio.'}
+                      {discoveryData.allocationEnforced === false
+                        ? 'No available WhatsApp numbers were returned from this Meta Business login (either this Meta portfolio has no WhatsApp numbers yet, or they are already connected to another workspace).'
+                        : (discoveryData.totalDiscoveredFromMeta > 0
+                            ? `Meta Business Manager contains ${discoveryData.totalDiscoveredFromMeta} numbers, but SuperAdmin has not allotted or approved any number for your account yet.`
+                            : 'No WhatsApp numbers were discovered in your Meta Business portfolio.')}
                     </p>
-                    <div className="small text-muted">
-                      Please contact your platform SuperAdmin to approve and allocate your WhatsApp numbers in the <strong>SuperAdmin Number Allocation Matrix</strong>.
-                    </div>
+                    {discoveryData.allocationEnforced !== false && (
+                      <div className="small text-muted">
+                        Please contact your platform SuperAdmin to approve and allocate your WhatsApp numbers in the <strong>SuperAdmin Number Allocation Matrix</strong>.
+                      </div>
+                    )}
                   </div>
                 )}
 
