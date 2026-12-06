@@ -12,7 +12,7 @@ export default function WhatsAppAccounts() {
   const { isSuperAdmin, user } = useAuth();
   const isSuper = isSuperAdmin ? isSuperAdmin() : (user?.role === 'superadmin');
   const isSuperAdminClientView = localStorage.getItem('cf_impersonating') === 'true' || Boolean(localStorage.getItem('cf_superadmin_token'));
-  const canManageConnections = Boolean(isSuper || isSuperAdminClientView);
+  const canManageConnections = Boolean(isSuper || isSuperAdminClientView || user?.role === 'owner' || user?.role === 'admin');
   const canDisconnectOrDelete = Boolean(isSuper || user?.role === 'owner');
 
   const outletContext = useOutletContext();
@@ -994,24 +994,9 @@ export default function WhatsAppAccounts() {
                 border: '1px solid #edf2f7'
               }}
             >
-              <div
-                className="d-flex align-items-center justify-content-center mb-3 shadow-xs"
-                style={{
-                  width: '68px',
-                  height: '68px',
-                  minWidth: '68px',
-                  minHeight: '68px',
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, rgba(124, 58, 237, 0.1) 0%, rgba(99, 102, 241, 0.15) 100%)',
-                  border: '1px solid rgba(124, 58, 237, 0.2)',
-                  color: '#7c3aed'
-                }}
-              >
-                <i className="bi bi-shield-lock-fill" style={{ fontSize: '1.9rem', color: '#7c3aed' }}></i>
-              </div>
-              <h4 className="fw-bold mb-2 text-dark" style={{ fontSize: '1.25rem' }}>WhatsApp Channel Managed by Administrator</h4>
+              <h4 className="fw-bold mb-2 text-dark" style={{ fontSize: '1.25rem' }}>No WhatsApp Accounts Connected</h4>
               <p className="text-secondary mx-auto mb-0" style={{ maxWidth: '540px', fontSize: '0.92rem', lineHeight: '1.55' }}>
-                WhatsApp accounts and phone numbers for your workspace are managed by the Platform Administrator. As soon as the Administrator allocates a number to your business, it will appear here automatically.
+                Please ask your workspace owner or admin to connect a WhatsApp Business number.
               </p>
             </div>
           )
