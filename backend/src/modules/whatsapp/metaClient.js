@@ -925,13 +925,13 @@ export class MetaCloudApiClient {
 
       // 1. Query /me/businesses (owned & client WABAs)
       try {
-        const bizRes = await axios.get(`${META_BASE_URL}/me/businesses?fields=id,name`, {
+        const bizRes = await axios.get(`${META_BASE_URL}/me/businesses?fields=id,name&limit=100`, {
           headers: { Authorization: `Bearer ${accessToken}` }
         });
         const businesses = bizRes.data?.data || [];
         for (const biz of businesses) {
           try {
-            const ownedRes = await axios.get(`${META_BASE_URL}/${biz.id}/owned_whatsapp_business_accounts?fields=id,name,currency,timezone_id`, {
+            const ownedRes = await axios.get(`${META_BASE_URL}/${biz.id}/owned_whatsapp_business_accounts?fields=id,name,currency,timezone_id&limit=100`, {
               headers: { Authorization: `Bearer ${accessToken}` }
             });
             for (const w of (ownedRes.data?.data || [])) {
@@ -940,7 +940,7 @@ export class MetaCloudApiClient {
           } catch (_) {}
 
           try {
-            const clientRes = await axios.get(`${META_BASE_URL}/${biz.id}/client_whatsapp_business_accounts?fields=id,name,currency,timezone_id`, {
+            const clientRes = await axios.get(`${META_BASE_URL}/${biz.id}/client_whatsapp_business_accounts?fields=id,name,currency,timezone_id&limit=100`, {
               headers: { Authorization: `Bearer ${accessToken}` }
             });
             for (const w of (clientRes.data?.data || [])) {
@@ -950,17 +950,19 @@ export class MetaCloudApiClient {
         }
       } catch (_) {}
 
-      // 2. Query /me/client_whatsapp_business_accounts
-      try {
-        const directClientRes = await axios.get(`${META_BASE_URL}/me/client_whatsapp_business_accounts?fields=id,name,currency,timezone_id`, {
-          headers: { Authorization: `Bearer ${accessToken}` }
-        });
-        for (const w of (directClientRes.data?.data || [])) {
-          if (!wabaMap.has(String(w.id))) {
-            wabaMap.set(String(w.id), w);
+      // 2. Query /me/owned_whatsapp_business_accounts & /me/client_whatsapp_business_accounts
+      for (const edge of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) {
+        try {
+          const directRes = await axios.get(`${META_BASE_URL}/me/${edge}?fields=id,name,currency,timezone_id&limit=100`, {
+            headers: { Authorization: `Bearer ${accessToken}` }
+          });
+          for (const w of (directRes.data?.data || [])) {
+            if (!wabaMap.has(String(w.id))) {
+              wabaMap.set(String(w.id), w);
+            }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
 
       // 3. Inspect debug_token target_ids
       try {

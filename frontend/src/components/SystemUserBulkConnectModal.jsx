@@ -728,7 +728,9 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
                     </h6>
                     <p className="text-muted small mb-3">
                       {discoveryData.allocationEnforced === false
-                        ? 'No available WhatsApp numbers were returned from this Meta Business login (either this Meta portfolio has no WhatsApp numbers yet, or they are already connected to another workspace).'
+                        ? (discoveryData.totalDiscoveredFromMeta > 0
+                            ? `Meta Business Manager returned ${discoveryData.totalDiscoveredFromMeta} number(s), but they are already actively connected to another workspace.`
+                            : 'No WhatsApp numbers were returned from this Meta Business login (please check that your Meta Business Portfolio has a WhatsApp number and permissions were granted).')
                         : (discoveryData.totalDiscoveredFromMeta > 0
                             ? `Meta Business Manager contains ${discoveryData.totalDiscoveredFromMeta} numbers, but SuperAdmin has not allotted or approved any number for your account yet.`
                             : 'No WhatsApp numbers were discovered in your Meta Business portfolio.')}

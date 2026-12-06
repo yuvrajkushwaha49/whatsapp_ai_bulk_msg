@@ -2930,19 +2930,25 @@ export async function discoverSystemUserAccounts(businessId, payload = {}, reque
 
   const isSuperAdmin = requestingUser?.role === 'superadmin';
 
-  // 2. Fetch existing accounts to check active/deactive status and detect cross-tenant conflicts
+  // 2. Fetch existing accounts to check active/deactive status and detect active cross-tenant conflicts
   let tenantAccounts = [];
   let otherAccounts = [];
+  const isActivelyClaimedElsewhere = (a) =>
+    a.business_id &&
+    a.business_id !== numBusinessId &&
+    a.status !== 'disconnected' &&
+    a.admin_status !== 'DEACTIVE';
+
   if (isUsingFallback()) {
     const store = getMemoryStore();
     tenantAccounts = (store.whatsapp_accounts || []).filter(a => a.business_id === numBusinessId);
-    otherAccounts = (store.whatsapp_accounts || []).filter(a => a.business_id && a.business_id !== numBusinessId);
+    otherAccounts = (store.whatsapp_accounts || []).filter(isActivelyClaimedElsewhere);
   } else {
     const allAccounts = await executeQuery(
       'SELECT id, business_id, waba_id, phone_number_id, phone_number, display_name, status, is_primary, COALESCE(admin_status, "ACTIVE") as admin_status FROM whatsapp_accounts'
     );
     tenantAccounts = (allAccounts || []).filter(a => a.business_id === numBusinessId);
-    otherAccounts = (allAccounts || []).filter(a => a.business_id && a.business_id !== numBusinessId);
+    otherAccounts = (allAccounts || []).filter(isActivelyClaimedElsewhere);
   }
 
   // 3. Fetch SuperAdmin pre-approved allowed_phone_numbers for this business
@@ -3129,13 +3135,17 @@ export async function bulkConnectSystemUserAccounts(businessId, payload = {}, re
   if (isUsingFallback()) {
     const store = getMemoryStore();
     tenantAccounts = (store.whatsapp_accounts || []).filter(a => a.business_id === numBusinessId);
-    otherAccounts = (store.whatsapp_accounts || []).filter(a => a.business_id && a.business_id !== numBusinessId);
+    otherAccounts = (store.whatsapp_accounts || []).filter(
+      a => a.business_id && a.business_id !== numBusinessId && a.status !== 'disconnected' && a.admin_status !== 'DEACTIVE'
+    );
   } else {
     const allAccounts = await executeQuery(
-      'SELECT id, business_id, waba_id, phone_number_id, phone_number, COALESCE(admin_status, "ACTIVE") as admin_status FROM whatsapp_accounts'
+      'SELECT id, business_id, waba_id, phone_number_id, phone_number, status, COALESCE(admin_status, "ACTIVE") as admin_status FROM whatsapp_accounts'
     );
     tenantAccounts = (allAccounts || []).filter(a => a.business_id === numBusinessId);
-    otherAccounts = (allAccounts || []).filter(a => a.business_id && a.business_id !== numBusinessId);
+    otherAccounts = (allAccounts || []).filter(
+      a => a.business_id && a.business_id !== numBusinessId && a.status !== 'disconnected' && a.admin_status !== 'DEACTIVE'
+    );
   }
 
   const normalizeDigits = (p) => String(p || '').replace(/\D/g, '');
