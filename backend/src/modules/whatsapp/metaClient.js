@@ -736,13 +736,21 @@ export class MetaCloudApiClient {
         }
       });
       const scopes = response.data?.data?.granular_scopes || [];
-      const waScope = scopes.find(s => s.scope === 'whatsapp_business_management');
-      const targets = waScope?.target_ids || [];
-      logger.info(`[MetaClient] debug_token granular_scopes found ${targets.length} target WABAs`);
-      return targets;
+      const waTargets = scopes
+        .filter(s => s.scope === 'whatsapp_business_management' || s.scope === 'whatsapp_business_messaging')
+        .flatMap(s => s.target_ids || []);
+      const bizTargets = scopes
+        .filter(s => s.scope === 'business_management')
+        .flatMap(s => s.target_ids || []);
+      logger.info(`[MetaClient] debug_token granular_scopes found ${waTargets.length} WABAs, ${bizTargets.length} businesses`);
+      return {
+        wabaIds: [...new Set(waTargets.map(String))],
+        businessIds: [...new Set(bizTargets.map(String))],
+        grantedScopes: scopes.map(s => s.scope)
+      };
     } catch (err) {
-      logger.warn(`[MetaClient] Failed to query debug_token: ${err.message}`);
-      return [];
+      logger.warn(`[MetaClient] Failed to query debug_token: ${err.response?.data?.error?.message || err.message}`);
+      return { wabaIds: [], businessIds: [], grantedScopes: [] };
     }
   }
 
@@ -922,6 +930,8 @@ export class MetaCloudApiClient {
       } catch (_) {}
 
       const wabaMap = new Map();
+      const bizIdSet = new Set();
+      const diagnostics = [];
 
       // 1. Query /me/businesses (owned & client WABAs)
       try {
@@ -930,6 +940,7 @@ export class MetaCloudApiClient {
         });
         const businesses = bizRes.data?.data || [];
         for (const biz of businesses) {
+          bizIdSet.add(String(biz.id));
           try {
             const ownedRes = await axios.get(`${META_BASE_URL}/${biz.id}/owned_whatsapp_business_accounts?fields=id,name,currency,timezone_id&limit=100`, {
               headers: { Authorization: `Bearer ${accessToken}` }
@@ -937,7 +948,9 @@ export class MetaCloudApiClient {
             for (const w of (ownedRes.data?.data || [])) {
               wabaMap.set(String(w.id), { ...w, businessName: biz.name });
             }
-          } catch (_) {}
+          } catch (e) {
+            diagnostics.push(`owned_waba(${biz.id}): ${e.response?.data?.error?.message || e.message}`);
+          }
 
           try {
             const clientRes = await axios.get(`${META_BASE_URL}/${biz.id}/client_whatsapp_business_accounts?fields=id,name,currency,timezone_id&limit=100`, {
@@ -946,9 +959,13 @@ export class MetaCloudApiClient {
             for (const w of (clientRes.data?.data || [])) {
               wabaMap.set(String(w.id), { ...w, businessName: biz.name });
             }
-          } catch (_) {}
+          } catch (e) {
+            diagnostics.push(`client_waba(${biz.id}): ${e.response?.data?.error?.message || e.message}`);
+          }
         }
-      } catch (_) {}
+      } catch (e) {
+        diagnostics.push(`/me/businesses: ${e.response?.data?.error?.message || e.message}`);
+      }
 
       // 2. Query /me/owned_whatsapp_business_accounts & /me/client_whatsapp_business_accounts
       for (const edge of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) {
@@ -964,10 +981,33 @@ export class MetaCloudApiClient {
         } catch (_) {}
       }
 
-      // 3. Inspect debug_token target_ids
+      // 3. Inspect debug_token target_ids (covers both WABA target_ids and business_management target_ids)
+      let grantedScopes = [];
       try {
-        const targetIds = await MetaCloudApiClient.getGranularTargetIds(accessToken);
-        for (const tid of targetIds) {
+        const granular = await MetaCloudApiClient.getGranularTargetIds(accessToken);
+        const wabaIds = Array.isArray(granular) ? granular : (granular?.wabaIds || []);
+        const businessIds = Array.isArray(granular) ? [] : (granular?.businessIds || []);
+        grantedScopes = granular?.grantedScopes || [];
+
+        for (const bizId of businessIds) {
+          if (!bizIdSet.has(String(bizId))) {
+            bizIdSet.add(String(bizId));
+            for (const edge of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) {
+              try {
+                const resW = await axios.get(`${META_BASE_URL}/${bizId}/${edge}?fields=id,name,currency,timezone_id&limit=100`, {
+                  headers: { Authorization: `Bearer ${accessToken}` }
+                });
+                for (const w of (resW.data?.data || [])) {
+                  if (!wabaMap.has(String(w.id))) {
+                    wabaMap.set(String(w.id), w);
+                  }
+                }
+              } catch (_) {}
+            }
+          }
+        }
+
+        for (const tid of wabaIds) {
           if (!wabaMap.has(String(tid))) {
             try {
               const singleRes = await axios.get(`${META_BASE_URL}/${tid}?fields=id,name,currency,timezone_id`, {
@@ -976,7 +1016,9 @@ export class MetaCloudApiClient {
               if (singleRes.data?.id) {
                 wabaMap.set(String(singleRes.data.id), singleRes.data);
               }
-            } catch (_) {}
+            } catch (e) {
+              diagnostics.push(`waba(${tid}): ${e.response?.data?.error?.message || e.message}`);
+            }
           }
         }
       } catch (_) {}
@@ -992,7 +1034,9 @@ export class MetaCloudApiClient {
           );
           phoneNumbers = phonesRes.data?.data || [];
         } catch (err) {
-          logger.warn(`[MetaClient] Failed to fetch phone numbers for WABA ${wabaId}: ${err.message}`);
+          const msg = err.response?.data?.error?.message || err.message;
+          diagnostics.push(`phone_numbers(${wabaId}): ${msg}`);
+          logger.warn(`[MetaClient] Failed to fetch phone numbers for WABA ${wabaId}: ${msg}`);
         }
         resultWabas.push({
           ...wabaData,
@@ -1000,9 +1044,13 @@ export class MetaCloudApiClient {
         });
       }
 
+      logger.info(`[MetaClient] Discovery finished for ${userInfo?.name || 'User'}: ${bizIdSet.size} businesses, ${resultWabas.length} WABAs, scopes=[${grantedScopes.join(',')}]`);
+
       return {
         user: userInfo,
-        wabas: resultWabas
+        wabas: resultWabas,
+        diagnostics,
+        grantedScopes
       };
     } catch (err) {
       logger.error('[MetaClient] discoverAllWabasAndNumbers error:', err);

@@ -3082,6 +3082,8 @@ export async function discoverSystemUserAccounts(businessId, payload = {}, reque
     hasAllocatedNumbers,
     isFilteredBySuperAdmin: allocationEnforced,
     allowedPhoneNumbers: allowedList || [],
+    diagnostics: discovery.diagnostics || [],
+    grantedScopes: discovery.grantedScopes || [],
     allocationWarning: allocationEnforced
       ? (!hasAllocatedNumbers
           ? 'No WhatsApp numbers have been allocated to this business by the Super Admin in the Number Allocation & Approval Matrix. Please allocate an approved number first.'

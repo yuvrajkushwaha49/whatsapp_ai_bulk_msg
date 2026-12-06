@@ -735,10 +735,21 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
                             ? `Meta Business Manager contains ${discoveryData.totalDiscoveredFromMeta} numbers, but SuperAdmin has not allotted or approved any number for your account yet.`
                             : 'No WhatsApp numbers were discovered in your Meta Business portfolio.')}
                     </p>
-                    {discoveryData.allocationEnforced !== false && (
+                    {discoveryData.allocationEnforced !== false ? (
                       <div className="small text-muted">
                         Please contact your platform SuperAdmin to approve and allocate your WhatsApp numbers in the <strong>SuperAdmin Number Allocation Matrix</strong>.
                       </div>
+                    ) : (
+                      (discoveryData.diagnostics?.length > 0 || discoveryData.grantedScopes?.length > 0) && (
+                        <div className="small text-muted mt-2">
+                          {discoveryData.grantedScopes?.length > 0 && (
+                            <div>Granted Meta Scopes: <code>{discoveryData.grantedScopes.join(', ')}</code></div>
+                          )}
+                          {discoveryData.diagnostics?.length > 0 && (
+                            <div className="text-danger mt-1">{discoveryData.diagnostics[0]}</div>
+                          )}
+                        </div>
+                      )
                     )}
                   </div>
                 )}
