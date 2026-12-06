@@ -108,7 +108,7 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
       const scopes = 'whatsapp_business_management,whatsapp_business_messaging,business_management';
       const state = `multi_scan_${Date.now()}`;
 
-      const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scopes)}&response_type=code&state=${encodeURIComponent(state)}`;
+      const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scopes)}&response_type=code&auth_type=rerequest&state=${encodeURIComponent(state)}`;
 
       // 2. Open official Meta popup
       const width = 640;
@@ -743,7 +743,14 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
                       (discoveryData.diagnostics?.length > 0 || discoveryData.grantedScopes?.length > 0) && (
                         <div className="small text-muted mt-2">
                           {discoveryData.grantedScopes?.length > 0 && (
-                            <div>Granted Meta Scopes: <code>{discoveryData.grantedScopes.join(', ')}</code></div>
+                            <div>
+                              Granted Meta Scopes: <code>{discoveryData.grantedScopes.join(', ')}</code>
+                              {!discoveryData.grantedScopes.includes('whatsapp_business_management') && (
+                                <div className="text-warning-emphasis mt-1 fw-semibold">
+                                  Missing <code>whatsapp_business_management</code> / <code>whatsapp_business_messaging</code>. Click &ldquo;Rescan Accounts&rdquo;, choose &ldquo;Opt in to all current and future WhatsApp accounts/businesses&rdquo;, and ensure your Meta App has these permissions enabled (or user has App Role if in Dev mode).
+                                </div>
+                              )}
+                            </div>
                           )}
                           {discoveryData.diagnostics?.length > 0 && (
                             <div className="text-danger mt-1">{discoveryData.diagnostics[0]}</div>
