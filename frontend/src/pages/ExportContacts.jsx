@@ -139,7 +139,7 @@ export default function ExportContacts() {
   };
 
   return (
-    <div className="contact-groups-page pb-5">
+    <div className="container-fluid py-2">
       {/* Toast Alert */}
       {toastMsg && (
         <div
@@ -155,78 +155,28 @@ export default function ExportContacts() {
         </div>
       )}
 
-      <div className="cg-page-container">
-        {/* Top Hero Banner (Matching Organize Your Contacts) */}
-        <div className="cg-hero-banner">
-          <div className="cg-hero-left">
-            <div className="cg-hero-icon">
-              <i className="bi bi-file-earmark-arrow-down-fill"></i>
+      {/* 2-Column Layout matching reference design */}
+      <div className="row g-4 align-items-start">
+        {/* Left Column: Export Contacts Card */}
+        <div className="col-12 col-lg-8">
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <div className="d-flex align-items-center justify-content-between gap-3 mb-3">
+              <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+                Export Contacts
+              </h2>
+              <span className="text-muted small">
+                {loadingCount ? 'Calculating...' : `${matchingCount} contact${matchingCount === 1 ? '' : 's'} matching`}
+              </span>
             </div>
-            <div>
-              <h1 className="cg-hero-title">Export Contacts</h1>
-              <p className="cg-hero-subtitle">
-                Export your customer phone directory filtered by group or tag into CSV and Excel formats.
-              </p>
-            </div>
-          </div>
-          <div className="cg-hero-actions">
-            <button
-              type="button"
-              onClick={refreshAll}
-              className="cg-hero-btn-refresh"
-              title="Refresh options"
-            >
-              <i className="bi bi-arrow-clockwise"></i>
-              <span>Refresh</span>
-            </button>
-          </div>
-        </div>
 
-        {/* 3 Stats Cards Row (Matching Organize Your Contacts) */}
-        <div className="cg-stats-grid">
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-blue">
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Total Contacts</div>
-              <div className="cg-stat-value">{stats.totalContacts}</div>
-            </div>
-          </div>
-
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-green">
-              <i className="bi bi-patch-check-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">WhatsApp Opted-In</div>
-              <div className="cg-stat-value">{stats.optedInContacts}</div>
-            </div>
-          </div>
-
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-cyan">
-              <i className="bi bi-send-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Broadcast Ready</div>
-              <div className="cg-stat-value text-green">100%</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Main Export Card (Matching Organize Your Contacts layout) */}
-        <div className="cg-card">
-          <div className="cg-card-header">
-            <h2 className="cg-card-title">Export Contacts</h2>
-          </div>
-
-          <div className="cg-card-body pt-2">
-            <div className="row g-4 mb-4">
+            <div className="row g-3 mb-4">
               <div className="col-12 col-md-6">
-                <label className="form-label text-secondary fw-semibold small mb-2">Group (optional)</label>
+                <label className="form-label text-dark fw-semibold mb-1" style={{ fontSize: '13.5px' }}>
+                  Group (optional)
+                </label>
                 <select
-                  className="form-select exp-select-input"
+                  className="form-select"
+                  style={{ borderRadius: '8px', fontSize: '13.5px', height: '40px' }}
                   value={selectedGroup}
                   onChange={(e) => setSelectedGroup(e.target.value)}
                 >
@@ -240,9 +190,12 @@ export default function ExportContacts() {
               </div>
 
               <div className="col-12 col-md-6">
-                <label className="form-label text-secondary fw-semibold small mb-2">Tag (optional)</label>
+                <label className="form-label text-dark fw-semibold mb-1" style={{ fontSize: '13.5px' }}>
+                  Tag (optional)
+                </label>
                 <select
-                  className="form-select exp-select-input"
+                  className="form-select"
+                  style={{ borderRadius: '8px', fontSize: '13.5px', height: '40px' }}
                   value={selectedTag}
                   onChange={(e) => setSelectedTag(e.target.value)}
                 >
@@ -256,24 +209,23 @@ export default function ExportContacts() {
               </div>
             </div>
 
-            {/* Live Filter Matching Count */}
-            <div className="mb-4">
-              <span className="badge px-3 py-2 fw-semibold" style={{ background: '#f5f0ff', color: '#7c3aed', fontSize: '0.86rem', border: '1px solid #e9d5ff', borderRadius: '8px' }}>
-                <i className="bi bi-funnel-fill me-1"></i>
-                {loadingCount ? 'Calculating...' : `${matchingCount} contact${matchingCount === 1 ? '' : 's'} match selected filters`}
-              </span>
-            </div>
-
-            {/* Action Buttons: Export CSV (green) and Export Excel (purple) */}
+            {/* Action Buttons: Export CSV (green) + Export Excel (existing action preserved) */}
             <div className="d-flex flex-wrap align-items-center gap-3">
               <button
                 type="button"
-                className="exp-btn-csv"
+                className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+                style={{
+                  backgroundColor: '#22c55e',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  fontSize: '13.5px'
+                }}
                 disabled={exporting || matchingCount === 0}
                 onClick={() => handleExport('csv')}
               >
                 {exportingFormat === 'csv' ? (
-                  <span className="spinner-border spinner-border-sm me-2" role="status"></span>
+                  <span className="spinner-border spinner-border-sm" role="status"></span>
                 ) : (
                   <i className="bi bi-download"></i>
                 )}
@@ -282,14 +234,21 @@ export default function ExportContacts() {
 
               <button
                 type="button"
-                className="exp-btn-excel"
+                className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+                style={{
+                  backgroundColor: '#ffffff',
+                  color: '#16a34a',
+                  border: '1px solid #86efac',
+                  borderRadius: '8px',
+                  fontSize: '13.5px'
+                }}
                 disabled={exporting || matchingCount === 0}
                 onClick={() => handleExport('excel')}
               >
                 {exportingFormat === 'excel' ? (
-                  <span className="spinner-border spinner-border-sm me-2" role="status"></span>
+                  <span className="spinner-border spinner-border-sm" role="status"></span>
                 ) : (
-                  <i className="bi bi-file-earmark-excel-fill"></i>
+                  <i className="bi bi-file-earmark-excel"></i>
                 )}
                 <span>Export Excel</span>
               </button>
@@ -297,32 +256,67 @@ export default function ExportContacts() {
           </div>
         </div>
 
-        {/* Helpful Specifications Card */}
-        <div className="cg-card">
-          <div className="cg-card-header pb-2">
-            <h6 className="fw-bold text-dark m-0 d-flex align-items-center gap-2">
-              <i className="bi bi-info-circle-fill text-primary"></i>
-              <span>Export File Specifications</span>
-            </h6>
-          </div>
-          <div className="cg-card-body pt-3">
-            <div className="row g-3 small text-secondary">
-              <div className="col-12 col-md-6">
-                <div className="p-3 rounded-3" style={{ background: '#f8fafc', border: '1px solid #E5EAF2' }}>
-                  <div className="fw-bold text-dark mb-1">CSV Format (.csv)</div>
-                  <div>Standard comma-separated format compatible with Google Sheets, CRMs, marketing tools, and any text editor.</div>
-                </div>
+        {/* Right Column: About this export */}
+        <div className="col-12 col-lg-4">
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <h3 className="fw-bold text-dark d-flex align-items-center gap-2 mb-3" style={{ fontSize: '16px' }}>
+              <i className="bi bi-info-circle text-success"></i>
+              <span>About this export</span>
+            </h3>
+
+            <p className="text-muted mb-3" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+              Downloads your contacts as a CSV file. Leave both filters on &ldquo;All&rdquo; to export everything, or narrow the file down to a single group, a single tag, or both at once.
+            </p>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                What&apos;s in the file
               </div>
-              <div className="col-12 col-md-6">
-                <div className="p-3 rounded-3" style={{ background: '#f8fafc', border: '1px solid #E5EAF2' }}>
-                  <div className="fw-bold text-dark mb-1">Excel Format (.xlsx)</div>
-                  <div>Native Microsoft Excel spreadsheet with styled header columns, auto-width formatting, and UTF-8 encoding.</div>
-                </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Four columns &mdash; Name, Phone, Group and Tags &mdash; sorted by name. A contact with several tags gets them all in one cell, separated by semicolons.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                Opted-out contacts are included
               </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                This is a record of every contact matching your filters, including people who have opted out. It is not a ready-to-send list &mdash; check consent before messaging anyone from it.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                It does not round-trip
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Import CSV only reads the name and phone columns, so re-importing this file recreates the contacts but not their group or tag assignments. Reassign those after importing.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                You only export what you can see
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Admins export the whole company. Team leads and members export their own team&apos;s contacts only. Every export is written to the audit log.
+              </p>
+            </div>
+
+            <div
+              className="p-3 rounded-2 text-secondary"
+              style={{
+                backgroundColor: '#f8fafc',
+                borderLeft: '3px solid #22c55e',
+                fontSize: '12.5px',
+                lineHeight: 1.5
+              }}
+            >
+              Exports open cleanly in Excel, Numbers and Google Sheets. Keep the file somewhere safe &mdash; it contains your customers&rsquo; phone numbers.
             </div>
           </div>
         </div>
-
       </div>
     </div>
   );
