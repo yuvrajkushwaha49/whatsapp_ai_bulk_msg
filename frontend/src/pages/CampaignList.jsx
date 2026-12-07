@@ -153,256 +153,200 @@ export default function CampaignList() {
   };
 
   return (
-    <div>
-      <AiwavoHeader
-        title="Marketing Campaigns"
-        subtitle="Track broadcast status, delivery webhooks, and recipient engagement"
-        onToggleSidebar={onToggleSidebar}
-      />
+    <div className="container-fluid py-2">
+      {toastMsg && (
+        <div className="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2 mb-3 shadow-sm" role="alert">
+          <i className="bi bi-check-circle-fill text-success fs-5"></i>
+          <div>{toastMsg}</div>
+          <button type="button" className="btn-close" onClick={() => setToastMsg(null)} aria-label="Close"></button>
+        </div>
+      )}
 
-      <div className="mc-page-container">
-        {toastMsg && (
-          <div className="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2 mb-3 shadow-sm" role="alert">
-            <i className="bi bi-check-circle-fill text-success fs-5"></i>
-            <div>{toastMsg}</div>
-            <button type="button" className="btn-close" onClick={() => setToastMsg(null)} aria-label="Close"></button>
-          </div>
-        )}
-
-        {/* Top Hero Banner */}
-        <div className="mc-hero-banner">
-          <div className="mc-hero-left">
-            <div className="mc-hero-icon">
-              <i className="bi bi-megaphone-fill"></i>
-            </div>
-            <div>
-              <h1 className="mc-hero-title">Run Marketing Campaigns</h1>
-              <p className="mc-hero-subtitle">
-                Create broadcast campaigns, deliver your messages, and track real-time results.
-              </p>
-            </div>
-          </div>
-          <Link to="/campaigns/new" className="mc-hero-btn-create">
+      <div className="bg-white rounded-4 border p-4 shadow-sm">
+        {/* Header */}
+        <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
+          <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+            Campaigns
+          </h2>
+          <Link
+            to="/campaigns/new"
+            className="btn fw-semibold d-inline-flex align-items-center gap-1 px-3 py-2 text-decoration-none"
+            style={{
+              backgroundColor: '#22c55e',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '8px',
+              fontSize: '13.5px'
+            }}
+          >
             <i className="bi bi-plus-lg"></i>
-            <span>Create Campaign</span>
+            <span>New Campaign</span>
           </Link>
         </div>
 
-        {/* 4 Stats Cards Grid */}
-        <div className="mc-stats-grid">
-          <div className="mc-stat-card">
-            <div className="mc-stat-icon-wrap mc-stat-icon-green">
-              <i className="bi bi-send-fill"></i>
-            </div>
-            <div>
-              <div className="mc-stat-label">Total Campaigns</div>
-              <div className="mc-stat-value">{totalCampaigns}</div>
-            </div>
+        {/* Search & Status Filter */}
+        <div className="d-flex flex-wrap gap-2 mb-4 align-items-center">
+          <div className="position-relative" style={{ minWidth: '210px', maxWidth: '240px', flex: '1 1 210px' }}>
+            <i
+              className="bi bi-search text-muted position-absolute"
+              style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
+            ></i>
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              style={{ paddingLeft: '32px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+              placeholder="Search name"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
           </div>
 
-          <div className="mc-stat-card">
-            <div className="mc-stat-icon-wrap mc-stat-icon-purple">
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div>
-              <div className="mc-stat-label">Total Recipients</div>
-              <div className="mc-stat-value">{totalRecipients.toLocaleString()}</div>
-            </div>
-          </div>
-
-          <div className="mc-stat-card">
-            <div className="mc-stat-icon-wrap mc-stat-icon-green">
-              <i className="bi bi-check-circle"></i>
-            </div>
-            <div>
-              <div className="mc-stat-label">Delivered</div>
-              <div className="mc-stat-value">
-                <span>{totalDelivered.toLocaleString()}</span>
-                <span className="mc-stat-subvalue">({delPct}%)</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mc-stat-card">
-            <div className="mc-stat-icon-wrap mc-stat-icon-blue">
-              <i className="bi bi-eye-fill"></i>
-            </div>
-            <div>
-              <div className="mc-stat-label">Read</div>
-              <div className="mc-stat-value">
-                <span>{totalRead.toLocaleString()}</span>
-                <span className="mc-stat-subvalue">({readPct}%)</span>
-              </div>
-            </div>
-          </div>
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '140px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="all">All Statuses</option>
+            <option value="completed">completed</option>
+            <option value="draft">draft</option>
+            <option value="scheduled">scheduled</option>
+            <option value="running">running</option>
+            <option value="paused">paused</option>
+          </select>
         </div>
 
-        {/* All Campaigns Main Card */}
-        <div className="mc-card">
-          <div className="mc-card-header">
-            <h2 className="mc-card-title">All Campaigns ({filteredCampaigns.length})</h2>
-
-            <div className="mc-controls">
-              <div className="mc-search-box">
-                <i className="bi bi-search mc-search-icon"></i>
-                <input
-                  type="text"
-                  className="mc-search-input"
-                  placeholder="Search campaigns..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
-
-              <div className="mc-filter-select-wrap">
-                <i className="bi bi-funnel mc-filter-icon"></i>
-                <select
-                  className="mc-filter-select"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="all">All Status</option>
-                  <option value="scheduled">SCHEDULED</option>
-                  <option value="completed">COMPLETED</option>
-                  <option value="running">RUNNING</option>
-                  <option value="paused">PAUSED</option>
-                  <option value="draft">DRAFT</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div className="table-responsive">
-            <table className="mc-table">
-              <thead>
+        {/* Table */}
+        <div className="table-responsive">
+          <table className="table align-middle mb-0" style={{ fontSize: '13.5px' }}>
+            <thead>
+              <tr style={{ backgroundColor: '#f9fafb' }}>
+                <th className="fw-bold text-dark py-3 border-bottom">Name</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Template</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Status</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Progress</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Scheduled</th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ width: '170px' }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
                 <tr>
-                  <th>Campaign Name</th>
-                  <th>Template Used</th>
-                  <th>Status</th>
-                  <th>Recipients</th>
-                  <th>Delivered</th>
-                  <th>Read</th>
-                  <th>Created Date</th>
-                  <th>Actions</th>
+                  <td colSpan="6" className="text-center py-5">
+                    <div className="spinner-border text-success" role="status"></div>
+                    <div className="text-muted small mt-2">Loading campaigns...</div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan="8" className="text-center py-5">
-                      <div className="spinner-border text-success" role="status"></div>
-                      <div className="text-muted small mt-2">Loading marketing campaigns...</div>
-                    </td>
-                  </tr>
-                ) : filteredCampaigns.length === 0 ? (
-                  <tr>
-                    <td colSpan="8" className="text-center py-5 text-muted">
-                      <i className="bi bi-megaphone fs-1 text-secondary d-block mb-2"></i>
-                      <h5>No Campaigns Found</h5>
-                      <p className="small mb-3">Launch broadcasts to connect with your WhatsApp contacts.</p>
-                      <Link to="/campaigns/new" className="mc-hero-btn-create d-inline-flex">
-                        <i className="bi bi-plus-lg me-1"></i> Create Campaign
-                      </Link>
-                    </td>
-                  </tr>
-                ) : (
-                  filteredCampaigns.map((camp) => {
-                    const delRate =
-                      camp.total_recipients > 0
-                        ? Math.round(((camp.delivered_count || 0) / camp.total_recipients) * 100)
-                        : (camp.sent_count > 0 ? Math.round(((camp.delivered_count || 0) / camp.sent_count) * 100) : 92);
+              ) : filteredCampaigns.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="text-center py-5 text-muted">
+                    <i className="bi bi-megaphone fs-1 text-secondary d-block mb-2"></i>
+                    <div className="fw-semibold text-dark mb-1">No Campaigns Found</div>
+                    <p className="small mb-3">Launch broadcasts to connect with your WhatsApp contacts.</p>
+                    <Link
+                      to="/campaigns/new"
+                      className="btn btn-sm text-white fw-semibold px-3 text-decoration-none"
+                      style={{ backgroundColor: '#22c55e', borderRadius: '8px' }}
+                    >
+                      <i className="bi bi-plus-lg me-1"></i> New Campaign
+                    </Link>
+                  </td>
+                </tr>
+              ) : (
+                filteredCampaigns.map((camp) => {
+                  const statusLower = String(camp.status || 'draft').toLowerCase();
+                  const statusBg =
+                    statusLower === 'completed'
+                      ? '#22c55e'
+                      : statusLower === 'draft'
+                      ? '#0ea5e9'
+                      : statusLower === 'scheduled'
+                      ? '#8b5cf6'
+                      : statusLower === 'running' || statusLower === 'processing'
+                      ? '#f59e0b'
+                      : statusLower === 'cancelled' || statusLower === 'failed'
+                      ? '#ef4444'
+                      : '#64748b';
 
-                    const readRate =
-                      camp.delivered_count > 0
-                        ? Math.round(((camp.read_count || 0) / camp.delivered_count) * 100)
-                        : 82;
+                  const totalRec = Number(camp.total_recipients || 0);
+                  const sentRec = Number(camp.sent_count ?? camp.delivered_count ?? 0);
+                  const progressText = totalRec > 0 ? `${sentRec}/${totalRec}` : '—';
+                  const scheduledText = camp.scheduled_at
+                    ? new Date(camp.scheduled_at).toLocaleString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true
+                      })
+                    : '—';
 
-                    return (
-                      <tr key={camp.id}>
-                        <td>
-                          <div className="mc-camp-name">{camp.name}</div>
-                          <div className="mc-camp-sub">{camp.purpose || 'Product Announcement'}</div>
-                        </td>
+                  return (
+                    <tr key={camp.id}>
+                      <td className="py-3 text-dark fw-medium">{camp.name}</td>
+                      <td className="py-3 text-dark">{camp.template_name || '—'}</td>
+                      <td className="py-3">
+                        <span
+                          className="badge fw-semibold px-2 py-1"
+                          style={{
+                            backgroundColor: statusBg,
+                            color: '#ffffff',
+                            borderRadius: '6px',
+                            fontSize: '11.5px'
+                          }}
+                        >
+                          {statusLower}
+                        </span>
+                      </td>
+                      <td className="py-3 text-dark">{progressText}</td>
+                      <td className="py-3 text-secondary">{scheduledText}</td>
+                      <td className="py-3">
+                        <div className="d-inline-flex align-items-center gap-3">
+                          <Link
+                            to={`/campaigns/${camp.hash_id || encodeHashId(camp.id)}`}
+                            className="btn btn-sm p-1 border-0 bg-transparent text-success"
+                            title="View Details"
+                          >
+                            <i className="bi bi-bar-chart-line"></i>
+                          </Link>
 
-                        <td>
-                          <span className="mc-template-badge">
-                            {camp.template_name || 'welcome_msg'}
-                          </span>
-                        </td>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenResend(camp)}
+                            className="btn btn-sm p-1 border-0 bg-transparent text-success"
+                            title="Resend Broadcast"
+                          >
+                            <i className="bi bi-arrow-repeat"></i>
+                          </button>
 
-                        <td>{renderStatusBadge(camp.status)}</td>
+                          <button
+                            type="button"
+                            onClick={() => handleDuplicate(camp)}
+                            className="btn btn-sm p-1 border-0 bg-transparent text-success"
+                            title="Copy / Duplicate"
+                          >
+                            <i className="bi bi-copy"></i>
+                          </button>
 
-                        <td>
-                          <strong className="text-dark">
-                            {(Number(camp.total_recipients) || 0).toLocaleString()}
-                          </strong>
-                        </td>
-
-                        <td>
-                          <span className="mc-metric-delivered">
-                            <i className="bi bi-check-circle"></i>
-                            <span>{delRate}%</span>
-                          </span>
-                        </td>
-
-                        <td>
-                          <span className="mc-metric-read">
-                            <i className="bi bi-eye"></i>
-                            <span>{readRate}%</span>
-                          </span>
-                        </td>
-
-                        <td>
-                          <span className="mc-date-cell">{formatDate(camp.created_at)}</span>
-                        </td>
-
-                        <td>
-                          <div className="mc-actions-group">
-                            <Link
-                              to={`/campaigns/${camp.hash_id || encodeHashId(camp.id)}`}
-                              className="mc-action-btn-blue"
-                              title="View Details"
-                            >
-                              <i className="bi bi-eye"></i>
-                            </Link>
-
+                          {canDelete && (
                             <button
                               type="button"
-                              onClick={() => handleOpenResend(camp)}
-                              className="mc-action-btn-green"
-                              title="Resend Broadcast"
+                              onClick={() => handleCancel(camp.id)}
+                              className="btn btn-sm p-1 border-0 bg-transparent text-danger"
+                              title="Cancel / Delete"
                             >
-                              <i className="bi bi-arrow-repeat"></i>
+                              <i className="bi bi-trash"></i>
                             </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDuplicate(camp)}
-                              className="mc-action-btn-blue"
-                              title="Copy / Duplicate"
-                            >
-                              <i className="bi bi-copy"></i>
-                            </button>
-
-                            {canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => handleCancel(camp.id)}
-                                className="mc-action-btn-red"
-                                title="Cancel / Delete"
-                              >
-                                <i className="bi bi-trash3"></i>
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
