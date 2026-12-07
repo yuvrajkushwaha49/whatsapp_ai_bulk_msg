@@ -1,33 +1,21 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid
-} from 'recharts';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../services/api';
-import '../styles/dashboard.css';
-import '../styles/analytics.css';
 
 export default function MessageReports() {
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [timeRange, setTimeRange] = useState('Last 7 Days');
-  const [directionFilter, setDirectionFilter] = useState('all');
+  const [timeRange, setTimeRange] = useState('All Time');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [responseFilter, setResponseFilter] = useState('all');
+  const [answeredFilter, setAnsweredFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortField, setSortField] = useState('created_at');
+  const [sortDir, setSortDir] = useState('desc');
   const [toastMsg, setToastMsg] = useState(null);
 
+  const [campaigns, setCampaigns] = useState([]);
+  const [totalContacts, setTotalContacts] = useState(0);
   const [messageData, setMessageData] = useState({
-    hourlyActivity: [],
     inboundCount: 0,
     outboundCount: 0,
     deliveredCount: 0,
@@ -44,28 +32,29 @@ export default function MessageReports() {
     setTimeout(() => setToastMsg(null), 4000);
   };
 
-  const fetchMessageReports = async (isManual = false) => {
+  const fetchMessageReports = async () => {
     try {
-      if (isManual) setRefreshing(true);
       setLoading(true);
+      const [msgRes, campRes, contactRes] = await Promise.allSettled([
+        api.get('/analytics/messages', { params: { timeRange } }),
+        api.get('/campaigns'),
+        api.get('/contacts', { params: { limit: 1 } })
+      ]);
 
-      const res = await api.get('/analytics/messages', {
-        params: { timeRange }
-      });
-
-      if (res.data?.success && res.data.data) {
-        setMessageData(res.data.data);
+      if (msgRes.status === 'fulfilled' && msgRes.value.data?.success && msgRes.value.data.data) {
+        setMessageData(msgRes.value.data.data);
       }
-
-      if (isManual) {
-        showToast('success', 'Message reports refreshed from database.');
+      if (campRes.status === 'fulfilled' && campRes.value.data?.success && Array.isArray(campRes.value.data.data)) {
+        setCampaigns(campRes.value.data.data);
+      }
+      if (contactRes.status === 'fulfilled' && contactRes.value.data?.success) {
+        setTotalContacts(Number(contactRes.value.data.pagination?.total || contactRes.value.data.stats?.total || 0));
       }
     } catch (err) {
       console.error('[MessageReports] Error fetching message analytics:', err);
       showToast('danger', 'Failed to load message reports from database.');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   };
 
@@ -73,70 +62,97 @@ export default function MessageReports() {
     fetchMessageReports();
   }, [timeRange]);
 
-  const totalExchanged = (messageData.outboundCount || 0) + (messageData.inboundCount || 0);
-  const deliveryRate = messageData.outboundCount > 0
-    ? Number(((messageData.deliveredCount / messageData.outboundCount) * 100).toFixed(1))
-    : 0;
-  const readRate = messageData.deliveredCount > 0
-    ? Number(((messageData.readCount / messageData.deliveredCount) * 100).toFixed(1))
-    : 0;
-
-  // Filter messages list
-  const filteredMessages = (messageData.messages || []).filter(msg => {
-    if (directionFilter !== 'all' && (msg.direction || '').toUpperCase() !== directionFilter.toUpperCase()) {
-      return false;
+  const handleSort = (field) => {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir('desc');
     }
-    if (statusFilter !== 'all' && (msg.message_status || '').toLowerCase() !== statusFilter.toLowerCase()) {
-      return false;
-    }
-    if (searchTerm.trim()) {
-      const q = searchTerm.toLowerCase();
-      const phone = (msg.customer_phone || '').toLowerCase();
-      const body = (msg.message_body || '').toLowerCase();
-      if (!phone.includes(q) && !body.includes(q)) return false;
-    }
-    return true;
-  });
+  };
 
-  const totalPages = Math.max(1, Math.ceil(filteredMessages.length / pageSize));
-  const paginatedMessages = filteredMessages.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const filteredMessages = useMemo(() => {
+    return (messageData.messages || []).filter((msg) => {
+      if (statusFilter !== 'all' && (msg.message_status || '').toLowerCase() !== statusFilter.toLowerCase()) {
+        return false;
+      }
+      if (responseFilter === 'replied' && !msg.response) return false;
+      if (responseFilter === 'none' && msg.response) return false;
+      if (answeredFilter === 'answered' && (msg.direction || '').toUpperCase() !== 'INBOUND' && !msg.response) return false;
+      if (answeredFilter === 'unanswered' && ((msg.direction || '').toUpperCase() === 'INBOUND' || msg.response)) return false;
 
-  // Pie chart data
-  const pieData = [
-    { name: 'Delivered', value: messageData.deliveredCount || 0, color: '#10b981' },
-    { name: 'Read Receipts', value: messageData.readCount || 0, color: '#06b6d4' },
-    { name: 'Inbound Inquiries', value: messageData.inboundCount || 0, color: '#6366f1' },
-    { name: 'Failed', value: messageData.failedCount || 0, color: '#ef4444' }
-  ].filter(item => item.value > 0);
+      if (searchTerm.trim()) {
+        const q = searchTerm.toLowerCase();
+        const name = (msg.recipient_name || '').toLowerCase();
+        const phone = (msg.customer_phone || '').toLowerCase();
+        const camp = (msg.campaign_name || '').toLowerCase();
+        const tpl = (msg.template_name || '').toLowerCase();
+        if (!name.includes(q) && !phone.includes(q) && !camp.includes(q) && !tpl.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [messageData.messages, statusFilter, responseFilter, answeredFilter, searchTerm]);
 
-  // Hourly Bar Chart data (take 24h)
-  const barChartData = (messageData.hourlyActivity || []).map(h => ({
-    hour: h.hour,
-    Outbound: h.outbound || 0,
-    Inbound: h.inbound || 0
-  }));
+  const sortedMessages = useMemo(() => {
+    const arr = [...filteredMessages];
+    arr.sort((a, b) => {
+      if (sortField === 'message_status') {
+        const va = String(a.message_status || '').toLowerCase();
+        const vb = String(b.message_status || '').toLowerCase();
+        return sortDir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+      }
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return sortDir === 'asc' ? ta - tb : tb - ta;
+    });
+    return arr;
+  }, [filteredMessages, sortField, sortDir]);
 
-  const handleExportCsv = () => {
+  const totalPages = Math.max(1, Math.ceil(sortedMessages.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedMessages = sortedMessages.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const handleExport = (format = 'csv') => {
     try {
       setExporting(true);
-      let csv = 'ID,Phone,Direction,Type,Status,Body,Created At\n';
-      filteredMessages.forEach(m => {
-        const bodyClean = (m.message_body || '').replace(/"/g, '""').replace(/(\r\n|\n|\r)/gm, ' ');
-        csv += `"${m.id}","${m.customer_phone || ''}","${m.direction || ''}","${m.message_type || ''}","${m.message_status || ''}","${bodyClean}","${m.created_at || ''}"\n`;
+      const dateStr = new Date().toISOString().slice(0, 10);
+      if (format === 'excel') {
+        const rowsHtml = sortedMessages
+          .map(
+            (m) =>
+              `<tr><td>${m.recipient_name || ''}</td><td>${m.customer_phone || ''}</td><td>${m.campaign_name || ''}</td><td>${m.template_name || ''}</td><td>${m.message_status || ''}</td><td>${m.response || ''}</td><td>${m.meta_message_id || ''}</td><td>${m.created_at || ''}</td></tr>`
+          )
+          .join('');
+        const html = `<html><head><meta charset="UTF-8"/></head><body><table><tr><th>Recipient</th><th>Number</th><th>Campaign</th><th>Template</th><th>Status</th><th>Response</th><th>Meta Message ID</th><th>Sent At</th></tr>${rowsHtml}</table></body></html>`;
+        const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `message_reports_${dateStr}.xls`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        showToast('success', `Exported ${sortedMessages.length} message records to Excel.`);
+        return;
+      }
+
+      let csv = 'Recipient,Number,Campaign,Template,Status,Response,Meta Message ID,Sent At\n';
+      sortedMessages.forEach((m) => {
+        csv += `"${(m.recipient_name || '').replace(/"/g, '""')}","${m.customer_phone || ''}","${(m.campaign_name || '').replace(/"/g, '""')}","${(m.template_name || '').replace(/"/g, '""')}","${m.message_status || ''}","${(m.response || '').replace(/"/g, '""')}","${m.meta_message_id || ''}","${m.created_at || ''}"\n`;
       });
 
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const downloadUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = downloadUrl;
-      const dateStr = new Date().toISOString().slice(0, 10);
       link.setAttribute('download', `message_reports_${dateStr}.csv`);
       document.body.appendChild(link);
       link.click();
       link.parentNode.removeChild(link);
       window.URL.revokeObjectURL(downloadUrl);
 
-      showToast('success', `Exported ${filteredMessages.length} message records successfully.`);
+      showToast('success', `Exported ${sortedMessages.length} message records successfully.`);
     } catch (err) {
       console.error('[MessageReports] Export failed:', err);
       showToast('danger', 'Failed to export message reports.');
@@ -145,9 +161,68 @@ export default function MessageReports() {
     }
   };
 
+  const totalSent = campaigns.length > 0
+    ? campaigns.reduce((acc, c) => acc + Number(c.sent_count || 0), 0)
+    : Number(messageData.outboundCount || 0);
+  const totalDelivered = campaigns.length > 0
+    ? campaigns.reduce((acc, c) => acc + Number(c.delivered_count || 0), 0)
+    : Number(messageData.deliveredCount || 0);
+  const totalRead = campaigns.length > 0
+    ? campaigns.reduce((acc, c) => acc + Number(c.read_count || 0), 0)
+    : Number(messageData.readCount || 0);
+  const totalFailed = campaigns.length > 0
+    ? campaigns.reduce((acc, c) => acc + Number(c.failed_count || 0), 0)
+    : Number(messageData.failedCount || 0);
+
+  const renderTintedKpi = (label, value, icon, borderColor, bgColor, iconBg, iconColor) => (
+    <div
+      className="rounded-3 p-3 d-flex align-items-center gap-3 h-100"
+      style={{
+        backgroundColor: bgColor,
+        border: `1px solid ${borderColor}30`,
+        borderLeft: `3px solid ${borderColor}`
+      }}
+    >
+      <div
+        className="d-flex align-items-center justify-content-center flex-shrink-0"
+        style={{
+          width: '36px',
+          height: '36px',
+          borderRadius: '50%',
+          backgroundColor: iconBg,
+          color: iconColor,
+          fontSize: '15px'
+        }}
+      >
+        <i className={`bi ${icon}`}></i>
+      </div>
+      <div>
+        <div className="fw-bold text-dark" style={{ fontSize: '20px', lineHeight: 1.15 }}>
+          {value}
+        </div>
+        <div className="text-muted" style={{ fontSize: '11.5px' }}>
+          {label}
+        </div>
+      </div>
+    </div>
+  );
+
+  const formatSentAt = (val) => {
+    if (!val) return '—';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
+  };
+
   return (
-    <div className="contact-groups-page pb-5">
-      {/* Toast Alert */}
+    <div className="container-fluid py-2 pb-5">
       {toastMsg && (
         <div
           className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm position-fixed top-0 end-0 m-3 z-3`}
@@ -162,403 +237,295 @@ export default function MessageReports() {
         </div>
       )}
 
-      <div className="cg-page-container">
-        {/* Top Hero Banner (Exact match with Organize Your Contacts) */}
-        <div className="cg-hero-banner">
-          <div className="cg-hero-left">
-            <div className="cg-hero-icon">
-              <i className="bi bi-chat-square-dots-fill"></i>
-            </div>
-            <div>
-              <h1 className="cg-hero-title">Message Reports</h1>
-              <p className="cg-hero-subtitle">
-                Real-time WhatsApp transmission logs, 24-hour peak activity telemetry, and delivery status breakdown.
-              </p>
-            </div>
-          </div>
+      {/* Top 6 KPI Cards */}
+      <div className="row g-3 mb-4">
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Total Campaigns', campaigns.length.toLocaleString(), 'bi-megaphone', '#a855f7', '#faf5ff', '#f3e8ff', '#9333ea')}
+        </div>
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Messages Sent', totalSent.toLocaleString(), 'bi-send', '#818cf8', '#eef2ff', '#e0e7ff', '#4f46e5')}
+        </div>
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Delivered', totalDelivered.toLocaleString(), 'bi-check-circle', '#22c55e', '#f0fdf4', '#dcfce7', '#16a34a')}
+        </div>
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Read', totalRead.toLocaleString(), 'bi-eye', '#3b82f6', '#eff6ff', '#dbeafe', '#2563eb')}
+        </div>
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Failed', totalFailed.toLocaleString(), 'bi-x-circle', '#ef4444', '#fef2f2', '#fee2e2', '#dc2626')}
+        </div>
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Total Contacts', totalContacts.toLocaleString(), 'bi-people', '#06b6d4', '#ecfeff', '#cffafe', '#0891b2')}
+        </div>
+      </div>
 
-          <div className="cg-hero-actions">
-            <select
-              className="cg-hero-select"
-              value={timeRange}
-              onChange={(e) => setTimeRange(e.target.value)}
-            >
-              <option value="Today">Today</option>
-              <option value="Last 7 Days">Last 7 Days</option>
-              <option value="Last 30 Days">Last 30 Days</option>
-              <option value="This Month">This Month</option>
-            </select>
+      {/* Main Message Report Card */}
+      <div className="bg-white rounded-4 border p-4 shadow-sm">
+        <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
+          <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+            Message Report
+          </h2>
 
+          <div className="d-flex align-items-center gap-2">
             <button
               type="button"
-              onClick={() => fetchMessageReports(true)}
-              disabled={refreshing}
-              className="cg-hero-btn-refresh"
-              title="Refresh reports from database"
+              onClick={() => handleExport('csv')}
+              disabled={exporting}
+              className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+              style={{
+                borderRadius: '8px',
+                border: '1px solid #86efac',
+                backgroundColor: '#ffffff',
+                color: '#16a34a',
+                fontSize: '13px'
+              }}
             >
-              <i className={`bi bi-arrow-clockwise ${refreshing ? 'spin' : ''}`}></i>
-              <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+              <i className="bi bi-download"></i>
+              <span>Export CSV</span>
             </button>
-
             <button
               type="button"
-              onClick={handleExportCsv}
-              disabled={exporting || filteredMessages.length === 0}
-              className="cg-hero-btn-create"
-              title="Export Message Reports as CSV"
+              onClick={() => handleExport('excel')}
+              disabled={exporting}
+              className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+              style={{
+                borderRadius: '8px',
+                border: '1px solid #86efac',
+                backgroundColor: '#ffffff',
+                color: '#16a34a',
+                fontSize: '13px'
+              }}
             >
-              {exporting ? (
-                <span className="spinner-border spinner-border-sm me-1" role="status"></span>
-              ) : (
-                <i className="bi bi-download"></i>
-              )}
-              <span>Export Report</span>
+              <i className="bi bi-file-earmark-excel"></i>
+              <span>Export Excel</span>
             </button>
           </div>
         </div>
 
-        {/* 3 Stats Cards Row (Exact match with Organize Your Contacts) */}
-        <div className="cg-stats-grid">
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-blue">
-              <i className="bi bi-chat-dots-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Messages Exchanged</div>
-              <div className="cg-stat-value">{totalExchanged.toLocaleString()}</div>
-            </div>
+        {/* Filter Row */}
+        <div className="d-flex flex-wrap gap-2 mb-4 align-items-center">
+          <div className="position-relative" style={{ minWidth: '220px', maxWidth: '250px', flex: '1 1 220px' }}>
+            <i
+              className="bi bi-search text-muted position-absolute"
+              style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
+            ></i>
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              style={{ paddingLeft: '32px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+              placeholder="Search recipient name or number"
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+            />
           </div>
 
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-green">
-              <i className="bi bi-patch-check-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Delivery Success Rate</div>
-              <div className="cg-stat-value text-green">
-                {deliveryRate}% <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#64748b' }}>({(messageData.deliveredCount || 0).toLocaleString()} delivered)</span>
-              </div>
-            </div>
-          </div>
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '130px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+          >
+            <option value="all">All Statuses</option>
+            <option value="sent">sent</option>
+            <option value="delivered">delivered</option>
+            <option value="read">read</option>
+            <option value="failed">failed</option>
+          </select>
 
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-cyan">
-              <i className="bi bi-chat-left-quote-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Inbound Direct Replies</div>
-              <div className="cg-stat-value" style={{ color: '#0284c7' }}>
-                {(messageData.inboundCount || 0).toLocaleString()} <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#64748b' }}>({readRate}% read rate)</span>
-              </div>
-            </div>
-          </div>
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '135px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={responseFilter}
+            onChange={(e) => {
+              setResponseFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+          >
+            <option value="all">Any Response</option>
+            <option value="replied">Has Response</option>
+            <option value="none">No Response</option>
+          </select>
+
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '145px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={answeredFilter}
+            onChange={(e) => {
+              setAnsweredFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+          >
+            <option value="all">Answered or not</option>
+            <option value="answered">Answered</option>
+            <option value="unanswered">Not Answered</option>
+          </select>
+
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '120px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={timeRange}
+            onChange={(e) => {
+              setTimeRange(e.target.value);
+              setCurrentPage(1);
+            }}
+          >
+            <option value="All Time">All Time</option>
+            <option value="Today">Today</option>
+            <option value="Last 7 Days">Last 7 Days</option>
+            <option value="Last 30 Days">Last 30 Days</option>
+            <option value="This Month">This Month</option>
+          </select>
         </div>
 
-        {/* Graph & Pie Chart Row */}
-        <div className="row g-4 cg-chart-row">
-          <div className="col-12 col-lg-8">
-            <div className="cg-chart-card">
-              <div className="cg-chart-card-header">
-                <h3 className="cg-chart-card-title">
-                  <i className="bi bi-bar-chart-fill"></i>
-                  <span>24-Hour Transmission Telemetry</span>
-                </h3>
-                <div className="cg-chart-legend">
-                  <span className="cg-chart-legend-item">
-                    <span className="cg-chart-legend-dot" style={{ background: '#7c3aed' }}></span>
-                    <span>Outbound</span>
-                  </span>
-                  <span className="cg-chart-legend-item">
-                    <span className="cg-chart-legend-dot" style={{ background: '#06b6d4' }}></span>
-                    <span>Inbound</span>
-                  </span>
-                </div>
-              </div>
-              <div style={{ width: '100%', height: 260 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={barChartData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    <XAxis dataKey="hour" tick={{ fill: '#64748b', fontSize: 10 }} interval={2} />
-                    <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }} />
-                    <Bar dataKey="Outbound" fill="#7c3aed" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Inbound" fill="#06b6d4" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
-
-          <div className="col-12 col-lg-4">
-            <div className="cg-chart-card">
-              <div className="cg-chart-card-header">
-                <h3 className="cg-chart-card-title">
-                  <i className="bi bi-pie-chart-fill"></i>
-                  <span>Message Status Breakdown</span>
-                </h3>
-              </div>
-              {pieData.length === 0 ? (
-                <div className="text-center py-5 text-muted my-auto">
-                  <i className="bi bi-pie-chart fs-1 text-secondary d-block mb-1"></i>
-                  <div className="small">No message telemetry records for this period.</div>
-                </div>
+        {/* Table */}
+        <div className="table-responsive">
+          <table className="table align-middle mb-0" style={{ fontSize: '13px' }}>
+            <thead>
+              <tr style={{ backgroundColor: '#f9fafb' }}>
+                <th className="fw-bold text-dark py-3 border-bottom">Recipient</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Number</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Campaign</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Template</th>
+                <th
+                  className="fw-bold text-dark py-3 border-bottom"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => handleSort('message_status')}
+                >
+                  Status <i className="bi bi-arrow-down-up text-muted" style={{ fontSize: '11px' }}></i>
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom">Response</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Meta Message ID</th>
+                <th
+                  className="fw-bold text-dark py-3 border-bottom"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => handleSort('created_at')}
+                >
+                  Sent At <i className="bi bi-arrow-down-up text-muted" style={{ fontSize: '11px' }}></i>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan="8" className="text-center py-5">
+                    <div className="spinner-border text-success" role="status"></div>
+                    <div className="text-muted small mt-2">Loading message report...</div>
+                  </td>
+                </tr>
+              ) : paginatedMessages.length === 0 ? (
+                <tr>
+                  <td colSpan="8" className="text-center py-5 text-muted">
+                    No messages found matching your filters.
+                  </td>
+                </tr>
               ) : (
-                <>
-                  <div style={{ width: '100%', height: 190 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={pieData}
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={50}
-                          outerRadius={75}
-                          paddingAngle={4}
-                          dataKey="value"
+                paginatedMessages.map((msg, idx) => {
+                  const stLower = String(msg.message_status || 'sent').toLowerCase();
+                  const stBg =
+                    stLower === 'failed'
+                      ? '#ef4444'
+                      : stLower === 'read'
+                      ? '#3b82f6'
+                      : stLower === 'delivered'
+                      ? '#22c55e'
+                      : '#0ea5e9';
+
+                  return (
+                    <tr key={`${msg.id}_${idx}`}>
+                      <td className="py-3 text-dark fw-medium">{msg.recipient_name || '—'}</td>
+                      <td className="py-3 text-dark">{String(msg.customer_phone || '').replace(/^\+/, '') || '—'}</td>
+                      <td className="py-3 text-dark">{msg.campaign_name || '—'}</td>
+                      <td className="py-3 text-dark">{msg.template_name || '—'}</td>
+                      <td className="py-3">
+                        <span
+                          className="badge fw-semibold px-2 py-1"
+                          style={{
+                            backgroundColor: stBg,
+                            color: '#ffffff',
+                            borderRadius: '6px',
+                            fontSize: '11.5px'
+                          }}
                         >
-                          {pieData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="d-flex justify-content-center flex-wrap gap-2 small text-secondary mt-1">
-                    {pieData.map((item) => (
-                      <span key={item.name} className="d-flex align-items-center gap-1">
-                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: item.color }}></span>
-                        <span>{item.name}: <strong>{item.value.toLocaleString()}</strong></span>
-                      </span>
-                    ))}
-                  </div>
-                </>
+                          {stLower}
+                        </span>
+                      </td>
+                      <td className="py-3 text-secondary">{msg.response || '—'}</td>
+                      <td className="py-3 text-secondary" style={{ maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {msg.meta_message_id || '—'}
+                      </td>
+                      <td className="py-3 text-secondary" style={{ whiteSpace: 'nowrap' }}>
+                        {stLower === 'failed' && !msg.meta_message_id ? '—' : formatSentAt(msg.created_at)}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
-            </div>
-          </div>
+            </tbody>
+          </table>
         </div>
 
-        {/* Main Content Card Container (Exact match with Organize Your Contacts) */}
-        <div className="cg-card">
-          <div className="cg-card-header">
-            <h2 className="cg-card-title">
-              Message Transmission Logs ({filteredMessages.length})
-            </h2>
-
-            <div className="cg-search-box">
-              <i className="bi bi-search cg-search-icon"></i>
-              <input
-                type="text"
-                className="form-control cg-search-input"
-                placeholder="Search phone or message content..."
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  setCurrentPage(1);
-                }}
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-link position-absolute end-0 top-50 translate-middle-y text-muted pe-3 text-decoration-none"
-                  onClick={() => setSearchTerm('')}
-                >
-                  <i className="bi bi-x-circle-fill"></i>
-                </button>
-              )}
+        {/* Pagination */}
+        {sortedMessages.length > 0 && (
+          <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-3">
+            <div className="text-muted small">
+              Showing {paginatedMessages.length} of {sortedMessages.length} messages
             </div>
-          </div>
-
-          {/* Quick Filters Row */}
-          <div className="px-4 py-2 bg-light border-bottom d-flex flex-wrap align-items-center gap-3">
             <div className="d-flex align-items-center gap-2">
-              <span className="small text-muted fw-medium">Direction:</span>
-              <select
-                className="form-select form-select-sm"
-                style={{ width: 'auto', minWidth: '120px' }}
-                value={directionFilter}
-                onChange={(e) => {
-                  setDirectionFilter(e.target.value);
-                  setCurrentPage(1);
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(1)}
+              >
+                &laquo;
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                &lsaquo;
+              </button>
+              <span
+                className="d-inline-flex align-items-center justify-content-center"
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  backgroundColor: '#ecfdf5',
+                  color: '#16a34a',
+                  fontWeight: 700,
+                  fontSize: '13px'
                 }}
               >
-                <option value="all">All Directions</option>
-                <option value="OUTBOUND">Outbound Sent</option>
-                <option value="INBOUND">Inbound Received</option>
-              </select>
-            </div>
-
-            <div className="d-flex align-items-center gap-2">
-              <span className="small text-muted fw-medium">Status:</span>
-              <select
-                className="form-select form-select-sm"
-                style={{ width: 'auto', minWidth: '120px' }}
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
-              >
-                <option value="all">All Statuses</option>
-                <option value="delivered">Delivered</option>
-                <option value="read">Read</option>
-                <option value="sent">Sent</option>
-                <option value="failed">Failed</option>
-              </select>
-            </div>
-
-            <div className="ms-auto small text-muted">
-              Showing {paginatedMessages.length} of {filteredMessages.length} records
-            </div>
-          </div>
-
-          {/* Table or Empty State */}
-          {loading && !refreshing ? (
-            <div className="text-center py-5">
-              <div className="spinner-border text-primary" role="status">
-                <span className="visually-hidden">Loading message logs...</span>
-              </div>
-              <div className="text-muted mt-2 small">Loading live message records from MySQL...</div>
-            </div>
-          ) : paginatedMessages.length === 0 ? (
-            <div className="cg-empty-state-box">
-              <div className="cg-empty-icon-wrap">
-                <i className="bi bi-chat-left-dots"></i>
-              </div>
-              <h3 className="cg-empty-title">No Message Records Found</h3>
-              <p className="cg-empty-desc">
-                {searchTerm || directionFilter !== 'all' || statusFilter !== 'all'
-                  ? 'No message records matched your query. Try clearing the filters.'
-                  : 'Start sending WhatsApp broadcasts or direct chat messages to inspect live message delivery logs.'}
-              </p>
-              {(searchTerm || directionFilter !== 'all' || statusFilter !== 'all') && (
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary btn-sm mt-2"
-                  onClick={() => {
-                    setSearchTerm('');
-                    setDirectionFilter('all');
-                    setStatusFilter('all');
-                  }}
-                >
-                  Clear All Filters
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="cg-report-table-container">
-              <table className="cg-report-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: '70px' }}>ID</th>
-                    <th style={{ minWidth: '150px' }}>Phone Number</th>
-                    <th style={{ width: '130px' }}>Direction</th>
-                    <th style={{ width: '120px' }}>Type</th>
-                    <th style={{ minWidth: '240px' }}>Message Preview</th>
-                    <th style={{ width: '130px' }}>Status</th>
-                    <th style={{ width: '160px' }}>Timestamp</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedMessages.map((msg) => {
-                    const isOutbound = (msg.direction || '').toUpperCase() === 'OUTBOUND';
-                    const status = (msg.message_status || 'sent').toLowerCase();
-
-                    return (
-                      <tr key={msg.id}>
-                        <td>
-                          <span className="text-muted font-monospace small">#{msg.id}</span>
-                        </td>
-                        <td>
-                          <div className="d-flex align-items-center gap-2">
-                            <i className="bi bi-telephone text-secondary"></i>
-                            <span className="fw-semibold text-dark">{msg.customer_phone || '—'}</span>
-                          </div>
-                        </td>
-                        <td>
-                          {isOutbound ? (
-                            <span className="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
-                              <i className="bi bi-arrow-up-right me-1"></i>Outbound
-                            </span>
-                          ) : (
-                            <span className="badge rounded-pill bg-info-subtle text-info border border-info-subtle px-2 py-1">
-                              <i className="bi bi-arrow-down-left me-1"></i>Inbound
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          <span className="badge bg-light text-secondary border text-uppercase" style={{ fontSize: '0.72rem' }}>
-                            {msg.message_type || 'text'}
-                          </span>
-                        </td>
-                        <td>
-                          <div
-                            className="text-truncate text-secondary"
-                            style={{ maxWidth: '320px', fontSize: '0.88rem' }}
-                            title={msg.message_body || ''}
-                          >
-                            {msg.message_body || <span className="fst-italic text-muted">[Template / Media Payload]</span>}
-                          </div>
-                        </td>
-                        <td>
-                          {status === 'read' ? (
-                            <span className="badge rounded-pill bg-info-subtle text-info px-2 py-1">
-                              <i className="bi bi-check2-all me-1"></i>Read
-                            </span>
-                          ) : status === 'delivered' ? (
-                            <span className="badge rounded-pill bg-success-subtle text-success px-2 py-1">
-                              <i className="bi bi-check-circle-fill me-1"></i>Delivered
-                            </span>
-                          ) : status === 'failed' ? (
-                            <span className="badge rounded-pill bg-danger-subtle text-danger px-2 py-1">
-                              <i className="bi bi-x-circle-fill me-1"></i>Failed
-                            </span>
-                          ) : (
-                            <span className="badge rounded-pill bg-secondary-subtle text-secondary px-2 py-1">
-                              <i className="bi bi-check me-1"></i>Sent
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          <span className="small text-muted">
-                            {msg.created_at ? new Date(msg.created_at).toLocaleString() : '—'}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="d-flex align-items-center justify-content-between p-3 border-top">
-              <span className="small text-muted">
-                Page {currentPage} of {totalPages}
+                {safePage}
               </span>
-              <div className="btn-group btn-group-sm">
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                >
-                  <i className="bi bi-chevron-left me-1"></i>Previous
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                >
-                  Next<i className="bi bi-chevron-right ms-1"></i>
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                &rsaquo;
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(totalPages)}
+              >
+                &raquo;
+              </button>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -565,7 +565,11 @@ export async function getMessageAnalytics(businessId, query = {}) {
         `SELECT * FROM (
            SELECT 
              m.id, 
+             COALESCE(c.name, conv.customer_name, '') as recipient_name,
              COALESCE(c.phone, conv.customer_phone, '') as customer_phone, 
+             '' as campaign_name,
+             '' as template_name,
+             COALESCE(m.meta_message_id, '') as meta_message_id,
              COALESCE(m.direction, 'OUTBOUND') as direction, 
              COALESCE(m.message_type, 'text') as message_type, 
              COALESCE(m.message_body, '') as message_body, 
@@ -574,13 +578,17 @@ export async function getMessageAnalytics(businessId, query = {}) {
            FROM whatsapp_messages m
            LEFT JOIN contacts c ON m.contact_id = c.id
            LEFT JOIN whatsapp_conversations conv ON m.conversation_id = conv.id
-           WHERE m.business_id = ? ${dateFilter}
+           WHERE m.business_id = ? ${dateFilter.replace(/created_at/g, 'm.created_at')}
 
            UNION ALL
 
            SELECT 
              msg.id, 
+             COALESCE(c2.name, '') as recipient_name,
              COALESCE(msg.phone, c2.phone, '') as customer_phone, 
+             COALESCE((SELECT camp.name FROM campaigns camp WHERE camp.id = msg.campaign_id LIMIT 1), '') as campaign_name,
+             COALESCE((SELECT camp.template_name FROM campaigns camp WHERE camp.id = msg.campaign_id LIMIT 1), '') as template_name,
+             COALESCE(msg.provider_message_id, '') as meta_message_id,
              COALESCE(msg.direction, 'OUTBOUND') as direction, 
              COALESCE(msg.message_type, 'template') as message_type, 
              COALESCE(msg.content, '') as message_body, 
@@ -588,9 +596,9 @@ export async function getMessageAnalytics(businessId, query = {}) {
              msg.created_at
            FROM messages msg
            LEFT JOIN contacts c2 ON msg.contact_id = c2.id
-           WHERE msg.business_id = ? ${dateFilter}
+           WHERE msg.business_id = ? ${dateFilter.replace(/created_at/g, 'msg.created_at')}
          ) combined_messages
-         ORDER BY created_at DESC LIMIT 50`,
+         ORDER BY created_at DESC LIMIT 200`,
         [numBusinessId, numBusinessId]
       );
       if (Array.isArray(msgListRows)) {
