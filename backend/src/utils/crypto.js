@@ -8,7 +8,13 @@ const TAG_LENGTH = 16;
  * Derive 32-byte encryption key safely from environment secret
  */
 function getEncryptionKey() {
-  const secret = process.env.META_TOKEN_ENCRYPTION_KEY || process.env.JWT_SECRET || 'default_super_secure_encryption_key_32bytes!';
+  const secret = process.env.OAUTH_ENCRYPTION_KEY || process.env.META_TOKEN_ENCRYPTION_KEY || process.env.JWT_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('CRITICAL: Encryption key (OAUTH_ENCRYPTION_KEY / META_TOKEN_ENCRYPTION_KEY / JWT_SECRET) must be configured in production.');
+    }
+    return crypto.createHash('sha256').update('dev_only_local_ephemeral_key_32bytes!').digest();
+  }
   return crypto.createHash('sha256').update(String(secret)).digest();
 }
 
@@ -58,12 +64,42 @@ export function decryptToken(cipherText) {
     decrypted += decipher.final('utf8');
     return decrypted;
   } catch (err) {
-    // Decryption failed (e.g. wrong key or corrupted ciphertext)
     return null;
   }
 }
 
+const SENSITIVE_KEY_PATTERN = /(token|secret|password|api_?key|authorization|bearer|cookie|access_token|refresh_token|encrypted)/i;
+
+/**
+ * Deeply redact sensitive credentials before logging or returning telemetry
+ */
+export function redactSecrets(value, depth = 0) {
+  if (depth > 6 || value === null || value === undefined) return value;
+  if (typeof value === 'string') {
+    return value
+      .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_GEMINI_KEY]')
+      .replace(/EAA[0-9A-Za-z]{20,}/g, '[REDACTED_META_TOKEN]');
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSecrets(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (SENSITIVE_KEY_PATTERN.test(k)) {
+        out[k] = '[REDACTED]';
+      } else {
+        out[k] = redactSecrets(v, depth + 1);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 export default {
   encryptToken,
-  decryptToken
+  decryptToken,
+  redactSecrets
 };

@@ -1,0 +1,232 @@
+import crypto from 'crypto';
+import { GoogleGenAI } from '@google/genai';
+import { getRedisClient } from './rateLimiter.js';
+import { generateEmbedding } from './rag.service.js';
+
+const memoryExactCache = new Map();
+const memorySemanticCache = new Map(); // tenant:agent:scope -> [{ vector, query, value, knowledgeVersion, expiresAt }]
+const cacheAnalytics = { hits: 0, misses: 0, semanticHits: 0 };
+
+function cosineSim(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return 0;
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  const denom = Math.sqrt(na) * Math.sqrt(nb);
+  return denom > 0 ? dot / denom : 0;
+}
+
+/**
+ * Build permission-aware, tenant-isolated, agent-isolated, knowledge-versioned cache key
+ * Never shares private user-specific answers across different users or tenants.
+ */
+export function buildCacheScope({ tenantId, agentId, principal, isPrivateContext = false, knowledgeVersion = 1 }) {
+  const userScope = isPrivateContext && principal?.userId
+    ? `u_${principal.userId}_${principal.role}`
+    : `role_${principal?.role || 'public'}`;
+  return `ai_cache:t${tenantId}:a${agentId}:${userScope}:kv${knowledgeVersion}`;
+}
+
+export async function getCachedResponse({
+  tenantId,
+  agentId,
+  principal,
+  query,
+  knowledgeVersion = 1,
+  isPrivateContext = false,
+  semanticThreshold = 0.94
+}) {
+  const scope = buildCacheScope({ tenantId, agentId, principal, isPrivateContext, knowledgeVersion });
+  const normalized = String(query || '').trim().toLowerCase();
+  const queryHash = crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 24);
+  const exactKey = `${scope}:${queryHash}`;
+  const now = Date.now();
+
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      const raw = await redis.get(exactKey);
+      if (raw) {
+        cacheAnalytics.hits += 1;
+        return { hit: true, type: 'exact_redis', value: JSON.parse(raw) };
+      }
+    } catch (_) {}
+  }
+
+  const memHit = memoryExactCache.get(exactKey);
+  if (memHit && memHit.expiresAt > now) {
+    cacheAnalytics.hits += 1;
+    return { hit: true, type: 'exact_memory', value: memHit.value };
+  }
+
+  // Semantic cache check within the SAME permission scope & knowledge version only
+  const scopeEntries = (memorySemanticCache.get(scope) || []).filter((e) => e.expiresAt > now);
+  if (scopeEntries.length > 0) {
+    const { vector } = await generateEmbedding(normalized);
+    for (const entry of scopeEntries) {
+      if (cosineSim(vector, entry.vector) >= semanticThreshold) {
+        cacheAnalytics.hits += 1;
+        cacheAnalytics.semanticHits += 1;
+        return { hit: true, type: 'semantic', value: entry.value };
+      }
+    }
+  }
+
+  cacheAnalytics.misses += 1;
+  return { hit: false, type: null, value: null };
+}
+
+export async function setCachedResponse({
+  tenantId,
+  agentId,
+  principal,
+  query,
+  value,
+  knowledgeVersion = 1,
+  isPrivateContext = false,
+  ttlSeconds = 300
+}) {
+  const scope = buildCacheScope({ tenantId, agentId, principal, isPrivateContext, knowledgeVersion });
+  const normalized = String(query || '').trim().toLowerCase();
+  const queryHash = crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 24);
+  const exactKey = `${scope}:${queryHash}`;
+  const expiresAt = Date.now() + ttlSeconds * 1000;
+
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      await redis.set(exactKey, JSON.stringify(value), 'EX', ttlSeconds);
+    } catch (_) {}
+  }
+
+  memoryExactCache.set(exactKey, { value, expiresAt });
+
+  const { vector } = await generateEmbedding(normalized);
+  const list = (memorySemanticCache.get(scope) || []).filter((e) => e.expiresAt > Date.now());
+  list.push({ vector, query: normalized, value, expiresAt });
+  if (list.length > 50) list.shift();
+  memorySemanticCache.set(scope, list);
+}
+
+export async function invalidateAgentCache({ tenantId, agentId }) {
+  const prefix = `ai_cache:t${tenantId}:a${agentId}:`;
+  for (const k of memoryExactCache.keys()) {
+    if (k.startsWith(prefix)) memoryExactCache.delete(k);
+  }
+  for (const k of memorySemanticCache.keys()) {
+    if (k.startsWith(prefix)) memorySemanticCache.delete(k);
+  }
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      const keys = await redis.keys(`${prefix}*`);
+      if (keys.length > 0) await redis.del(...keys);
+    } catch (_) {}
+  }
+}
+
+export function getCacheStats() {
+  return { ...cacheAnalytics };
+}
+
+/**
+ * Layer 7: Model Router — selects lightweight vs reasoning vs tool-calling model
+ * Never silently downgrades requests requiring complex reasoning or authorized tool execution.
+ */
+export function selectModelRoute({ query, requiresTools = false, forceReasoning = false, preferredProvider = 'gemini' }) {
+  const text = String(query || '').trim();
+  const isComplex = forceReasoning || requiresTools || text.length > 260 || /\b(compare|analyze|audit|policy|multi-step|explain why)\b/i.test(text);
+
+  if (requiresTools) {
+    return {
+      provider: preferredProvider,
+      tier: 'tool_calling',
+      model: process.env.GEMINI_TOOL_MODEL || 'gemini-2.5-flash',
+      fallbackModel: 'gemini-1.5-pro',
+      allowDowngrade: false
+    };
+  }
+  if (isComplex) {
+    return {
+      provider: preferredProvider,
+      tier: 'advanced_reasoning',
+      model: process.env.GEMINI_REASONING_MODEL || 'gemini-2.5-pro',
+      fallbackModel: 'gemini-1.5-pro',
+      allowDowngrade: false
+    };
+  }
+  return {
+    provider: preferredProvider,
+    tier: 'lightweight',
+    model: process.env.GEMINI_LIGHT_MODEL || 'gemini-2.5-flash-lite',
+    fallbackModel: 'gemini-1.5-flash',
+    allowDowngrade: true
+  };
+}
+
+/**
+ * Provider-independent LLM execution adapter (Gemini primary + fallback)
+ */
+export async function invokeModelAdapter({
+  route,
+  systemInstruction,
+  userMessage,
+  contextBlock = '',
+  retrievedChunks = []
+}) {
+  const start = Date.now();
+  const apiKey = process.env.GEMINI_API_KEY || '';
+  const isMock = !apiKey || apiKey === 'placeholder_gemini_key' || apiKey.startsWith('placeholder') || process.env.NODE_ENV === 'test';
+
+  const combinedPrompt = contextBlock
+    ? `${contextBlock}\n\nUser Question: ${userMessage}`
+    : `User Question: ${userMessage}`;
+
+  if (!isMock) {
+    const modelsToTry = [route.model, route.fallbackModel].filter(Boolean);
+    for (const modelName of modelsToTry) {
+      try {
+        const ai = new GoogleGenAI({ apiKey });
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: [{ role: 'user', parts: [{ text: combinedPrompt }] }],
+          config: { systemInstruction, temperature: 0.2, maxOutputTokens: 900 }
+        });
+        const text = response?.text || '';
+        const inputTokens = response?.usageMetadata?.promptTokenCount || Math.ceil(combinedPrompt.length / 4);
+        const outputTokens = response?.usageMetadata?.candidatesTokenCount || Math.ceil(text.length / 4);
+        return {
+          text,
+          modelUsed: modelName,
+          provider: route.provider,
+          inputTokens,
+          outputTokens,
+          estimatedCostUsd: Number(((inputTokens * 0.0000001) + (outputTokens * 0.0000004)).toFixed(6)),
+          latencyMs: Date.now() - start
+        };
+      } catch (_) {}
+    }
+  }
+
+  // Grounded deterministic fallback when offline/test
+  const text = retrievedChunks.length > 0
+    ? `Based on our verified knowledge (${retrievedChunks.map((c) => c.sourceTitle).join(', ')}): ${retrievedChunks[0].content.slice(0, 350)}`
+    : "I don't have verified information on that right now. Would you like me to connect you with a human specialist?";
+
+  const inputTokens = Math.ceil(combinedPrompt.length / 4);
+  const outputTokens = Math.ceil(text.length / 4);
+  return {
+    text,
+    modelUsed: `${route.model}-offline-grounded`,
+    provider: route.provider,
+    inputTokens,
+    outputTokens,
+    estimatedCostUsd: 0,
+    latencyMs: Date.now() - start
+  };
+}

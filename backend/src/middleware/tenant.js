@@ -10,11 +10,26 @@ export function requireTenant(req, res, next) {
     });
   }
 
-  // If explicit tenant header is provided, use it
+  // Only SuperAdmin may target another tenant via x-tenant-id header
   const targetBusinessHeader = req.headers['x-tenant-id'];
-  if (targetBusinessHeader) {
-    req.businessId = Number(targetBusinessHeader);
-    return next();
+  if (targetBusinessHeader !== undefined && targetBusinessHeader !== '') {
+    const requestedBizId = Number(targetBusinessHeader);
+    if (req.user.role === 'superadmin') {
+      if (!Number.isInteger(requestedBizId) || requestedBizId <= 0) {
+        return res.status(400).json({
+          success: false,
+          error: { message: 'Invalid x-tenant-id header.', code: 'INVALID_TENANT_ID' }
+        });
+      }
+      req.businessId = requestedBizId;
+      return next();
+    }
+    if (requestedBizId !== Number(req.businessId)) {
+      return res.status(403).json({
+        success: false,
+        error: { message: 'Cross-tenant access denied.', code: 'CROSS_TENANT_ACCESS_DENIED' }
+      });
+    }
   }
 
   // Superadmin has global access across tenants: default to Business #1 if no tenant assigned
@@ -23,9 +38,12 @@ export function requireTenant(req, res, next) {
     return next();
   }
 
-  // Fallback to Business #1 if businessId is missing to prevent breaking UI with 403
+  // Non-superadmin users MUST belong to a verified tenant
   if (!req.businessId) {
-    req.businessId = 1;
+    return res.status(403).json({
+      success: false,
+      error: { message: 'Tenant context is required for this operation.', code: 'TENANT_CONTEXT_MISSING' }
+    });
   }
 
   next();

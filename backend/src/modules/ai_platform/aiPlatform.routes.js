@@ -1,0 +1,307 @@
+import express, { Router } from 'express';
+import { z } from 'zod';
+import { authenticate } from '../../middleware/auth.js';
+import { requireTenant, requireRole } from '../../middleware/tenant.js';
+import { validate } from '../../middleware/validate.js';
+import { attachRequestContext, aiGatewayErrorHandler } from './requestContext.js';
+import { aiTenantRateLimitMiddleware } from './rateLimiter.js';
+import { processEnterpriseAgentRequest } from './aiGateway.service.js';
+import {
+  createAgent,
+  listAgents,
+  getAgentById,
+  publishPromptVersion,
+  getPromptHistory
+} from './promptManager.service.js';
+import { ingestKnowledgeSource, deleteKnowledgeSource, retrieveKnowledge } from './rag.service.js';
+import { executeTool, TOOL_REGISTRY } from './tools.service.js';
+import { resolveExecutionPrincipal } from './rbac.service.js';
+import { invalidateAgentCache } from './cacheRouter.service.js';
+import {
+  storeUserOAuthToken,
+  revokeUserOAuthToken,
+  listUserOAuthConnections
+} from './oauthVault.service.js';
+import { getObservabilityDashboard } from './observability.service.js';
+import { runEvaluationSuite, publishAgentWithEvalGate, listEvaluationReports } from './evaluations.service.js';
+
+const router = Router();
+
+// Layer 1: Tight payload limit (512kb) & Request ID correlation
+router.use(express.json({ limit: '512kb' }));
+router.use(attachRequestContext);
+router.use(authenticate, requireTenant);
+router.use(aiTenantRateLimitMiddleware(60));
+
+const createAgentSchema = {
+  body: z.object({
+    name: z.string().min(2).max(120),
+    channel: z.enum(['whatsapp', 'web_widget', 'dashboard']).optional(),
+    allowedTools: z.array(z.string()).optional(),
+    guardrailPolicy: z.record(z.any()).optional(),
+    instructions: z.object({
+      agentIdentity: z.string().max(1000).optional(),
+      businessIdentity: z.string().max(500).optional(),
+      personality: z.string().max(300).optional(),
+      tone: z.string().max(150).optional(),
+      language: z.string().max(150).optional(),
+      businessRules: z.array(z.string()).optional(),
+      allowedActions: z.array(z.string()).optional(),
+      restrictedActions: z.array(z.string()).optional(),
+      fallbackBehavior: z.string().max(500).optional(),
+      handoffInstructions: z.string().max(500).optional()
+    }).optional()
+  })
+};
+
+const chatSchema = {
+  body: z.object({
+    agentId: z.number().int().positive(),
+    channel: z.enum(['whatsapp', 'whatsapp_customer', 'web_widget', 'dashboard']).optional(),
+    conversationId: z.number().int().positive().nullable().optional(),
+    message: z.string().min(1).max(4000),
+    isPrivateContext: z.boolean().optional(),
+    confirmed: z.boolean().optional(),
+    idempotencyKey: z.string().max(120).optional(),
+    toolCall: z.object({
+      name: z.string().min(1),
+      arguments: z.record(z.any()).optional()
+    }).nullable().optional()
+  })
+};
+
+const knowledgeIngestSchema = {
+  body: z.object({
+    title: z.string().min(1).max(200),
+    sourceType: z.enum(['document', 'website', 'faq', 'product']).optional(),
+    content: z.string().max(100000).optional(),
+    sourceUrl: z.string().url().nullable().optional(),
+    isPrivate: z.boolean().optional()
+  })
+};
+
+const toolExecSchema = {
+  body: z.object({
+    toolName: z.string().min(1),
+    input: z.record(z.any()).optional(),
+    confirmed: z.boolean().optional(),
+    idempotencyKey: z.string().max(120).optional()
+  })
+};
+
+const oauthStoreSchema = {
+  body: z.object({
+    provider: z.string().min(2).max(60),
+    accessToken: z.string().min(4),
+    refreshToken: z.string().optional(),
+    scopes: z.array(z.string()).optional(),
+    expiresAt: z.string().optional()
+  })
+};
+
+// Agent Management & Prompt Versioning (Layer 2)
+router.get('/agents', (req, res) => {
+  res.json({ success: true, requestId: req.requestId, data: listAgents({ tenantId: req.businessId }) });
+});
+
+router.post('/agents', requireRole(['owner', 'admin']), validate(createAgentSchema), async (req, res, next) => {
+  try {
+    const result = await createAgent({ tenantId: req.businessId, userId: req.user.id, ...req.body });
+    res.status(201).json({ success: true, requestId: req.requestId, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/agents/:agentId', (req, res) => {
+  const bundle = getAgentById({ tenantId: req.businessId, agentId: req.params.agentId });
+  if (!bundle) {
+    return res.status(404).json({ success: false, requestId: req.requestId, error: { code: 'AGENT_NOT_FOUND', message: 'Agent not found' } });
+  }
+  res.json({ success: true, requestId: req.requestId, data: bundle });
+});
+
+router.post('/agents/:agentId/prompts', requireRole(['owner', 'admin']), async (req, res, next) => {
+  try {
+    const prompt = publishPromptVersion({
+      tenantId: req.businessId,
+      agentId: req.params.agentId,
+      userId: req.user.id,
+      instructions: req.body?.instructions || req.body || {}
+    });
+    res.status(201).json({ success: true, requestId: req.requestId, data: prompt });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/agents/:agentId/prompts', (req, res) => {
+  res.json({
+    success: true,
+    requestId: req.requestId,
+    data: getPromptHistory({ tenantId: req.businessId, agentId: req.params.agentId })
+  });
+});
+
+// Production Publish with Automated Security Evaluation Gate (Layer 8)
+router.post('/agents/:agentId/publish', requireRole(['owner', 'admin']), async (req, res, next) => {
+  try {
+    const result = await publishAgentWithEvalGate({ tenantId: req.businessId, agentId: req.params.agentId });
+    res.json({ success: true, requestId: req.requestId, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// RAG Knowledge Management (Layer 3)
+router.post('/agents/:agentId/knowledge', requireRole(['owner', 'admin', 'marketer']), validate(knowledgeIngestSchema), async (req, res, next) => {
+  try {
+    const result = await ingestKnowledgeSource({
+      tenantId: req.businessId,
+      agentId: Number(req.params.agentId),
+      ...req.body,
+      onKnowledgeChanged: invalidateAgentCache
+    });
+    res.status(201).json({ success: true, requestId: req.requestId, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/agents/:agentId/knowledge/:sourceId', requireRole(['owner', 'admin']), async (req, res, next) => {
+  try {
+    const result = await deleteKnowledgeSource({
+      tenantId: req.businessId,
+      agentId: Number(req.params.agentId),
+      sourceId: Number(req.params.sourceId),
+      onKnowledgeChanged: invalidateAgentCache
+    });
+    res.json({ success: true, requestId: req.requestId, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/agents/:agentId/knowledge/search', async (req, res, next) => {
+  try {
+    const result = await retrieveKnowledge({
+      tenantId: req.businessId,
+      agentId: Number(req.params.agentId),
+      query: String(req.query.q || '')
+    });
+    res.json({ success: true, requestId: req.requestId, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Controlled Tool Execution (Layer 4 & 5)
+router.get('/tools', (req, res) => {
+  const safeTools = Object.values(TOOL_REGISTRY).map((t) => ({
+    name: t.name,
+    description: t.description,
+    permission: t.permission,
+    stateChanging: t.stateChanging,
+    requiresConfirmation: t.requiresConfirmation
+  }));
+  res.json({ success: true, requestId: req.requestId, data: safeTools });
+});
+
+router.post('/agents/:agentId/tools/execute', validate(toolExecSchema), async (req, res, next) => {
+  try {
+    const bundle = getAgentById({ tenantId: req.businessId, agentId: req.params.agentId });
+    if (!bundle) {
+      return res.status(404).json({ success: false, requestId: req.requestId, error: { code: 'AGENT_NOT_FOUND', message: 'Agent not found' } });
+    }
+    const principal = resolveExecutionPrincipal({ user: req.user, channel: 'dashboard', tenantId: req.businessId });
+    const result = await executeTool({
+      toolName: req.body.toolName,
+      rawInput: req.body.input || {},
+      principal,
+      agentAllowedTools: bundle.agent.allowed_tools || [],
+      idempotencyKey: req.body.idempotencyKey || null,
+      confirmed: Boolean(req.body.confirmed),
+      requestId: req.requestId
+    });
+    res.json({ success: true, requestId: req.requestId, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Unified 8-Layer AI Chat Gateway
+router.post('/chat', validate(chatSchema), async (req, res, next) => {
+  try {
+    const result = await processEnterpriseAgentRequest({
+      requestId: req.requestId,
+      tenantId: req.businessId,
+      user: req.user,
+      ...req.body
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// User-Delegated OAuth Token Vault (Layer 5 — never exposes raw tokens)
+router.get('/oauth/tokens', async (req, res, next) => {
+  try {
+    const data = await listUserOAuthConnections({ tenantId: req.businessId, userId: req.user.id });
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/oauth/tokens', validate(oauthStoreSchema), async (req, res, next) => {
+  try {
+    const data = await storeUserOAuthToken({ tenantId: req.businessId, userId: req.user.id, ...req.body });
+    res.status(201).json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/oauth/tokens/:provider', async (req, res, next) => {
+  try {
+    const data = await revokeUserOAuthToken({ tenantId: req.businessId, userId: req.user.id, provider: req.params.provider });
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Observability & Automated Evaluations (Layer 8)
+router.get('/observability', requireRole(['owner', 'admin']), (req, res) => {
+  res.json({
+    success: true,
+    requestId: req.requestId,
+    data: getObservabilityDashboard({ tenantId: req.businessId })
+  });
+});
+
+router.post('/agents/:agentId/evaluations/run', requireRole(['owner', 'admin']), async (req, res, next) => {
+  try {
+    const report = await runEvaluationSuite({
+      tenantId: req.businessId,
+      agentId: Number(req.params.agentId),
+      triggerReason: req.body?.triggerReason || 'manual'
+    });
+    res.json({ success: true, requestId: req.requestId, data: report });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/agents/:agentId/evaluations', requireRole(['owner', 'admin']), (req, res) => {
+  res.json({
+    success: true,
+    requestId: req.requestId,
+    data: listEvaluationReports({ tenantId: req.businessId, agentId: req.params.agentId })
+  });
+});
+
+router.use(aiGatewayErrorHandler);
+
+export default router;

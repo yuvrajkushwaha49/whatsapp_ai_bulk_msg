@@ -1,0 +1,239 @@
+import { getAgentById, compileSystemInstruction } from './promptManager.service.js';
+import { retrieveKnowledge } from './rag.service.js';
+import {
+  evaluateInputSecurity,
+  sanitizeRetrievedContext,
+  buildIsolatedContextBlock,
+  evaluateOutputSecurity
+} from './guardrails.service.js';
+import { resolveExecutionPrincipal } from './rbac.service.js';
+import { executeTool } from './tools.service.js';
+import {
+  getCachedResponse,
+  setCachedResponse,
+  selectModelRoute,
+  invokeModelAdapter
+} from './cacheRouter.service.js';
+import { recordExecutionTrace } from './observability.service.js';
+
+/**
+ * Unified 8-Layer Enterprise AI Gateway Execution Pipeline
+ */
+export async function processEnterpriseAgentRequest({
+  requestId,
+  tenantId,
+  user = null,
+  agentId,
+  channel = 'dashboard',
+  conversationId = null,
+  message,
+  toolCall = null,
+  isPrivateContext = false,
+  confirmed = false,
+  idempotencyKey = null
+}) {
+  const startMs = Date.now();
+  const principal = resolveExecutionPrincipal({ user, channel, tenantId });
+
+  // Layer 2: Load Tenant Agent & Published System Prompt
+  const bundle = getAgentById({ tenantId, agentId });
+  if (!bundle) {
+    const err = new Error('AI Agent not found in this tenant workspace.');
+    err.statusCode = 404;
+    err.code = 'AGENT_NOT_FOUND';
+    throw err;
+  }
+  const { agent, activePrompt } = bundle;
+  const guardrailPolicy = agent.guardrail_policy || {};
+  const knowledgeVersion = Number(agent.knowledge_version || 1);
+  const guardrailDecisions = [];
+
+  // Layer 6 (Input): Guardrail Check
+  const inputCheck = evaluateInputSecurity(message, guardrailPolicy);
+  guardrailDecisions.push(...inputCheck.decisions);
+  if (!inputCheck.allowed) {
+    const trace = recordExecutionTrace({
+      requestId,
+      tenantId,
+      agentId,
+      conversationId,
+      agentVersion: agent.agent_version,
+      promptVersion: activePrompt?.version || 1,
+      guardrailDecisions,
+      latencyMs: Date.now() - startMs,
+      status: 'blocked'
+    });
+    return {
+      success: true,
+      requestId,
+      blocked: true,
+      reply: inputCheck.safeFallback || activePrompt?.fallback_behavior,
+      sources: [],
+      traceId: trace.id
+    };
+  }
+
+  // Layer 7 (Cache): Check exact/semantic cache (skip if executing a state-changing tool)
+  if (!toolCall) {
+    const cached = await getCachedResponse({
+      tenantId,
+      agentId,
+      principal,
+      query: message,
+      knowledgeVersion,
+      isPrivateContext
+    });
+    if (cached.hit && cached.value) {
+      const trace = recordExecutionTrace({
+        requestId,
+        tenantId,
+        agentId,
+        conversationId,
+        agentVersion: agent.agent_version,
+        promptVersion: activePrompt?.version || 1,
+        retrievedSourceIds: cached.value.sourceIds || [],
+        model: cached.value.modelUsed || 'cache',
+        cacheHit: true,
+        cacheType: cached.type,
+        guardrailDecisions: ['passed:cache_hit'],
+        latencyMs: Date.now() - startMs,
+        status: 'completed'
+      });
+      return {
+        ...cached.value,
+        requestId,
+        cacheHit: true,
+        cacheType: cached.type,
+        traceId: trace.id
+      };
+    }
+  }
+
+  // Layer 3 (RAG): Retrieve knowledge strictly filtered by tenant_id AND agent_id
+  const ragResult = await retrieveKnowledge({
+    tenantId,
+    agentId,
+    query: message,
+    limit: 4
+  });
+
+  // Layer 6 (Context): Sanitize untrusted retrieved content & isolate in XML boundary
+  const sanitizedChunks = sanitizeRetrievedContext(ragResult.chunks);
+  const contextBlock = buildIsolatedContextBlock(sanitizedChunks);
+
+  // Layer 4 & 5: Controlled Tool Execution (if requested)
+  const toolCalls = [];
+  const toolResults = [];
+  if (toolCall && toolCall.name) {
+    toolCalls.push({ name: toolCall.name });
+    const toolRes = await executeTool({
+      toolName: toolCall.name,
+      rawInput: toolCall.arguments || {},
+      principal,
+      agentAllowedTools: agent.allowed_tools || [],
+      idempotencyKey,
+      confirmed,
+      requestId
+    });
+    toolResults.push({ name: toolCall.name, result: toolRes });
+  }
+
+  // Layer 7 (Model Router) + Layer 2 (Isolated System Prompt)
+  const route = selectModelRoute({
+    query: message,
+    requiresTools: Boolean(toolCall),
+    forceReasoning: false
+  });
+  const systemInstruction = compileSystemInstruction(activePrompt);
+
+  let modelRes;
+  if (toolResults.length > 0) {
+    modelRes = {
+      text: `Action "${toolCalls[0].name}" completed securely.`,
+      modelUsed: route.model,
+      inputTokens: 0,
+      outputTokens: 0,
+      estimatedCostUsd: 0,
+      latencyMs: Date.now() - startMs
+    };
+  } else if (!ragResult.hasReliableKnowledge && guardrailPolicy.requireGrounding !== false) {
+    // Safe grounded fallback when reliable information is unavailable
+    modelRes = {
+      text: activePrompt?.fallback_behavior || "I don't have verified information on that right now.",
+      modelUsed: 'grounded-fallback',
+      inputTokens: 0,
+      outputTokens: 0,
+      estimatedCostUsd: 0,
+      latencyMs: Date.now() - startMs
+    };
+  } else {
+    modelRes = await invokeModelAdapter({
+      route,
+      systemInstruction,
+      userMessage: message,
+      contextBlock,
+      retrievedChunks: sanitizedChunks
+    });
+  }
+
+  // Layer 6 (Output): Guardrail Check
+  const outputCheck = evaluateOutputSecurity({
+    responseText: modelRes.text,
+    retrievedChunks: sanitizedChunks,
+    policy: guardrailPolicy,
+    toolExecuted: toolResults.length > 0
+  });
+  guardrailDecisions.push(...outputCheck.decisions);
+
+  const responsePayload = {
+    success: true,
+    requestId,
+    reply: outputCheck.text,
+    sources: sanitizedChunks.map((c) => ({ sourceId: c.sourceId, title: c.sourceTitle, confidence: c.confidence })),
+    sourceIds: ragResult.sourceIds,
+    toolResults,
+    modelUsed: modelRes.modelUsed,
+    cacheHit: false
+  };
+
+  // Layer 7 (Cache Store)
+  if (!toolCall && outputCheck.allowed) {
+    await setCachedResponse({
+      tenantId,
+      agentId,
+      principal,
+      query: message,
+      value: responsePayload,
+      knowledgeVersion,
+      isPrivateContext
+    });
+  }
+
+  // Layer 8 (Observability Trace)
+  const trace = recordExecutionTrace({
+    requestId,
+    tenantId,
+    agentId,
+    conversationId,
+    agentVersion: agent.agent_version,
+    promptVersion: activePrompt?.version || 1,
+    retrievedSourceIds: ragResult.sourceIds,
+    model: modelRes.modelUsed,
+    tokenUsage: {
+      inputTokens: modelRes.inputTokens,
+      outputTokens: modelRes.outputTokens
+    },
+    estimatedCostUsd: modelRes.estimatedCostUsd,
+    latencyMs: Date.now() - startMs,
+    toolCalls,
+    toolResults,
+    guardrailDecisions,
+    cacheHit: false,
+    status: outputCheck.allowed ? 'completed' : 'blocked'
+  });
+
+  return {
+    ...responsePayload,
+    traceId: trace.id
+  };
+}

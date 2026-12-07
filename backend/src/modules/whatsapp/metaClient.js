@@ -25,7 +25,10 @@ export function verifyMetaSignature(rawBody, signatureHeader, appSecret) {
 
   const hmac = crypto.createHmac('sha256', secret);
   const digest = hmac.update(rawBody).digest('hex');
-  return crypto.timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(digest, 'hex'));
+  const sigBuf = Buffer.from(signature, 'hex');
+  const digBuf = Buffer.from(digest, 'hex');
+  if (sigBuf.length !== digBuf.length) return false;
+  return crypto.timingSafeEqual(sigBuf, digBuf);
 }
 
 /**
