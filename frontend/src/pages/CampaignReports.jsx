@@ -1,32 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { encodeHashId } from '../utils/hashId';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid
-} from 'recharts';
 import api from '../services/api';
-import '../styles/dashboard.css';
-import '../styles/analytics.css';
-
-const PIE_COLORS = ['#10b981', '#06b6d4', '#ef4444', '#f59e0b'];
+import { useAuth } from '../hooks/useAuth';
 
 export default function CampaignReports() {
+  const { user } = useAuth();
   const [campaigns, setCampaigns] = useState([]);
+  const [totalContacts, setTotalContacts] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [responseFilter, setResponseFilter] = useState('all');
+  const [timeFilter, setTimeFilter] = useState('all');
+  const [sortField, setSortField] = useState('created_at');
+  const [sortDir, setSortDir] = useState('desc');
   const [toastMsg, setToastMsg] = useState(null);
 
   const showToast = (type, text) => {
@@ -34,25 +24,24 @@ export default function CampaignReports() {
     setTimeout(() => setToastMsg(null), 4000);
   };
 
-  const fetchCampaignReports = async (isManual = false) => {
+  const fetchCampaignReports = async () => {
     try {
-      if (isManual) setRefreshing(true);
       setLoading(true);
-
-      const res = await api.get('/campaigns');
-      if (res.data?.success && Array.isArray(res.data.data)) {
-        setCampaigns(res.data.data);
+      const [campRes, contactRes] = await Promise.allSettled([
+        api.get('/campaigns'),
+        api.get('/contacts', { params: { limit: 1 } })
+      ]);
+      if (campRes.status === 'fulfilled' && campRes.value.data?.success && Array.isArray(campRes.value.data.data)) {
+        setCampaigns(campRes.value.data.data);
       }
-
-      if (isManual) {
-        showToast('success', 'Campaign reports refreshed from database.');
+      if (contactRes.status === 'fulfilled' && contactRes.value.data?.success) {
+        setTotalContacts(Number(contactRes.value.data.pagination?.total || contactRes.value.data.stats?.total || 0));
       }
     } catch (err) {
       console.error('[CampaignReports] Error fetching reports:', err);
       showToast('danger', 'Failed to fetch campaign reports from database.');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   };
 
@@ -60,13 +49,34 @@ export default function CampaignReports() {
     fetchCampaignReports();
   }, []);
 
-  const handleExportAll = async () => {
+  const handleExportAll = async (format = 'csv') => {
     try {
       setExporting(true);
-      const res = await api.get('/analytics/export', {
-        responseType: 'blob'
-      });
+      if (format === 'excel') {
+        const headers = ['Campaign Name', 'Template', 'WhatsApp Number', 'Created By', 'Created', 'Scheduled', 'Status', 'Total', 'Sent', 'Delivered', 'Read', 'Failed'];
+        const rowsHtml = sortedCampaigns.map((c) => {
+          const total = Number(c.total_recipients || 0);
+          const sent = Number(c.sent_count || 0);
+          const del = Number(c.delivered_count || 0);
+          const read = Number(c.read_count || 0);
+          const failed = Number(c.failed_count || 0);
+          return `<tr><td>${c.name || ''}</td><td>${c.template_name || ''}</td><td>${c.phone_number || c.phone_number_id || ''}</td><td>${c.created_by_name || user?.business_name || user?.name || ''}</td><td>${c.created_at || ''}</td><td>${c.scheduled_at || ''}</td><td>${c.status || ''}</td><td>${total}</td><td>${sent}</td><td>${del}</td><td>${read}</td><td>${failed}</td></tr>`;
+        }).join('');
+        const html = `<html><head><meta charset="UTF-8"/></head><body><table><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>${rowsHtml}</table></body></html>`;
+        const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `campaign_reports_${new Date().toISOString().slice(0, 10)}.xls`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        showToast('success', 'Campaign report exported to Excel.');
+        return;
+      }
 
+      const res = await api.get('/analytics/export', { responseType: 'blob' });
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
       const downloadUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -90,10 +100,7 @@ export default function CampaignReports() {
   const handleExportSingle = async (campaignId, campaignName) => {
     try {
       setDownloadingId(campaignId);
-      const res = await api.get(`/campaigns/${campaignId}/export`, {
-        responseType: 'blob'
-      });
-
+      const res = await api.get(`/campaigns/${campaignId}/export`, { responseType: 'blob' });
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
       const downloadUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -115,39 +122,126 @@ export default function CampaignReports() {
     }
   };
 
-  // Filter campaigns by status & search term
-  const filteredCampaigns = campaigns.filter(c => {
-    const matchesStatus = statusFilter === 'all' || (c.status || '').toLowerCase() === statusFilter.toLowerCase();
-    const matchesSearch = !searchTerm.trim() ||
-      (c.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (c.template_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (c.account_name || '').toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesStatus && matchesSearch;
-  });
+  const handleSort = (field) => {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir('desc');
+    }
+  };
 
-  // Calculate live aggregate totals from real DB records
+  const filteredCampaigns = useMemo(() => {
+    const now = Date.now();
+    return campaigns.filter((c) => {
+      const matchesStatus = statusFilter === 'all' || (c.status || '').toLowerCase() === statusFilter.toLowerCase();
+      const matchesSearch =
+        !searchTerm.trim() ||
+        (c.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (c.template_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (c.account_name || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesResponse =
+        responseFilter === 'all'
+          ? true
+          : responseFilter === 'replied'
+          ? Number(c.replied_count || c.read_count || 0) > 0
+          : Number(c.replied_count || c.read_count || 0) === 0;
+      let matchesTime = true;
+      if (timeFilter !== 'all' && c.created_at) {
+        const createdMs = new Date(c.created_at).getTime();
+        const daysMs = timeFilter === 'today' ? 86400000 : timeFilter === '7d' ? 7 * 86400000 : 30 * 86400000;
+        matchesTime = now - createdMs <= daysMs;
+      }
+      return matchesStatus && matchesSearch && matchesResponse && matchesTime;
+    });
+  }, [campaigns, statusFilter, searchTerm, responseFilter, timeFilter]);
+
+  const sortedCampaigns = useMemo(() => {
+    const arr = [...filteredCampaigns];
+    arr.sort((a, b) => {
+      let valA;
+      let valB;
+      if (sortField === 'name' || sortField === 'status') {
+        valA = String(a[sortField] || '').toLowerCase();
+        valB = String(b[sortField] || '').toLowerCase();
+        return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      }
+      if (sortField === 'created_at' || sortField === 'scheduled_at') {
+        valA = a[sortField] ? new Date(a[sortField]).getTime() : 0;
+        valB = b[sortField] ? new Date(b[sortField]).getTime() : 0;
+      } else {
+        valA = Number(a[sortField] || 0);
+        valB = Number(b[sortField] || 0);
+      }
+      return sortDir === 'asc' ? valA - valB : valB - valA;
+    });
+    return arr;
+  }, [filteredCampaigns, sortField, sortDir]);
+
   const totalSent = campaigns.reduce((acc, c) => acc + Number(c.sent_count || 0), 0);
   const totalDelivered = campaigns.reduce((acc, c) => acc + Number(c.delivered_count || 0), 0);
   const totalRead = campaigns.reduce((acc, c) => acc + Number(c.read_count || 0), 0);
   const totalFailed = campaigns.reduce((acc, c) => acc + Number(c.failed_count || 0), 0);
-  const avgDeliveryRate = totalSent > 0 ? Number(((totalDelivered / totalSent) * 100).toFixed(1)) : 0;
-  const avgReadRate = totalDelivered > 0 ? Number(((totalRead / totalDelivered) * 100).toFixed(1)) : 0;
 
-  const pieData = [
-    { name: 'Delivered', value: totalDelivered, color: '#10b981' },
-    { name: 'Read', value: totalRead, color: '#06b6d4' },
-    { name: 'Failed', value: totalFailed, color: '#ef4444' }
-  ].filter(p => p.value > 0);
+  const renderTintedKpi = (label, value, icon, borderColor, bgColor, iconBg, iconColor) => (
+    <div
+      className="rounded-3 p-3 d-flex align-items-center gap-3 h-100"
+      style={{
+        backgroundColor: bgColor,
+        border: `1px solid ${borderColor}30`,
+        borderLeft: `3px solid ${borderColor}`
+      }}
+    >
+      <div
+        className="d-flex align-items-center justify-content-center flex-shrink-0"
+        style={{
+          width: '36px',
+          height: '36px',
+          borderRadius: '50%',
+          backgroundColor: iconBg,
+          color: iconColor,
+          fontSize: '15px'
+        }}
+      >
+        <i className={`bi ${icon}`}></i>
+      </div>
+      <div>
+        <div className="fw-bold text-dark" style={{ fontSize: '20px', lineHeight: 1.15 }}>
+          {value}
+        </div>
+        <div className="text-muted" style={{ fontSize: '11.5px' }}>
+          {label}
+        </div>
+      </div>
+    </div>
+  );
 
-  const barChartData = campaigns.slice(0, 7).map(c => ({
-    name: (c.name || `Campaign #${c.id}`).length > 12 ? (c.name || `Campaign #${c.id}`).slice(0, 12) + '...' : (c.name || `Campaign #${c.id}`),
-    sent: Number(c.sent_count || 0),
-    delivered: Number(c.delivered_count || 0)
-  }));
+  const formatDateTime = (val) => {
+    if (!val) return '—';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
+  };
+
+  const renderSortIcon = (field) => {
+    const active = sortField === field;
+    return (
+      <i
+        className={`bi ${active ? (sortDir === 'asc' ? 'bi-sort-up text-success' : 'bi-sort-down text-success') : 'bi-arrow-down-up text-muted'}`}
+        style={{ fontSize: '11px', marginLeft: '4px' }}
+      ></i>
+    );
+  };
 
   return (
-    <div className="contact-groups-page pb-5">
-      {/* Toast Alert */}
+    <div className="container-fluid py-2 pb-5">
       {toastMsg && (
         <div
           className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm position-fixed top-0 end-0 m-3 z-3`}
@@ -162,363 +256,266 @@ export default function CampaignReports() {
         </div>
       )}
 
-      <div className="cg-page-container">
-        {/* Top Hero Banner (Exact match with Organize Your Contacts) */}
-        <div className="cg-hero-banner">
-          <div className="cg-hero-left">
-            <div className="cg-hero-icon">
-              <i className="bi bi-send-check-fill"></i>
-            </div>
-            <div>
-              <h1 className="cg-hero-title">Campaign Reports</h1>
-              <p className="cg-hero-subtitle">
-                Detailed broadcast analytics, recipient delivery breakdowns, read conversions, and failure tracking.
-              </p>
-            </div>
-          </div>
+      {/* Top 6 KPI Cards */}
+      <div className="row g-3 mb-4">
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Total Campaigns', campaigns.length.toLocaleString(), 'bi-megaphone', '#a855f7', '#faf5ff', '#f3e8ff', '#9333ea')}
+        </div>
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Messages Sent', totalSent.toLocaleString(), 'bi-send', '#818cf8', '#eef2ff', '#e0e7ff', '#4f46e5')}
+        </div>
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Delivered', totalDelivered.toLocaleString(), 'bi-check-circle', '#22c55e', '#f0fdf4', '#dcfce7', '#16a34a')}
+        </div>
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Read', totalRead.toLocaleString(), 'bi-eye', '#3b82f6', '#eff6ff', '#dbeafe', '#2563eb')}
+        </div>
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Failed', totalFailed.toLocaleString(), 'bi-x-circle', '#ef4444', '#fef2f2', '#fee2e2', '#dc2626')}
+        </div>
+        <div className="col-6 col-md-4 col-lg-2">
+          {renderTintedKpi('Total Contacts', totalContacts.toLocaleString(), 'bi-people', '#06b6d4', '#ecfeff', '#cffafe', '#0891b2')}
+        </div>
+      </div>
 
-          <div className="cg-hero-actions">
-            <select
-              className="cg-hero-select"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="all">All Statuses</option>
-              <option value="completed">Completed</option>
-              <option value="running">Running</option>
-              <option value="scheduled">Scheduled</option>
-              <option value="paused">Paused</option>
-              <option value="failed">Failed</option>
-            </select>
+      {/* Main Campaign Report Card */}
+      <div className="bg-white rounded-4 border p-4 shadow-sm">
+        <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
+          <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+            Campaign Report
+          </h2>
 
+          <div className="d-flex align-items-center gap-2">
             <button
               type="button"
-              onClick={() => fetchCampaignReports(true)}
-              disabled={refreshing}
-              className="cg-hero-btn-refresh"
-              title="Refresh reports list"
+              onClick={() => handleExportAll('csv')}
+              disabled={exporting}
+              className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+              style={{
+                borderRadius: '8px',
+                border: '1px solid #86efac',
+                backgroundColor: '#ffffff',
+                color: '#16a34a',
+                fontSize: '13px'
+              }}
             >
-              <i className={`bi bi-arrow-clockwise ${refreshing ? 'spin' : ''}`}></i>
-              <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+              <i className="bi bi-download"></i>
+              <span>Export CSV</span>
             </button>
-
             <button
               type="button"
-              onClick={handleExportAll}
-              disabled={exporting || campaigns.length === 0}
-              className="cg-hero-btn-create"
-              title="Export All Reports as CSV"
+              onClick={() => handleExportAll('excel')}
+              disabled={exporting}
+              className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+              style={{
+                borderRadius: '8px',
+                border: '1px solid #86efac',
+                backgroundColor: '#ffffff',
+                color: '#16a34a',
+                fontSize: '13px'
+              }}
             >
-              {exporting ? (
-                <span className="spinner-border spinner-border-sm me-1" role="status"></span>
-              ) : (
-                <i className="bi bi-download"></i>
-              )}
-              <span>Export Reports</span>
+              <i className="bi bi-file-earmark-excel"></i>
+              <span>Export Excel</span>
             </button>
           </div>
         </div>
 
-        {/* 3 Stats Cards Row (Exact match with Organize Your Contacts) */}
-        <div className="cg-stats-grid">
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-blue">
-              <i className="bi bi-send-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Total Broadcasts</div>
-              <div className="cg-stat-value">{campaigns.length}</div>
-            </div>
+        {/* Filters */}
+        <div className="d-flex flex-wrap gap-2 mb-4 align-items-center">
+          <div className="position-relative" style={{ minWidth: '210px', maxWidth: '240px', flex: '1 1 210px' }}>
+            <i
+              className="bi bi-search text-muted position-absolute"
+              style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
+            ></i>
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              style={{ paddingLeft: '32px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+              placeholder="Search campaign name"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
           </div>
 
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-green">
-              <i className="bi bi-patch-check-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Messages Delivered</div>
-              <div className="cg-stat-value text-green">
-                {totalDelivered.toLocaleString()} <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>({avgDeliveryRate}%)</span>
-              </div>
-            </div>
-          </div>
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '135px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="all">All Statuses</option>
+            <option value="completed">completed</option>
+            <option value="draft">draft</option>
+            <option value="running">running</option>
+            <option value="scheduled">scheduled</option>
+            <option value="paused">paused</option>
+            <option value="failed">failed</option>
+          </select>
 
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-cyan">
-              <i className="bi bi-eye-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Messages Read</div>
-              <div className="cg-stat-value" style={{ color: '#0284c7' }}>
-                {totalRead.toLocaleString()} <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>({avgReadRate}%)</span>
-              </div>
-            </div>
-          </div>
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '140px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={responseFilter}
+            onChange={(e) => setResponseFilter(e.target.value)}
+          >
+            <option value="all">Any Response</option>
+            <option value="replied">Has Engagement</option>
+            <option value="no_reply">No Engagement</option>
+          </select>
+
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '120px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={timeFilter}
+            onChange={(e) => setTimeFilter(e.target.value)}
+          >
+            <option value="all">All Time</option>
+            <option value="today">Today</option>
+            <option value="7d">Last 7 Days</option>
+            <option value="30d">Last 30 Days</option>
+          </select>
         </div>
 
-        {/* Graph & Pie Chart Row */}
-        <div className="row g-4 cg-chart-row">
-          <div className="col-12 col-lg-8">
-            <div className="cg-chart-card">
-              <div className="cg-chart-card-header">
-                <h3 className="cg-chart-card-title">
-                  <i className="bi bi-bar-chart-fill"></i>
-                  <span>Campaign Delivery Performance</span>
-                </h3>
-                <div className="cg-chart-legend">
-                  <span className="cg-chart-legend-item">
-                    <span className="cg-chart-legend-dot" style={{ background: '#7c3aed' }}></span>
-                    <span>Sent</span>
-                  </span>
-                  <span className="cg-chart-legend-item">
-                    <span className="cg-chart-legend-dot" style={{ background: '#10b981' }}></span>
-                    <span>Delivered</span>
-                  </span>
-                </div>
-              </div>
-              {barChartData.length === 0 ? (
-                <div className="text-center py-5 text-muted my-auto">
-                  <i className="bi bi-bar-chart fs-1 text-secondary d-block mb-1"></i>
-                  <div className="small">No campaign transmission data yet.</div>
-                </div>
+        {/* Table */}
+        <div className="table-responsive">
+          <table className="table align-middle mb-0" style={{ fontSize: '13px' }}>
+            <thead>
+              <tr style={{ backgroundColor: '#f9fafb' }}>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ cursor: 'pointer' }} onClick={() => handleSort('name')}>
+                  Campaign Name {renderSortIcon('name')}
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom">Template</th>
+                <th className="fw-bold text-dark py-3 border-bottom">WhatsApp Number</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Created By</th>
+                <th
+                  className={`fw-bold py-3 border-bottom ${sortField === 'created_at' ? 'text-success' : 'text-dark'}`}
+                  style={{ cursor: 'pointer', backgroundColor: sortField === 'created_at' ? '#ecfdf5' : undefined }}
+                  onClick={() => handleSort('created_at')}
+                >
+                  Created {renderSortIcon('created_at')}
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ cursor: 'pointer' }} onClick={() => handleSort('scheduled_at')}>
+                  Scheduled {renderSortIcon('scheduled_at')}
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ cursor: 'pointer' }} onClick={() => handleSort('status')}>
+                  Status {renderSortIcon('status')}
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ cursor: 'pointer' }} onClick={() => handleSort('total_recipients')}>
+                  Total {renderSortIcon('total_recipients')}
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ cursor: 'pointer' }} onClick={() => handleSort('sent_count')}>
+                  Sent {renderSortIcon('sent_count')}
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ cursor: 'pointer' }} onClick={() => handleSort('delivered_count')}>
+                  Delivered {renderSortIcon('delivered_count')}
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ cursor: 'pointer' }} onClick={() => handleSort('read_count')}>
+                  Read {renderSortIcon('read_count')}
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ cursor: 'pointer' }} onClick={() => handleSort('failed_count')}>
+                  Failed {renderSortIcon('failed_count')}
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan="13" className="text-center py-5">
+                    <div className="spinner-border text-success" role="status"></div>
+                    <div className="text-muted small mt-2">Loading campaign reports...</div>
+                  </td>
+                </tr>
+              ) : sortedCampaigns.length === 0 ? (
+                <tr>
+                  <td colSpan="13" className="text-center py-5 text-muted">
+                    No campaign reports found matching your criteria.
+                  </td>
+                </tr>
               ) : (
-                <div style={{ width: '100%', height: 260 }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={barChartData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                      <XAxis dataKey="name" tick={{ fill: '#64748b', fontSize: 11 }} interval={0} angle={-15} textAnchor="end" />
-                      <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }} />
-                      <Bar dataKey="sent" fill="#7c3aed" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="delivered" fill="#10b981" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </div>
-          </div>
+                sortedCampaigns.map((c) => {
+                  const statusLower = String(c.status || 'draft').toLowerCase();
+                  const statusBg =
+                    statusLower === 'completed'
+                      ? '#22c55e'
+                      : statusLower === 'draft'
+                      ? '#0ea5e9'
+                      : statusLower === 'scheduled'
+                      ? '#8b5cf6'
+                      : statusLower === 'running' || statusLower === 'processing'
+                      ? '#f59e0b'
+                      : statusLower === 'failed' || statusLower === 'cancelled'
+                      ? '#ef4444'
+                      : '#64748b';
 
-          <div className="col-12 col-lg-4">
-            <div className="cg-chart-card">
-              <div className="cg-chart-card-header">
-                <h3 className="cg-chart-card-title">
-                  <i className="bi bi-pie-chart-fill"></i>
-                  <span>Delivery Status Breakdown</span>
-                </h3>
-              </div>
-              {pieData.length === 0 ? (
-                <div className="text-center py-5 text-muted my-auto">
-                  <i className="bi bi-pie-chart fs-1 text-secondary d-block mb-1"></i>
-                  <div className="small">No delivery records to display.</div>
-                </div>
-              ) : (
-                <>
-                  <div style={{ width: '100%', height: 190 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={pieData}
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={50}
-                          outerRadius={75}
-                          paddingAngle={4}
-                          dataKey="value"
+                  return (
+                    <tr key={c.id}>
+                      <td className="py-3">
+                        <Link
+                          to={`/campaigns/${c.hash_id || encodeHashId(c.id)}`}
+                          className="fw-medium text-decoration-none"
+                          style={{ color: '#22c55e' }}
                         >
-                          {pieData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.color || PIE_COLORS[index % PIE_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="d-flex justify-content-center flex-wrap gap-2 small text-secondary mt-1">
-                    {pieData.map((item, idx) => (
-                      <span key={item.name} className="d-flex align-items-center gap-1">
-                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: item.color || PIE_COLORS[idx % PIE_COLORS.length] }}></span>
-                        <span>{item.name}: <strong>{item.value.toLocaleString()}</strong></span>
-                      </span>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Main Content Card Container (Exact match with Organize Your Contacts) */}
-        <div className="cg-card">
-          <div className="cg-card-header">
-            <h2 className="cg-card-title">
-              All Campaign Reports ({filteredCampaigns.length})
-            </h2>
-
-            <div className="cg-search-box">
-              <i className="bi bi-search cg-search-icon"></i>
-              <input
-                type="text"
-                className="form-control cg-search-input"
-                placeholder="Search campaigns by name, template..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="cg-card-body pt-2">
-            {loading ? (
-              <div className="text-center py-5">
-                <div className="spinner-border text-primary" role="status"></div>
-                <div className="text-secondary small mt-2">Loading campaign reports from database...</div>
-              </div>
-            ) : filteredCampaigns.length === 0 ? (
-              <div className="cg-empty-state-box">
-                <div className="cg-empty-icon-wrap">
-                  <i className="bi bi-send"></i>
-                </div>
-                <h5 className="cg-empty-title">No Campaign Reports Found</h5>
-                <p className="cg-empty-desc">
-                  {searchTerm || statusFilter !== 'all'
-                    ? 'No campaigns matched your search or status filter.'
-                    : 'Launch a WhatsApp broadcast to view live delivery and engagement reports.'}
-                </p>
-                <Link to="/campaigns/new" className="cg-hero-btn-create text-decoration-none">
-                  <i className="bi bi-plus-lg me-1"></i> Create New Campaign
-                </Link>
-              </div>
-            ) : (
-              <div className="cg-report-table-container">
-                <table className="cg-report-table">
-                  <thead>
-                    <tr>
-                      <th>Campaign</th>
-                      <th>Status</th>
-                      <th>Recipients</th>
-                      <th>Sent</th>
-                      <th>Delivered</th>
-                      <th>Read</th>
-                      <th>Failed</th>
-                      <th>Delivery Rate</th>
-                      <th>Date</th>
-                      <th className="text-end">Actions</th>
+                          {c.name}
+                        </Link>
+                      </td>
+                      <td className="py-3 text-dark">{c.template_name || '—'}</td>
+                      <td className="py-3 text-dark">{c.phone_number || c.account_name || c.whatsapp_account_id || '—'}</td>
+                      <td className="py-3 text-dark">{c.created_by_name || user?.business_name || user?.name || 'Workspace'}</td>
+                      <td className="py-3 text-secondary" style={{ minWidth: '115px' }}>
+                        {formatDateTime(c.created_at)}
+                      </td>
+                      <td className="py-3 text-secondary">{formatDateTime(c.scheduled_at)}</td>
+                      <td className="py-3">
+                        <span
+                          className="badge fw-semibold px-2 py-1"
+                          style={{
+                            backgroundColor: statusBg,
+                            color: '#ffffff',
+                            borderRadius: '6px',
+                            fontSize: '11.5px'
+                          }}
+                        >
+                          {statusLower}
+                        </span>
+                      </td>
+                      <td className="py-3 text-dark">{Number(c.total_recipients || 0)}</td>
+                      <td className="py-3 text-dark">{Number(c.sent_count || 0)}</td>
+                      <td className="py-3 text-dark">{Number(c.delivered_count || 0)}</td>
+                      <td className="py-3 text-dark">{Number(c.read_count || 0)}</td>
+                      <td className="py-3 text-dark">{Number(c.failed_count || 0)}</td>
+                      <td className="py-3 text-end">
+                        <div className="d-inline-flex align-items-center gap-2">
+                          <Link
+                            to={`/campaigns/${c.hash_id || encodeHashId(c.id)}`}
+                            className="btn btn-sm p-1 border-0 bg-transparent text-success"
+                            title="View Campaign Details"
+                          >
+                            <i className="bi bi-eye"></i>
+                          </Link>
+                          <button
+                            type="button"
+                            className="btn btn-sm p-1 border-0 bg-transparent text-success"
+                            title="Download Campaign CSV Report"
+                            disabled={downloadingId === c.id}
+                            onClick={() => handleExportSingle(c.id, c.name)}
+                          >
+                            {downloadingId === c.id ? (
+                              <span className="spinner-border spinner-border-sm" role="status"></span>
+                            ) : (
+                              <i className="bi bi-download"></i>
+                            )}
+                          </button>
+                        </div>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {filteredCampaigns.map((c) => {
-                      const sent = Number(c.sent_count || 0);
-                      const del = Number(c.delivered_count || 0);
-                      const read = Number(c.read_count || 0);
-                      const failed = Number(c.failed_count || 0);
-                      const delRate = sent > 0 ? Number(((del / sent) * 100).toFixed(1)) : 0;
-                      const rRate = del > 0 ? Number(((read / del) * 100).toFixed(1)) : 0;
-
-                      const formattedDate = c.created_at
-                        ? new Date(c.created_at).toLocaleDateString('en-GB', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric'
-                          })
-                        : '—';
-
-                      return (
-                        <tr key={c.id}>
-                          <td>
-                            <div className="fw-bold text-dark">{c.name}</div>
-                            <div className="text-muted small">
-                              {c.template_name && (
-                                <span className="me-2">
-                                  <i className="bi bi-file-text me-1 text-primary"></i>
-                                  {c.template_name}
-                                </span>
-                              )}
-                              {c.account_name && (
-                                <span>
-                                  <i className="bi bi-whatsapp me-1 text-success"></i>
-                                  {c.account_name}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td>
-                            <span
-                              className={`analytics-badge-status ${
-                                c.status === 'completed'
-                                  ? 'completed'
-                                  : c.status === 'failed'
-                                  ? 'failed'
-                                  : 'running'
-                              }`}
-                            >
-                              {c.status}
-                            </span>
-                          </td>
-                          <td className="fw-semibold">{c.total_recipients || sent}</td>
-                          <td>{sent}</td>
-                          <td className="text-success fw-semibold">{del}</td>
-                          <td className="text-info fw-semibold">{read}</td>
-                          <td className={failed > 0 ? 'text-danger fw-semibold' : 'text-muted'}>
-                            {failed}
-                          </td>
-                          <td>
-                            <div className="d-flex align-items-center gap-2">
-                              <span className="fw-bold">{delRate}%</span>
-                              <div
-                                style={{
-                                  width: 45,
-                                  height: 6,
-                                  background: '#f1f5f9',
-                                  borderRadius: 4,
-                                  overflow: 'hidden'
-                                }}
-                              >
-                                <div
-                                  style={{
-                                    width: `${delRate}%`,
-                                    height: '100%',
-                                    background: '#10b981'
-                                  }}
-                                ></div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="text-muted small">{formattedDate}</td>
-                          <td className="text-end">
-                            <div className="d-inline-flex align-items-center gap-1">
-                              <Link
-                                to={`/campaigns/${c.hash_id || encodeHashId(c.id)}`}
-                                className="btn btn-sm btn-outline-secondary"
-                                title="View Campaign Details & Delivery Logs"
-                                style={{ borderRadius: 8, padding: '0.35rem 0.65rem' }}
-                              >
-                                <i className="bi bi-eye"></i>
-                              </Link>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-success"
-                                title="Download Campaign CSV Report"
-                                style={{ borderRadius: 8, padding: '0.35rem 0.65rem' }}
-                                disabled={downloadingId === c.id}
-                                onClick={() => handleExportSingle(c.id, c.name)}
-                              >
-                                {downloadingId === c.id ? (
-                                  <span className="spinner-border spinner-border-sm" role="status"></span>
-                                ) : (
-                                  <i className="bi bi-download"></i>
-                                )}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
-
       </div>
     </div>
   );
