@@ -3021,3 +3021,251 @@
     border-radius: 6px;
   }
 }
+
+/* ── WhatsApp Templates Clean Reference Shell ── */
+.wt-shell-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.wt-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.wt-page-title {
+  font-size: 19px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.wt-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wt-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #86efac;
+  background: #ffffff;
+  color: #10b981;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wt-btn-outline:hover:not(:disabled) {
+  background: #ecfdf5;
+  border-color: #10b981;
+}
+
+.wt-btn-solid {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid #10b981;
+  background: #10b981;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wt-btn-solid:hover {
+  background: #059669;
+  border-color: #059669;
+}
+
+.wt-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1199.98px) {
+  .wt-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 575.98px) {
+  .wt-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.wt-kpi-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  border-left-width: 3px;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.wt-kpi-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.05);
+}
+
+.wt-kpi-card.active {
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+}
+
+.wt-kpi-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.wt-kpi-val {
+  font-size: 20px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.1;
+}
+
+.wt-kpi-label {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.wt-kpi-cyan { background: #ecfeff; border-color: #a5f3fc; border-left-color: #06b6d4; }
+.wt-kpi-cyan .wt-kpi-icon { background: #cffafe; color: #0891b2; }
+
+.wt-kpi-blue { background: #eff6ff; border-color: #bfdbfe; border-left-color: #3b82f6; }
+.wt-kpi-blue .wt-kpi-icon { background: #dbeafe; color: #2563eb; }
+
+.wt-kpi-amber { background: #fffbeb; border-color: #fde68a; border-left-color: #f59e0b; }
+.wt-kpi-amber .wt-kpi-icon { background: #fef3c7; color: #d97706; }
+
+.wt-kpi-green { background: #f0fdf4; border-color: #bbf7d0; border-left-color: #10b981; }
+.wt-kpi-green .wt-kpi-icon { background: #dcfce7; color: #059669; }
+
+.wt-kpi-red { background: #fef2f2; border-color: #fecaca; border-left-color: #ef4444; }
+.wt-kpi-red .wt-kpi-icon { background: #fee2e2; color: #dc2626; }
+
+.wt-kpi-purple { background: #f5f3ff; border-color: #ddd6fe; border-left-color: #8b5cf6; }
+.wt-kpi-purple .wt-kpi-icon { background: #ede9fe; color: #7c3aed; }
+
+.wt-last-synced {
+  font-size: 12.5px;
+  color: #64748b;
+  margin-bottom: 16px;
+}
+
+.wt-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.wt-search-wrap {
+  position: relative;
+  width: 220px;
+  max-width: 100%;
+}
+
+.wt-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  font-size: 13.5px;
+}
+
+.wt-search-input {
+  padding-left: 34px !important;
+  font-size: 13.5px !important;
+  border-radius: 8px !important;
+}
+
+.wt-status-select {
+  width: 155px !important;
+  font-size: 13.5px !important;
+  border-radius: 8px !important;
+}
+
+.wt-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.wt-table thead th {
+  background: #f8fafc;
+  color: #1e293b;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.wt-table tbody td {
+  padding: 15px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 13.5px;
+  vertical-align: middle;
+}
+
+.wt-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.wt-icon-btn {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  font-size: 15px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.wt-icon-btn.view {
+  color: #10b981;
+}
+
+.wt-icon-btn.delete {
+  color: #ef4444;
+}
+

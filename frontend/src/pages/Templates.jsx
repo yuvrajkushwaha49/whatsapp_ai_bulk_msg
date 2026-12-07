@@ -17,6 +17,60 @@ const LANGUAGES = [
   { code: 'id', label: 'Indonesian' }
 ];
 
+const META_TEMPLATE_PRESETS = [
+  {
+    name: 'welcome_greeting',
+    category: 'UTILITY',
+    language: 'en_US',
+    body: 'Hello {{1}}, welcome to our official WhatsApp support channel! Reply anytime if you need assistance.',
+    footer: 'Reply STOP to opt out'
+  },
+  {
+    name: 'order_confirmation_update',
+    category: 'UTILITY',
+    language: 'en',
+    body: 'Hi {{1}}, your order #{{2}} has been confirmed and is being prepared for dispatch. Thank you for choosing us!',
+    footer: ''
+  },
+  {
+    name: 'payment_receipt_alert',
+    category: 'UTILITY',
+    language: 'en',
+    body: 'Dear {{1}}, we have received your payment of {{2}} against invoice {{3}}. Thank you!',
+    footer: 'Automated Billing Notification'
+  },
+  {
+    name: 'appointment_reminder',
+    category: 'UTILITY',
+    language: 'en',
+    body: 'Hi {{1}}, this is a friendly reminder for your scheduled appointment on {{2}} at {{3}}.',
+    footer: ''
+  },
+  {
+    name: 'special_offer_broadcast',
+    category: 'MARKETING',
+    language: 'en',
+    body: 'Hi {{1}}! Enjoy {{2}}% off on our latest catalog this week. Reply INTERESTED to get full price details.',
+    footer: 'Limited time offer'
+  },
+  {
+    name: 'login_otp_verification',
+    category: 'AUTHENTICATION',
+    language: 'en',
+    body: 'Your verification code is {{1}}. Do not share this code with anyone.',
+    footer: 'Valid for 10 minutes'
+  }
+];
+
+function formatTplDate(dateStr) {
+  if (!dateStr) return '—';
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) +
+    ', ' +
+    d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+}
+
 function formatErrorString(err, fallback = 'An unexpected error occurred') {
   if (!err) return fallback;
   if (typeof err === 'string') return err;
@@ -56,6 +110,7 @@ export default function Templates() {
 
   // Modals & Feedback
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showMetaLibraryModal, setShowMetaLibraryModal] = useState(false);
   const [detailTemplate, setDetailTemplate] = useState(null);
   const [statusCheckLoading, setStatusCheckLoading] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState(null);
@@ -845,49 +900,12 @@ export default function Templates() {
   return (
     <div>
       <AiwavoHeader
-        title="Message Templates"
-        subtitle="Create, test, synchronize, and monitor Meta-approved broadcast message templates in real-time."
+        title="WhatsApp Templates"
+        subtitle="Manage, sync, and submit Meta-approved WhatsApp message templates"
         onToggleSidebar={onToggleSidebar}
       />
 
       <div className="mt-page-container">
-        {/* Top Hero Banner */}
-        <div className="mt-hero-banner">
-          <div className="mt-hero-left">
-            <div className="mt-hero-icon">
-              <i className="bi bi-chat-square-text-fill"></i>
-            </div>
-            <div>
-              <h1 className="mt-hero-title">Manage Message Templates</h1>
-              <p className="mt-hero-subtitle">
-                Create, test, sync, and monitor Meta-approved broadcast message templates in real-time.
-              </p>
-            </div>
-          </div>
-          {!isAgent && (
-            <div className="mt-hero-actions">
-              <button
-                type="button"
-                onClick={handleSyncFromMeta}
-                disabled={syncing}
-                className="mt-btn-sync"
-                title="Sync latest template approval statuses directly from Meta Cloud API"
-              >
-                <i className={`bi bi-arrow-repeat ${syncing ? 'spin-icon' : ''}`}></i>
-                <span>Sync from Meta</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenCreateModal}
-                className="mt-btn-create"
-              >
-                <i className="bi bi-plus-lg"></i>
-                <span>Create Template</span>
-              </button>
-            </div>
-          )}
-        </div>
-
         {/* Feedback Banner */}
         {feedbackMsg && (
           <div className={`alert alert-${feedbackMsg.type} alert-dismissible fade show shadow-xs d-flex align-items-center justify-content-between mb-4 rounded-3`} role="alert">
@@ -899,480 +917,293 @@ export default function Templates() {
           </div>
         )}
 
-        {/* 5 KPI Stat Cards Grid */}
-        <div className="mt-stats-grid">
-          {/* 1. Total Templates */}
-          <div
-            className={`mt-stat-card ${activeFilter === 'ALL' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('ALL')}
-          >
-            <div className="mt-stat-icon-wrap mt-stat-icon-green-square">
-              <i className="bi bi-file-earmark-text"></i>
-            </div>
-            <div>
-              <div className="mt-stat-val">{stats.total}</div>
-              <div className="mt-stat-label">Total Templates</div>
-            </div>
+        <div className="wt-shell-card">
+          {/* Header Row */}
+          <div className="wt-header-row">
+            <h2 className="wt-page-title">WhatsApp Templates</h2>
+            {!isAgent && (
+              <div className="wt-header-actions">
+                <button
+                  type="button"
+                  onClick={handleSyncFromMeta}
+                  disabled={syncing}
+                  className="wt-btn-outline"
+                >
+                  <i className={`bi bi-arrow-repeat ${syncing ? 'spin-icon' : ''}`}></i>
+                  <span>{syncing ? 'Syncing...' : 'Sync Templates'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMetaLibraryModal(true)}
+                  className="wt-btn-outline"
+                >
+                  <i className="bi bi-search"></i>
+                  <span>Browse Meta Templates</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenCreateModal}
+                  className="wt-btn-solid"
+                >
+                  <i className="bi bi-plus-lg"></i>
+                  <span>Add Template</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* 2. Meta Approved */}
-          <div
-            className={`mt-stat-card ${activeFilter === 'APPROVED' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('APPROVED')}
-          >
-            <div className="mt-stat-icon-wrap mt-stat-icon-green-circle">
-              <i className="bi bi-check-circle"></i>
-            </div>
-            <div>
-              <div className="mt-stat-val">{stats.approved}</div>
-              <div className="mt-stat-label">Meta Approved</div>
-            </div>
-          </div>
+          {/* 6 Pastel KPI Cards */}
+          {(() => {
+            const draftCount = templates.filter((t) => String(t.status || '').toUpperCase() === 'DRAFT').length;
+            const archivedCount = templates.filter((t) =>
+              ['PAUSED', 'DISABLED', 'ARCHIVED'].includes(String(t.status || '').toUpperCase())
+            ).length || stats.paused_or_disabled || 0;
+            const latestSyncDate = templates
+              .map((t) => t.last_synced_at || t.updated_at || t.created_at)
+              .filter(Boolean)
+              .sort((a, b) => new Date(b) - new Date(a))[0];
 
-          {/* 3. In Review (Pending) */}
-          <div
-            className={`mt-stat-card ${activeFilter === 'PENDING' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('PENDING')}
-          >
-            <div className="mt-stat-icon-wrap mt-stat-icon-yellow-square">
-              <i className="bi bi-hourglass-split"></i>
-            </div>
-            <div>
-              <div className="mt-stat-val">{stats.pending}</div>
-              <div className="mt-stat-label">In Review (Pending)</div>
-            </div>
-          </div>
+            return (
+              <>
+                <div className="wt-kpi-grid">
+                  <div className={`wt-kpi-card wt-kpi-cyan ${activeFilter === 'ALL' ? 'active' : ''}`} onClick={() => setActiveFilter('ALL')}>
+                    <span className="wt-kpi-icon"><i className="bi bi-file-earmark-text"></i></span>
+                    <div>
+                      <div className="wt-kpi-val">{stats.total ?? templates.length}</div>
+                      <div className="wt-kpi-label">Total</div>
+                    </div>
+                  </div>
 
-          {/* 4. Meta Rejected */}
-          <div
-            className={`mt-stat-card ${activeFilter === 'REJECTED' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('REJECTED')}
-          >
-            <div className="mt-stat-icon-wrap mt-stat-icon-red-circle">
-              <i className="bi bi-x-circle"></i>
-            </div>
-            <div>
-              <div className="mt-stat-val">{stats.rejected}</div>
-              <div className="mt-stat-label">Meta Rejected</div>
-            </div>
-          </div>
+                  <div className={`wt-kpi-card wt-kpi-blue ${activeFilter === 'DRAFT' ? 'active' : ''}`} onClick={() => setActiveFilter('DRAFT')}>
+                    <span className="wt-kpi-icon"><i className="bi bi-pencil"></i></span>
+                    <div>
+                      <div className="wt-kpi-val">{draftCount}</div>
+                      <div className="wt-kpi-label">Draft</div>
+                    </div>
+                  </div>
 
-          {/* 5. Paused / Disabled */}
-          <div
-            className={`mt-stat-card ${activeFilter === 'PAUSED_DISABLED' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('PAUSED_DISABLED')}
-          >
-            <div className="mt-stat-icon-wrap mt-stat-icon-gray-circle">
-              <i className="bi bi-pause-circle"></i>
-            </div>
-            <div>
-              <div className="mt-stat-val">{stats.paused_or_disabled}</div>
-              <div className="mt-stat-label">Paused / Disabled</div>
-            </div>
-          </div>
-        </div>
+                  <div className={`wt-kpi-card wt-kpi-amber ${activeFilter === 'PENDING' ? 'active' : ''}`} onClick={() => setActiveFilter('PENDING')}>
+                    <span className="wt-kpi-icon"><i className="bi bi-clock"></i></span>
+                    <div>
+                      <div className="wt-kpi-val">{stats.pending ?? 0}</div>
+                      <div className="wt-kpi-label">Pending</div>
+                    </div>
+                  </div>
 
-        {/* Filter & View Controller Bar */}
-        <div className="mt-filter-bar">
-          {/* Search Box */}
-          <div className="mt-search-box">
-            <i className="bi bi-search mt-search-icon"></i>
-            <input
-              type="text"
-              className="mt-search-input"
-              placeholder="Search by template name or content..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && fetchTemplates()}
-            />
-          </div>
+                  <div className={`wt-kpi-card wt-kpi-green ${activeFilter === 'APPROVED' ? 'active' : ''}`} onClick={() => setActiveFilter('APPROVED')}>
+                    <span className="wt-kpi-icon"><i className="bi bi-check-circle"></i></span>
+                    <div>
+                      <div className="wt-kpi-val">{stats.approved ?? 0}</div>
+                      <div className="wt-kpi-label">Approved</div>
+                    </div>
+                  </div>
 
-          {/* Filter Selects & View Mode */}
-          <div className="mt-filter-selects">
+                  <div className={`wt-kpi-card wt-kpi-red ${activeFilter === 'REJECTED' ? 'active' : ''}`} onClick={() => setActiveFilter('REJECTED')}>
+                    <span className="wt-kpi-icon"><i className="bi bi-x-circle"></i></span>
+                    <div>
+                      <div className="wt-kpi-val">{stats.rejected ?? 0}</div>
+                      <div className="wt-kpi-label">Rejected</div>
+                    </div>
+                  </div>
+
+                  <div className={`wt-kpi-card wt-kpi-purple ${activeFilter === 'PAUSED_DISABLED' ? 'active' : ''}`} onClick={() => setActiveFilter('PAUSED_DISABLED')}>
+                    <span className="wt-kpi-icon"><i className="bi bi-inbox"></i></span>
+                    <div>
+                      <div className="wt-kpi-val">{archivedCount}</div>
+                      <div className="wt-kpi-label">Archived</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="wt-last-synced">
+                  Last synced: {latestSyncDate ? formatTplDate(latestSyncDate) : 'Not synced yet'}
+                </div>
+              </>
+            );
+          })()}
+
+          {/* Filter Row */}
+          <div className="wt-filter-row">
+            <div className="wt-search-wrap">
+              <i className="bi bi-search wt-search-icon"></i>
+              <input
+                type="text"
+                className="form-control wt-search-input"
+                placeholder="Search name"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && fetchTemplates()}
+              />
+            </div>
+
             <select
-              className="mt-filter-select"
-              value={selectedAccountId}
-              onChange={(e) => setSelectedAccountId(e.target.value)}
-            >
-              <option value="ALL">All Accounts</option>
-              {accounts.map(acc => {
-                const name = acc.display_name || acc.verified_name || acc.account_name || 'WhatsApp Account';
-                const phone = acc.phone_number || acc.display_phone_number;
-                return (
-                  <option key={acc.id} value={acc.id}>
-                    {phone ? `${name} (${phone})` : name}
-                  </option>
-                );
-              })}
-            </select>
-
-            <select
-              className="mt-filter-select"
+              className="form-select wt-status-select"
               value={activeFilter}
               onChange={(e) => setActiveFilter(e.target.value)}
             >
               <option value="ALL">All Statuses</option>
-              <option value="APPROVED">Approved Only</option>
-              <option value="PENDING">Pending Review</option>
+              <option value="APPROVED">Approved</option>
+              <option value="PENDING">Pending</option>
               <option value="REJECTED">Rejected</option>
-              <option value="PAUSED_DISABLED">Paused / Disabled</option>
+              <option value="PAUSED_DISABLED">Archived</option>
+              <option value="DRAFT">Draft</option>
             </select>
-
-            <select
-              className="mt-filter-select"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-            >
-              <option value="ALL">All Categories</option>
-              <option value="MARKETING">Marketing</option>
-              <option value="UTILITY">Utility</option>
-              <option value="AUTHENTICATION">Authentication</option>
-            </select>
-
-            <select
-              className="mt-filter-select"
-              value={languageFilter}
-              onChange={(e) => setLanguageFilter(e.target.value)}
-            >
-              <option value="ALL">All Languages</option>
-              {LANGUAGES.map(l => (
-                <option key={l.code} value={l.code}>{l.label}</option>
-              ))}
-            </select>
-
-            <div className="mt-view-toggle">
-              <button
-                type="button"
-                className={`mt-view-btn ${viewMode === 'grid' ? 'active' : ''}`}
-                onClick={() => setViewMode('grid')}
-                title="Grid Cards View"
-              >
-                <i className="bi bi-grid-fill"></i>
-              </button>
-              <button
-                type="button"
-                className={`mt-view-btn ${viewMode === 'table' ? 'active' : ''}`}
-                onClick={() => setViewMode('table')}
-                title="Table View"
-              >
-                <i className="bi bi-list-ul"></i>
-              </button>
-            </div>
           </div>
-        </div>
 
-        {/* Main Content Area */}
-        {loading ? (
-          <div className="row g-3">
-            {[1, 2, 3, 4, 5, 6].map(i => (
-              <div key={i} className="col-12 col-md-6 col-lg-4">
-                <div className="card p-4 border-0 shadow-sm skeleton-box" style={{ height: '220px' }}></div>
-              </div>
-            ))}
-          </div>
-        ) : templates.length === 0 ? (
-          <div className="empty-templates-state">
-            <div className="display-4 text-muted mb-3">
-              <i className="bi bi-chat-left-dots text-success opacity-50"></i>
+          {/* Templates Table */}
+          {loading ? (
+            <div className="text-center py-5">
+              <div className="spinner-border text-success" role="status"></div>
             </div>
-            <h5 className="fw-bold text-dark">No WhatsApp Templates Found</h5>
-            <p className="text-muted mb-4 small" style={{ maxWidth: '480px', margin: '0 auto' }}>
-              {hasActiveFilters
-                ? 'No templates match your active filters. Try clearing filters or resetting the search query.'
-                : 'Sync your pre-approved templates directly from your Meta Business Portfolio or create your first marketing template now.'}
-            </p>
-            <div className="d-flex justify-content-center gap-2">
+          ) : templates.length === 0 ? (
+            <div className="text-center py-5 border rounded-3 bg-light-subtle">
+              <i className="bi bi-chat-left-dots text-success fs-1 d-block mb-2 opacity-75"></i>
+              <h5 className="fw-bold text-dark mb-1">No WhatsApp Templates Found</h5>
+              <p className="text-muted small mb-3">
+                {hasActiveFilters ? 'Try clearing your search or status filter.' : 'Click Sync Templates or Add Template to get started.'}
+              </p>
               {hasActiveFilters && (
-                <button onClick={clearAllFilters} className="btn btn-outline-secondary btn-sm">
-                  <i className="bi bi-arrow-counterclockwise me-1"></i> Reset Filters
+                <button
+                  type="button"
+                  className="btn btn-outline-success btn-sm"
+                  onClick={clearAllFilters}
+                >
+                  Clear Filters
                 </button>
               )}
-              {!isAgent && (
-                <>
-                  <button onClick={handleSyncFromMeta} className="btn btn-outline-success btn-sm">
-                    <i className="bi bi-arrow-repeat me-1"></i> Sync from Meta
-                  </button>
-                  <button onClick={handleOpenCreateModal} className="btn btn-success btn-sm">
-                    <i className="bi bi-plus-circle me-1"></i> Create New Template
-                  </button>
-                </>
-              )}
             </div>
-          </div>
-        ) : viewMode === 'grid' ? (
-          /* GRID CARDS VIEW */
-          <div className="mt-cards-grid">
-            {templates.map(tpl => {
-              const comps = Array.isArray(tpl.components)
-                ? tpl.components
-                : (typeof tpl.components === 'string' ? JSON.parse(tpl.components || '[]') : []);
-              const headerComp = comps.find(c => c.type === 'HEADER' || c.type === 'header');
-              const bodyComp = comps.find(c => c.type === 'BODY' || c.type === 'body');
-              const footerComp = comps.find(c => c.type === 'FOOTER' || c.type === 'footer');
-              const btnsComp = comps.find(c => c.type === 'BUTTONS' || c.type === 'buttons');
-              const buttonsList = btnsComp?.buttons || [];
+          ) : (
+            <div className="table-responsive">
+              <table className="wt-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Language</th>
+                    <th>Category</th>
+                    <th>Status</th>
+                    <th>Updated</th>
+                    <th className="text-end">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {templates
+                    .filter((tpl) => {
+                      const st = String(tpl.status || '').toUpperCase();
+                      if (activeFilter === 'DRAFT') return st === 'DRAFT';
+                      return true;
+                    })
+                    .map((tpl) => {
+                      const rawStatus = String(tpl.status || 'PENDING').toUpperCase();
+                      let badgeLabel = 'Pending';
+                      let badgeColor = '#f59e0b';
+                      if (rawStatus === 'APPROVED') {
+                        badgeLabel = 'Approved';
+                        badgeColor = '#10b981';
+                      } else if (['PAUSED', 'DISABLED', 'ARCHIVED'].includes(rawStatus)) {
+                        badgeLabel = 'Archived';
+                        badgeColor = '#10b981';
+                      } else if (rawStatus === 'REJECTED') {
+                        badgeLabel = 'Rejected';
+                        badgeColor = '#ef4444';
+                      } else if (rawStatus === 'DRAFT') {
+                        badgeLabel = 'Draft';
+                        badgeColor = '#3b82f6';
+                      }
 
-              const statusLower = (tpl.status || 'APPROVED').toLowerCase();
-              const categoryLower = (tpl.category || 'MARKETING').toLowerCase();
+                      return (
+                        <tr key={tpl.id}>
+                          <td className="fw-medium text-dark">{tpl.name}</td>
+                          <td className="text-secondary">{tpl.language || 'en'}</td>
+                          <td className="text-secondary">{String(tpl.category || 'MARKETING').toUpperCase()}</td>
+                          <td>
+                            <span className="wt-status-pill" style={{ backgroundColor: badgeColor }}>
+                              {badgeLabel}
+                            </span>
+                          </td>
+                          <td className="text-secondary">{formatTplDate(tpl.last_synced_at || tpl.updated_at || tpl.created_at)}</td>
+                          <td className="text-end">
+                            <div className="d-inline-flex align-items-center justify-content-end gap-3">
+                              <Link
+                                to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`}
+                                className="wt-icon-btn view"
+                                title="View & Test Template"
+                              >
+                                <i className="bi bi-eye"></i>
+                              </Link>
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteTemplate(tpl)}
+                                  className="wt-icon-btn delete"
+                                  title="Delete Template"
+                                >
+                                  <i className="bi bi-trash"></i>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
 
-              return (
-                <div key={tpl.id} className="mt-template-card">
+        {/* Browse Meta Templates Library Modal */}
+        {showMetaLibraryModal && (
+          <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15,23,42,0.6)' }}>
+            <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+              <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px' }}>
+                <div className="modal-header border-bottom px-4 py-3">
                   <div>
-                    {/* Header: Name and Status */}
-                    <div className="mt-card-header">
-                      <Link
-                        to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`}
-                        className="mt-tpl-name"
-                        title={tpl.name}
-                      >
-                        <i className="bi bi-whatsapp text-success"></i>
-                        <span>{tpl.name}</span>
-                      </Link>
-                      <span className={`mt-status-badge ${statusLower}`}>
-                        {tpl.status === 'APPROVED' ? <i className="bi bi-check-circle-fill"></i> : <span>●</span>}
-                        <span>{tpl.status}</span>
-                      </span>
-                    </div>
-
-                    {/* Metadata Badges: Category, Language, Doc */}
-                    <div className="mt-meta-pills">
-                      <span className={`mt-cat-badge ${categoryLower}`}>
-                        {tpl.category === 'MARKETING' && <i className="bi bi-megaphone-fill"></i>}
-                        {tpl.category === 'UTILITY' && <i className="bi bi-gear-fill"></i>}
-                        {tpl.category === 'AUTHENTICATION' && <i className="bi bi-shield-lock-fill"></i>}
-                        <span>{tpl.category || 'MARKETING'}</span>
-                      </span>
-                      <span className="mt-lang-badge">
-                        <i className="bi bi-globe"></i>
-                        <span>{tpl.language}</span>
-                      </span>
-                      <span className="mt-doc-badge" title="Documented template">
-                        <i className="bi bi-file-earmark-text"></i>
-                      </span>
-                    </div>
-
-                    {/* Meta Template ID & Copy */}
-                    <div className="mt-id-row">
-                      <span>
-                        ID: {tpl.meta_template_id ? `${tpl.meta_template_id.substring(0, 14)}...` : `tpl_${tpl.id}`}
-                      </span>
-                      <button
-                        type="button"
-                        className="mt-copy-btn"
-                        title="Copy Meta Template ID"
-                        onClick={() => copyToClipboard(tpl.meta_template_id || String(tpl.id), tpl.id)}
-                      >
-                        <i className={`bi ${copiedId === tpl.id ? 'bi-check2 text-success' : 'bi-copy'}`}></i>
-                      </button>
-                    </div>
-
-                    {/* WhatsApp Chat Viewport */}
-                    <div className="mt-chat-viewport">
-                      <div className="mt-bubble">
-                        {/* Header */}
-                        {headerComp && headerComp.text && (
-                          <div className="mt-bubble-header">{headerComp.text}</div>
-                        )}
-
-                        {/* Body */}
-                        <div className="mt-bubble-body">
-                          {renderHighlightedText(bodyComp?.text)}
-                        </div>
-
-                        {/* Footer */}
-                        {footerComp && footerComp.text && (
-                          <div className="mt-bubble-footer">{footerComp.text}</div>
-                        )}
-
-                        {/* Timestamp & Double Blue Ticks */}
-                        <div className="mt-bubble-meta">
-                          <span>12:45 PM</span>
-                          <span className="mt-ticks">✓✓</span>
+                    <h5 className="modal-title fw-bold text-dark mb-0">Browse Meta Template Presets</h5>
+                    <p className="text-muted small mb-0">Pick a ready-to-submit Meta WhatsApp template to customize and submit.</p>
+                  </div>
+                  <button type="button" className="btn-close" onClick={() => setShowMetaLibraryModal(false)}></button>
+                </div>
+                <div className="modal-body p-4">
+                  <div className="row g-3">
+                    {META_TEMPLATE_PRESETS.map((preset) => (
+                      <div key={preset.name} className="col-md-6">
+                        <div className="p-3 border rounded-3 h-100 d-flex flex-column justify-content-between bg-light-subtle">
+                          <div>
+                            <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                              <strong className="text-dark small">{preset.name}</strong>
+                              <span className="badge bg-success-subtle text-success border border-success-subtle" style={{ fontSize: '11px' }}>
+                                {preset.category}
+                              </span>
+                            </div>
+                            <p className="text-secondary small mb-2" style={{ lineHeight: 1.5 }}>{preset.body}</p>
+                            {preset.footer && <div className="text-muted" style={{ fontSize: '11.5px' }}>{preset.footer}</div>}
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-success btn-sm fw-semibold mt-3"
+                            style={{ backgroundColor: '#10b981', borderColor: '#10b981' }}
+                            onClick={() => {
+                              setFormName(preset.name);
+                              setFormCategory(preset.category);
+                              setFormLanguage(preset.language);
+                              setHeaderType('NONE');
+                              setBodyText(preset.body);
+                              setFooterText(preset.footer);
+                              setButtons([]);
+                              setFormError('');
+                              setShowMetaLibraryModal(false);
+                              setShowCreateModal(true);
+                            }}
+                          >
+                            Use This Template
+                          </button>
                         </div>
                       </div>
-
-                      {/* Interactive Buttons Below Bubble (if any) */}
-                      {buttonsList.length > 0 && (
-                        <div className="aisensy-action-buttons">
-                          {buttonsList.map((btn, bIdx) => (
-                            <div key={bIdx} className="aisensy-action-btn">
-                              <i className={`bi ${btn.type === 'URL' ? 'bi-box-arrow-up-right' : btn.type === 'PHONE_NUMBER' ? 'bi-telephone-fill' : 'bi-reply-fill'}`}></i>
-                              <span>{btn.text}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Actions Footer */}
-                  <div className="mt-card-actions">
-                    <button
-                      type="button"
-                      className="mt-btn-quick-test"
-                      onClick={() => handleOpenQuickTest(tpl)}
-                      title="Send instant test message to your WhatsApp"
-                    >
-                      <i className="bi bi-send-fill" style={{ fontSize: '0.75rem' }}></i>
-                      <span>Quick Test</span>
-                    </button>
-
-                    <Link
-                      to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`}
-                      className="mt-btn-studio"
-                      title="Open full template studio & parameters"
-                    >
-                      <i className="bi bi-sliders"></i>
-                      <span>Studio</span>
-                    </Link>
-
-                    <div className="dropdown">
-                      <button
-                        type="button"
-                        className="mt-btn-more"
-                        data-bs-toggle="dropdown"
-                        title="More options"
-                      >
-                        <i className="bi bi-three-dots-vertical"></i>
-                      </button>
-                      <ul className="dropdown-menu dropdown-menu-end shadow-sm">
-                        <li>
-                          <button className="dropdown-item small" onClick={() => handleCheckLiveStatus(tpl)}>
-                            <i className="bi bi-arrow-clockwise me-2 text-primary"></i>Check Live Meta Status
-                          </button>
-                        </li>
-                        {tpl.meta_template_id && (
-                          <li>
-                            <button className="dropdown-item small" onClick={() => copyToClipboard(tpl.meta_template_id, tpl.id)}>
-                              <i className="bi bi-clipboard me-2 text-secondary"></i>Copy Meta ID
-                            </button>
-                          </li>
-                        )}
-                        <li>
-                          <button className="dropdown-item small" onClick={() => copyToClipboard(tpl.name, `name-${tpl.id}`)}>
-                            <i className="bi bi-fonts me-2 text-secondary"></i>Copy Template Name
-                          </button>
-                        </li>
-                        {canDelete && (
-                          <>
-                            <li><hr className="dropdown-divider" /></li>
-                            <li>
-                              <button className="dropdown-item small text-danger" onClick={() => handleDeleteTemplate(tpl)}>
-                                <i className="bi bi-trash me-2"></i>Delete Template
-                              </button>
-                            </li>
-                          </>
-                        )}
-                      </ul>
-                    </div>
+                    ))}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        ) : (
-          /* TABLE VIEW */
-          <div className="table-responsive templates-table shadow-xs">
-            <table className="table table-hover align-middle mb-0">
-              <thead>
-                <tr>
-                  <th>Template Name</th>
-                  <th>Category</th>
-                  <th>Language</th>
-                  <th>Target Account</th>
-                  <th>Meta Status</th>
-                  <th>Meta Template ID</th>
-                  <th className="text-end">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {templates.map(tpl => {
-                  const statusClass = tpl.status === 'APPROVED' ? 'badge-approved' :
-                    tpl.status === 'PENDING' ? 'badge-pending' :
-                      tpl.status === 'REJECTED' ? 'badge-rejected' : 'badge-paused';
-
-                  const catClass = tpl.category === 'MARKETING' ? 'badge-category-marketing' :
-                    tpl.category === 'UTILITY' ? 'badge-category-utility' : 'badge-category-auth';
-
-                  const acc = accounts.find(a => a.id === tpl.whatsapp_account_id);
-
-                  return (
-                    <tr key={tpl.id}>
-                      <td>
-                        <Link to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`} className="fw-bold text-dark text-decoration-none font-monospace">
-                          {tpl.name}
-                        </Link>
-                      </td>
-                      <td>
-                        <span className={`badge-category ${catClass}`}>
-                          {tpl.category || 'MARKETING'}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="badge bg-light text-secondary border small">{tpl.language}</span>
-                      </td>
-                      <td>
-                        {acc ? (
-                          <span className="small text-muted d-flex align-items-center gap-1">
-                            <i className="bi bi-whatsapp text-success"></i>
-                            {acc.account_name}
-                          </span>
-                        ) : (
-                          <span className="text-muted small">—</span>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`badge-status ${statusClass}`}>
-                          <span className="status-dot"></span>
-                          <span>{tpl.status}</span>
-                        </span>
-                      </td>
-                      <td>
-                        {tpl.meta_template_id ? (
-                          <code className="text-muted small">{tpl.meta_template_id}</code>
-                        ) : (
-                          <span className="text-muted small">—</span>
-                        )}
-                      </td>
-                      <td className="text-end">
-                        <div className="d-flex align-items-center justify-content-end gap-1">
-                          <button
-                            onClick={() => handleOpenQuickTest(tpl)}
-                            className="btn btn-sm btn-success py-1 px-2"
-                            title="Quick Test Send"
-                          >
-                            <i className="bi bi-send-fill me-1"></i> Test
-                          </button>
-                          <Link
-                            to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`}
-                            className="btn btn-sm btn-outline-secondary py-1 px-2"
-                            title="Open Details & Studio"
-                          >
-                            <i className="bi bi-sliders me-1"></i> Studio
-                          </Link>
-                          <button
-                            onClick={() => handleCheckLiveStatus(tpl)}
-                            className="btn btn-sm btn-outline-primary py-1 px-2"
-                            title="Check Live Status"
-                          >
-                            <i className="bi bi-arrow-clockwise"></i>
-                          </button>
-                          {canDelete && (
-                            <button
-                              onClick={() => handleDeleteTemplate(tpl)}
-                              className="btn btn-sm btn-outline-danger py-1 px-2"
-                              title="Delete Template"
-                            >
-                              <i className="bi bi-trash"></i>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+              </div>
+            </div>
           </div>
         )}
 
