@@ -1,31 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { encodeHashId } from '../utils/hashId';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid
-} from 'recharts';
 import api from '../services/api';
-import '../styles/dashboard.css';
-import '../styles/analytics.css';
 
 export default function ContactReports() {
   const [contacts, setContacts] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [stats, setStats] = useState({
     total: 0,
     optedIn: 0,
     unsubscribed: 0,
     suppressed: 0
   });
-  const [growthData, setGrowthData] = useState([]);
   const [pagination, setPagination] = useState({
     total: 0,
     page: 1,
@@ -34,11 +20,15 @@ export default function ContactReports() {
   });
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [groupFilter, setGroupFilter] = useState('all');
   const [optInFilter, setOptInFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [leadStatusFilter, setLeadStatusFilter] = useState('all');
+  const [responseFilter, setResponseFilter] = useState('all');
+  const [timeFilter, setTimeFilter] = useState('all');
+  const [sortField, setSortField] = useState('created_at');
+  const [sortDir, setSortDir] = useState('desc');
   const [toastMsg, setToastMsg] = useState(null);
 
   const showToast = (type, text) => {
@@ -46,16 +36,23 @@ export default function ContactReports() {
     setTimeout(() => setToastMsg(null), 4000);
   };
 
-  const fetchContactReports = async (page = 1, isManual = false) => {
+  const fetchGroups = async () => {
     try {
-      if (isManual) setRefreshing(true);
-      setLoading(true);
+      const res = await api.get('/contact-groups');
+      if (res.data?.success) {
+        setGroups(res.data.data || []);
+      }
+    } catch (_) {}
+  };
 
+  const fetchContactReports = async (page = 1) => {
+    try {
+      setLoading(true);
       const params = {
         page,
         limit: 25,
         search: searchTerm.trim() || undefined,
-        status: statusFilter !== 'all' ? statusFilter : undefined
+        groupId: groupFilter !== 'all' ? groupFilter : undefined
       };
 
       if (optInFilter === 'opted_in') {
@@ -67,39 +64,25 @@ export default function ContactReports() {
       const res = await api.get('/contacts', { params });
       if (res.data?.success) {
         setContacts(res.data.contacts || []);
-        if (res.data.stats) {
-          setStats(res.data.stats);
-        }
-        if (res.data.pagination) {
-          setPagination(res.data.pagination);
-        }
-      }
-
-      // Fetch audience growth trend from DB analytics
-      try {
-        const dashRes = await api.get('/analytics/dashboard', { params: { timeRange: 'Last 30 Days' } });
-        if (dashRes.data?.success && Array.isArray(dashRes.data.data?.contactGrowth)) {
-          setGrowthData(dashRes.data.data.contactGrowth);
-        }
-      } catch (_) {}
-
-      if (isManual) {
-        showToast('success', 'Contact reports refreshed from database.');
+        if (res.data.stats) setStats(res.data.stats);
+        if (res.data.pagination) setPagination(res.data.pagination);
       }
     } catch (err) {
       console.error('[ContactReports] Error loading reports from DB:', err);
       showToast('danger', 'Failed to load contact reports from database.');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   };
 
   useEffect(() => {
-    fetchContactReports(1);
-  }, [optInFilter, statusFilter]);
+    fetchGroups();
+  }, []);
 
-  // Debounced search
+  useEffect(() => {
+    fetchContactReports(1);
+  }, [optInFilter, groupFilter]);
+
   useEffect(() => {
     const handler = setTimeout(() => {
       fetchContactReports(1);
@@ -107,31 +90,36 @@ export default function ContactReports() {
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
-  const handleExportCsv = async () => {
+  const handleExport = async (format = 'csv') => {
     try {
       setExporting(true);
-      const params = { format: 'csv' };
+      const params = { format };
+      if (groupFilter !== 'all') params.groupId = groupFilter;
       if (optInFilter === 'opted_in') params.optedIn = '1';
       if (optInFilter === 'opted_out') params.optedIn = '0';
-      if (statusFilter !== 'all') params.status = statusFilter;
 
       const res = await api.get('/contacts/export', {
         params,
         responseType: 'blob'
       });
 
-      const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
+      const isExcel = format === 'excel';
+      const blob = new Blob([res.data], {
+        type: isExcel
+          ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          : 'text/csv;charset=utf-8;'
+      });
       const downloadUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = downloadUrl;
       const dateStr = new Date().toISOString().slice(0, 10);
-      link.setAttribute('download', `contact_reports_${dateStr}.csv`);
+      link.setAttribute('download', `contact_reports_${dateStr}.${isExcel ? 'xlsx' : 'csv'}`);
       document.body.appendChild(link);
       link.click();
       link.parentNode.removeChild(link);
       window.URL.revokeObjectURL(downloadUrl);
 
-      showToast('success', `Exported contact reports successfully.`);
+      showToast('success', `Exported contact report as ${isExcel ? 'Excel' : 'CSV'}.`);
     } catch (err) {
       console.error('[ContactReports] Export failed:', err);
       showToast('danger', 'Failed to export contact reports.');
@@ -140,20 +128,110 @@ export default function ContactReports() {
     }
   };
 
-  const optInRate = stats.total > 0 ? Number(((stats.optedIn / stats.total) * 100).toFixed(1)) : 0;
-  const reachableCount = Math.max(0, stats.optedIn - (stats.suppressed - stats.unsubscribed));
-  const reachableRate = stats.total > 0 ? Number(((reachableCount / stats.total) * 100).toFixed(1)) : 0;
+  const handleSort = (field) => {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir('desc');
+    }
+  };
 
-  const pendingCount = Math.max(0, stats.total - stats.optedIn - stats.unsubscribed);
-  const pieData = [
-    { name: 'WhatsApp Opted-In', value: stats.optedIn, color: '#10b981' },
-    { name: 'Opted-Out', value: stats.unsubscribed, color: '#ef4444' },
-    { name: 'Pending / Inactive', value: pendingCount, color: '#f59e0b' }
-  ].filter(item => item.value > 0);
+  const getCustom = (c) => {
+    if (!c?.custom_fields) return {};
+    if (typeof c.custom_fields === 'string') {
+      try { return JSON.parse(c.custom_fields); } catch (_) { return {}; }
+    }
+    return c.custom_fields;
+  };
+
+  const filteredContacts = useMemo(() => {
+    const now = Date.now();
+    return contacts.filter((c) => {
+      const cf = getCustom(c);
+      const leadStatus = cf.lead_status || '';
+      if (leadStatusFilter !== 'all' && leadStatus.toLowerCase() !== leadStatusFilter.toLowerCase()) {
+        return false;
+      }
+      const campCount = Array.isArray(c.campaign_names) ? c.campaign_names.length : 0;
+      if (responseFilter === 'replied' && campCount === 0 && !leadStatus) return false;
+      if (responseFilter === 'none' && (campCount > 0 || leadStatus)) return false;
+
+      if (timeFilter !== 'all' && c.created_at) {
+        const createdMs = new Date(c.created_at).getTime();
+        const daysMs = timeFilter === 'today' ? 86400000 : timeFilter === '7d' ? 7 * 86400000 : 30 * 86400000;
+        if (now - createdMs > daysMs) return false;
+      }
+      return true;
+    });
+  }, [contacts, leadStatusFilter, responseFilter, timeFilter]);
+
+  const sortedContacts = useMemo(() => {
+    const arr = [...filteredContacts];
+    arr.sort((a, b) => {
+      if (sortField === 'name') {
+        const na = String(a.name || '').toLowerCase();
+        const nb = String(b.name || '').toLowerCase();
+        return sortDir === 'asc' ? na.localeCompare(nb) : nb.localeCompare(na);
+      }
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return sortDir === 'asc' ? ta - tb : tb - ta;
+    });
+    return arr;
+  }, [filteredContacts, sortField, sortDir]);
+
+  const invalidCount = Math.max(0, Number(stats.suppressed || 0) - Number(stats.unsubscribed || 0));
+
+  const renderTintedKpi = (label, value, icon, borderColor, bgColor, iconBg, iconColor) => (
+    <div
+      className="rounded-3 p-3 d-flex align-items-center gap-3 h-100"
+      style={{
+        backgroundColor: bgColor,
+        border: `1px solid ${borderColor}30`,
+        borderLeft: `3px solid ${borderColor}`
+      }}
+    >
+      <div
+        className="d-flex align-items-center justify-content-center flex-shrink-0"
+        style={{
+          width: '36px',
+          height: '36px',
+          borderRadius: '50%',
+          backgroundColor: iconBg,
+          color: iconColor,
+          fontSize: '15px'
+        }}
+      >
+        <i className={`bi ${icon}`}></i>
+      </div>
+      <div>
+        <div className="fw-bold text-dark" style={{ fontSize: '20px', lineHeight: 1.15 }}>
+          {value}
+        </div>
+        <div className="text-muted" style={{ fontSize: '11.5px' }}>
+          {label}
+        </div>
+      </div>
+    </div>
+  );
+
+  const formatDateTime = (val) => {
+    if (!val) return '—';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
+  };
 
   return (
-    <div className="contact-groups-page pb-5">
-      {/* Toast Alert */}
+    <div className="container-fluid py-2 pb-5">
       {toastMsg && (
         <div
           className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm position-fixed top-0 end-0 m-3 z-3`}
@@ -168,403 +246,314 @@ export default function ContactReports() {
         </div>
       )}
 
-      <div className="cg-page-container">
-        {/* Top Hero Banner (Exact match with Organize Your Contacts) */}
-        <div className="cg-hero-banner">
-          <div className="cg-hero-left">
-            <div className="cg-hero-icon">
-              <i className="bi bi-person-lines-fill"></i>
-            </div>
-            <div>
-              <h1 className="cg-hero-title">Contact Reports</h1>
-              <p className="cg-hero-subtitle">
-                Audience opt-in analytics, WhatsApp reachability, and subscriber database reports.
-              </p>
-            </div>
-          </div>
+      {/* Top 5 KPI Cards */}
+      <div className="row row-cols-2 row-cols-md-3 row-cols-lg-5 g-3 mb-4">
+        <div className="col">
+          {renderTintedKpi('Total Contacts', Number(stats.total || 0).toLocaleString(), 'bi-people', '#06b6d4', '#ecfeff', '#cffafe', '#0891b2')}
+        </div>
+        <div className="col">
+          {renderTintedKpi('Active Contacts', Number(stats.optedIn || 0).toLocaleString(), 'bi-check-circle', '#22c55e', '#f0fdf4', '#dcfce7', '#16a34a')}
+        </div>
+        <div className="col">
+          {renderTintedKpi('Invalid Contacts', invalidCount.toLocaleString(), 'bi-exclamation-triangle', '#ef4444', '#fef2f2', '#fee2e2', '#dc2626')}
+        </div>
+        <div className="col">
+          {renderTintedKpi('Opted Out', Number(stats.unsubscribed || 0).toLocaleString(), 'bi-slash-circle', '#f97316', '#fff7ed', '#ffedd5', '#ea580c')}
+        </div>
+        <div className="col">
+          {renderTintedKpi('Contact Groups', groups.length.toLocaleString(), 'bi-tags', '#a855f7', '#faf5ff', '#f3e8ff', '#9333ea')}
+        </div>
+      </div>
 
-          <div className="cg-hero-actions">
-            <select
-              className="cg-hero-select"
-              value={optInFilter}
-              onChange={(e) => setOptInFilter(e.target.value)}
-            >
-              <option value="all">All Consent</option>
-              <option value="opted_in">WhatsApp Opted-In</option>
-              <option value="opted_out">Opted-Out / Suppressed</option>
-            </select>
+      {/* Main Contact Report Card */}
+      <div className="bg-white rounded-4 border p-4 shadow-sm">
+        <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
+          <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+            Contact Report
+          </h2>
 
+          <div className="d-flex align-items-center gap-2">
             <button
               type="button"
-              onClick={() => fetchContactReports(pagination.page, true)}
-              disabled={refreshing}
-              className="cg-hero-btn-refresh"
-              title="Refresh reports from database"
+              onClick={() => handleExport('csv')}
+              disabled={exporting}
+              className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+              style={{
+                borderRadius: '8px',
+                border: '1px solid #86efac',
+                backgroundColor: '#ffffff',
+                color: '#16a34a',
+                fontSize: '13px'
+              }}
             >
-              <i className={`bi bi-arrow-clockwise ${refreshing ? 'spin' : ''}`}></i>
-              <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+              <i className="bi bi-download"></i>
+              <span>Export CSV</span>
             </button>
-
             <button
               type="button"
-              onClick={handleExportCsv}
-              disabled={exporting || stats.total === 0}
-              className="cg-hero-btn-create"
-              title="Export Contacts Report as CSV"
+              onClick={() => handleExport('excel')}
+              disabled={exporting}
+              className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+              style={{
+                borderRadius: '8px',
+                border: '1px solid #86efac',
+                backgroundColor: '#ffffff',
+                color: '#16a34a',
+                fontSize: '13px'
+              }}
             >
-              {exporting ? (
-                <span className="spinner-border spinner-border-sm me-1" role="status"></span>
-              ) : (
-                <i className="bi bi-download"></i>
-              )}
-              <span>Export Report</span>
+              <i className="bi bi-file-earmark-excel"></i>
+              <span>Export Excel</span>
             </button>
           </div>
         </div>
 
-        {/* 3 Stats Cards Row (Exact match with Organize Your Contacts) */}
-        <div className="cg-stats-grid">
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-blue">
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Total Audience</div>
-              <div className="cg-stat-value">{stats.total.toLocaleString()}</div>
-            </div>
+        {/* Filter Row */}
+        <div className="d-flex flex-wrap gap-2 mb-4 align-items-center">
+          <div className="position-relative" style={{ minWidth: '200px', maxWidth: '230px', flex: '1 1 200px' }}>
+            <i
+              className="bi bi-search text-muted position-absolute"
+              style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
+            ></i>
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              style={{ paddingLeft: '32px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+              placeholder="Search name or phone"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
           </div>
 
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-green">
-              <i className="bi bi-patch-check-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">WhatsApp Opted-In</div>
-              <div className="cg-stat-value text-green">
-                {stats.optedIn.toLocaleString()} <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>({optInRate}%)</span>
-              </div>
-            </div>
-          </div>
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '125px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={groupFilter}
+            onChange={(e) => setGroupFilter(e.target.value)}
+          >
+            <option value="all">All Groups</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
 
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-cyan">
-              <i className="bi bi-send-check-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Broadcast Reachable</div>
-              <div className="cg-stat-value" style={{ color: '#0284c7' }}>
-                {reachableCount.toLocaleString()} <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>({reachableRate}%)</span>
-              </div>
-            </div>
-          </div>
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '125px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={optInFilter}
+            onChange={(e) => setOptInFilter(e.target.value)}
+          >
+            <option value="all">All Contacts</option>
+            <option value="opted_in">Opted In</option>
+            <option value="opted_out">Opted Out</option>
+          </select>
+
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '145px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={leadStatusFilter}
+            onChange={(e) => setLeadStatusFilter(e.target.value)}
+          >
+            <option value="all">Any Lead Status</option>
+            <option value="New Lead">New Lead</option>
+            <option value="Interested">Interested</option>
+            <option value="Callback Requested">Callback Requested</option>
+            <option value="Grey Lead">Grey Lead</option>
+            <option value="Qualified">Qualified</option>
+            <option value="Converted">Converted</option>
+            <option value="Lost">Lost</option>
+          </select>
+
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '135px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={responseFilter}
+            onChange={(e) => setResponseFilter(e.target.value)}
+          >
+            <option value="all">Any Response</option>
+            <option value="replied">Has Engagement</option>
+            <option value="none">No Engagement</option>
+          </select>
+
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '115px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={timeFilter}
+            onChange={(e) => setTimeFilter(e.target.value)}
+          >
+            <option value="all">All Time</option>
+            <option value="today">Today</option>
+            <option value="7d">Last 7 Days</option>
+            <option value="30d">Last 30 Days</option>
+          </select>
         </div>
 
-        {/* Graph & Pie Chart Row */}
-        <div className="row g-4 cg-chart-row">
-          <div className="col-12 col-lg-8">
-            <div className="cg-chart-card">
-              <div className="cg-chart-card-header">
-                <h3 className="cg-chart-card-title">
-                  <i className="bi bi-graph-up"></i>
-                  <span>Audience Growth & Acquisition Trend</span>
-                </h3>
-                <div className="cg-chart-legend">
-                  <span className="cg-chart-legend-item">
-                    <span className="cg-chart-legend-dot" style={{ background: '#7c3aed' }}></span>
-                    <span>Total Contacts: <strong>{stats.total.toLocaleString()}</strong></span>
-                  </span>
-                </div>
-              </div>
-              <div style={{ width: '100%', height: 260 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart
-                    data={growthData.length > 0 ? growthData : [{ date: 'Active Contacts', contacts: stats.total }]}
-                    margin={{ top: 10, right: 10, left: -20, bottom: 20 }}
-                  >
-                    <defs>
-                      <linearGradient id="contactGrowthGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.4} />
-                        <stop offset="95%" stopColor="#7c3aed" stopOpacity={0.0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 11 }} />
-                    <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }} />
-                    <Area
-                      type="monotone"
-                      dataKey="contacts"
-                      stroke="#7c3aed"
-                      strokeWidth={2.5}
-                      fillOpacity={1}
-                      fill="url(#contactGrowthGrad)"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
-
-          <div className="col-12 col-lg-4">
-            <div className="cg-chart-card">
-              <div className="cg-chart-card-header">
-                <h3 className="cg-chart-card-title">
-                  <i className="bi bi-pie-chart-fill"></i>
-                  <span>Consent & Reachability Breakdown</span>
-                </h3>
-              </div>
-              {pieData.length === 0 ? (
-                <div className="text-center py-5 text-muted my-auto">
-                  <i className="bi bi-pie-chart fs-1 text-secondary d-block mb-1"></i>
-                  <div className="small">No contact consent records to display.</div>
-                </div>
+        {/* Table */}
+        <div className="table-responsive">
+          <table className="table align-middle mb-0" style={{ fontSize: '13px' }}>
+            <thead>
+              <tr style={{ backgroundColor: '#f9fafb' }}>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ cursor: 'pointer' }} onClick={() => handleSort('name')}>
+                  Contact Name <i className="bi bi-arrow-down-up text-muted" style={{ fontSize: '11px' }}></i>
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom">Phone Number</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Group</th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ cursor: 'pointer' }} onClick={() => handleSort('created_at')}>
+                  Imported On <i className="bi bi-arrow-down-up text-muted" style={{ fontSize: '11px' }}></i>
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom">Total Campaigns</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Last Broadcast</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Lead Status</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Opt-In Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan="8" className="text-center py-5">
+                    <div className="spinner-border text-success" role="status"></div>
+                    <div className="text-muted small mt-2">Loading contact report...</div>
+                  </td>
+                </tr>
+              ) : sortedContacts.length === 0 ? (
+                <tr>
+                  <td colSpan="8" className="text-center py-5 text-muted">
+                    No contacts found matching your filters.
+                  </td>
+                </tr>
               ) : (
-                <>
-                  <div style={{ width: '100%', height: 190 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={pieData}
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={50}
-                          outerRadius={75}
-                          paddingAngle={4}
-                          dataKey="value"
+                sortedContacts.map((c) => {
+                  const cf = getCustom(c);
+                  const groupName = c.groups?.[0]?.name || '—';
+                  const campCount = Array.isArray(c.campaign_names) ? c.campaign_names.length : 0;
+                  const lastBroadcast = cf.last_broadcast_at ? formatDateTime(cf.last_broadcast_at) : '—';
+                  const leadStatus = cf.lead_status || '';
+                  const isOptedIn = Boolean(c.is_opted_in);
+
+                  const leadBadgeBg =
+                    leadStatus.toLowerCase() === 'interested' || leadStatus.toLowerCase() === 'qualified' || leadStatus.toLowerCase() === 'converted'
+                      ? '#22c55e'
+                      : leadStatus.toLowerCase() === 'callback requested'
+                      ? '#ea580c'
+                      : leadStatus.toLowerCase() === 'grey lead'
+                      ? '#9ca3af'
+                      : '#2563eb';
+
+                  return (
+                    <tr key={c.id}>
+                      <td className="py-3">
+                        <Link
+                          to={`/contacts/${c.hash_id || encodeHashId(c.id)}`}
+                          className="fw-medium text-dark text-decoration-none"
                         >
-                          {pieData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="d-flex justify-content-center flex-wrap gap-2 small text-secondary mt-1">
-                    {pieData.map((item) => (
-                      <span key={item.name} className="d-flex align-items-center gap-1">
-                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: item.color }}></span>
-                        <span>{item.name}: <strong>{item.value.toLocaleString()}</strong></span>
-                      </span>
-                    ))}
-                  </div>
-                </>
+                          {c.name || 'Anonymous'}
+                        </Link>
+                      </td>
+                      <td className="py-3 text-dark">{String(c.phone || '').replace(/^\+/, '')}</td>
+                      <td className="py-3 text-dark">{groupName}</td>
+                      <td className="py-3 text-secondary" style={{ whiteSpace: 'nowrap' }}>
+                        {formatDateTime(c.created_at)}
+                      </td>
+                      <td className="py-3 text-dark">{campCount}</td>
+                      <td className="py-3 text-secondary" style={{ whiteSpace: 'nowrap' }}>
+                        {lastBroadcast}
+                      </td>
+                      <td className="py-3">
+                        {leadStatus ? (
+                          <span
+                            className="badge fw-semibold px-2 py-1"
+                            style={{
+                              backgroundColor: leadBadgeBg,
+                              color: '#ffffff',
+                              borderRadius: '6px',
+                              fontSize: '11.5px'
+                            }}
+                          >
+                            {leadStatus}
+                          </span>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                      <td className="py-3">
+                        <span
+                          className="badge fw-semibold px-2 py-1"
+                          style={{
+                            backgroundColor: isOptedIn ? '#22c55e' : '#ef4444',
+                            color: '#ffffff',
+                            borderRadius: '6px',
+                            fontSize: '11.5px'
+                          }}
+                        >
+                          {isOptedIn ? 'Opted In' : 'Opted Out'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
-            </div>
-          </div>
+            </tbody>
+          </table>
         </div>
 
-        {/* Main Content Card Container (Exact match with Organize Your Contacts) */}
-        <div className="cg-card">
-          <div className="cg-card-header">
-            <h2 className="cg-card-title">
-              All Contact Records ({pagination.total})
-            </h2>
-
-            <div className="cg-search-box">
-              <i className="bi bi-search cg-search-icon"></i>
-              <input
-                type="text"
-                className="form-control cg-search-input"
-                placeholder="Search by name, phone, email..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
+        {/* Pagination */}
+        {pagination.totalPages > 1 && (
+          <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-3">
+            <div className="text-muted small">
+              Page {pagination.page} of {pagination.totalPages} ({pagination.total} contacts)
+            </div>
+            <div className="d-flex align-items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={pagination.page <= 1 || loading}
+                onClick={() => fetchContactReports(1)}
+              >
+                &laquo;
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={pagination.page <= 1 || loading}
+                onClick={() => fetchContactReports(pagination.page - 1)}
+              >
+                &lsaquo;
+              </button>
+              <span
+                className="d-inline-flex align-items-center justify-content-center"
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  backgroundColor: '#ecfdf5',
+                  color: '#16a34a',
+                  fontWeight: 700,
+                  fontSize: '13px'
+                }}
+              >
+                {pagination.page}
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={pagination.page >= pagination.totalPages || loading}
+                onClick={() => fetchContactReports(pagination.page + 1)}
+              >
+                &rsaquo;
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={pagination.page >= pagination.totalPages || loading}
+                onClick={() => fetchContactReports(pagination.totalPages)}
+              >
+                &raquo;
+              </button>
             </div>
           </div>
-
-          <div className="cg-card-body pt-2">
-            {loading ? (
-              <div className="text-center py-5">
-                <div className="spinner-border text-primary" role="status"></div>
-                <div className="text-secondary small mt-2">Loading contact reports from database...</div>
-              </div>
-            ) : contacts.length === 0 ? (
-              <div className="cg-empty-state-box">
-                <div className="cg-empty-icon-wrap">
-                  <i className="bi bi-people"></i>
-                </div>
-                <h5 className="cg-empty-title">No Contact Records Found</h5>
-                <p className="cg-empty-desc">
-                  {searchTerm || optInFilter !== 'all'
-                    ? 'No contacts matched your search or consent filter.'
-                    : 'Add contacts or import a CSV file to generate subscriber audience reports.'}
-                </p>
-                <Link to="/imports" className="cg-hero-btn-create text-decoration-none">
-                  <i className="bi bi-plus-lg me-1"></i> Import Contacts CSV
-                </Link>
-              </div>
-            ) : (
-              <>
-                <div className="cg-report-table-container">
-                  <table className="cg-report-table">
-                    <thead>
-                      <tr>
-                        <th>Contact Name & Phone</th>
-                        <th>WhatsApp Consent</th>
-                        <th>Status</th>
-                        <th>Tags</th>
-                        <th>Created Date</th>
-                        <th className="text-end">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {contacts.map((c) => {
-                        const isOptedIn = Boolean(c.is_opted_in === 1 || c.is_opted_in === true);
-                        const initials = (c.name || 'C')
-                          .split(' ')
-                          .map((n) => n[0])
-                          .join('')
-                          .toUpperCase()
-                          .slice(0, 2);
-
-                        const formattedDate = c.created_at
-                          ? new Date(c.created_at).toLocaleDateString('en-GB', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric'
-                            })
-                          : '—';
-
-                        const tagsList = Array.isArray(c.tags) ? c.tags : [];
-
-                        return (
-                          <tr key={c.id}>
-                            <td>
-                              <div className="d-flex align-items-center gap-3">
-                                <div
-                                  style={{
-                                    width: 38,
-                                    height: 38,
-                                    borderRadius: '50%',
-                                    background: '#f5f0ff',
-                                    color: '#7c3aed',
-                                    fontWeight: 700,
-                                    fontSize: '0.82rem',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    flexShrink: 0
-                                  }}
-                                >
-                                  {initials}
-                                </div>
-                                <div>
-                                  <div className="fw-bold text-dark">{c.name || 'Unnamed Contact'}</div>
-                                  <div className="text-muted small d-flex align-items-center gap-2">
-                                    <span>
-                                      <i className="bi bi-telephone me-1 text-primary"></i>
-                                      {c.phone}
-                                    </span>
-                                    {c.email && (
-                                      <span>
-                                        <i className="bi bi-envelope me-1"></i>
-                                        {c.email}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-                            <td>
-                              {isOptedIn ? (
-                                <span className="analytics-badge-status completed">
-                                  <i className="bi bi-check-circle-fill"></i>
-                                  <span>Opted In</span>
-                                </span>
-                              ) : (
-                                <span className="analytics-badge-status failed">
-                                  <i className="bi bi-x-circle-fill"></i>
-                                  <span>Opted Out</span>
-                                </span>
-                              )}
-                            </td>
-                            <td>
-                              <span
-                                className="badge bg-light text-dark border px-2 py-1"
-                                style={{ fontSize: '0.78rem' }}
-                              >
-                                {c.status || 'Active'}
-                              </span>
-                            </td>
-                            <td>
-                              {tagsList.length === 0 ? (
-                                <span className="text-muted small">—</span>
-                              ) : (
-                                <div className="d-flex flex-wrap gap-1">
-                                  {tagsList.slice(0, 3).map((t, idx) => (
-                                    <span
-                                      key={t.id || idx}
-                                      className="badge px-2 py-1"
-                                      style={{
-                                        background: '#f1f5f9',
-                                        color: '#334155',
-                                        border: '1px solid #e2e8f0',
-                                        fontSize: '0.74rem'
-                                      }}
-                                    >
-                                      {t.name}
-                                    </span>
-                                  ))}
-                                  {tagsList.length > 3 && (
-                                    <span className="badge bg-light text-secondary border px-1" style={{ fontSize: '0.7rem' }}>
-                                      +{tagsList.length - 3}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-                            <td className="text-muted small">{formattedDate}</td>
-                            <td className="text-end">
-                              <Link
-                                to={`/contacts/${c.hash_id || encodeHashId(c.id)}`}
-                                className="btn btn-sm btn-outline-secondary"
-                                title="View Contact Details"
-                                style={{ borderRadius: 8, padding: '0.35rem 0.65rem' }}
-                              >
-                                <i className="bi bi-eye"></i>
-                              </Link>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Pagination Controls */}
-                {pagination.totalPages > 1 && (
-                  <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-3 border-top mt-3">
-                    <div className="small text-muted">
-                      Showing page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong> ({pagination.total} total contacts)
-                    </div>
-                    <div className="d-flex gap-2">
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-secondary"
-                        disabled={pagination.page <= 1}
-                        onClick={() => fetchContactReports(pagination.page - 1)}
-                        style={{ borderRadius: 8 }}
-                      >
-                        <i className="bi bi-chevron-left me-1"></i> Previous
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-secondary"
-                        disabled={pagination.page >= pagination.totalPages}
-                        onClick={() => fetchContactReports(pagination.page + 1)}
-                        style={{ borderRadius: 8 }}
-                      >
-                        Next <i className="bi bi-chevron-right ms-1"></i>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-
+        )}
       </div>
     </div>
   );
