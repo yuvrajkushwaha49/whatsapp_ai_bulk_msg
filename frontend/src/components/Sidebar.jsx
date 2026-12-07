@@ -58,7 +58,7 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
     }
   };
 
-  // Dedicated routes & query states so items don't collide
+  // Dedicated routes & query states matching Owner Panel Sidebar reference
   const navSections = [
     {
       heading: 'HOME',
@@ -69,13 +69,13 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
     {
       heading: 'WHATSAPP',
       items: [
-        // { to: '/whatsapp?tab=connect', label: 'Connect', icon: 'bi-link-45deg' },
+        { to: '/whatsapp?tab=connect', label: 'Connect', icon: 'bi-link-45deg' },
         { to: '/whatsapp', label: 'Connected Numbers', icon: 'bi-telephone' },
-        { to: '/settings?tab=profile', label: 'Business Profile', icon: 'bi-card-image' },
+        { to: '/settings?tab=profile', label: 'Business Profile', icon: 'bi-person-vcard' },
         { to: '/templates', label: 'Templates', icon: 'bi-file-earmark-text' },
-        ...(canManageButtons ? [{ to: '/interactive-buttons', label: 'Interactive Buttons', icon: 'bi-grid' }] : [])
-        // { to: '/whatsapp?tab=health', label: 'Health', icon: 'bi-heart' }
-        // { to: '/admin/meta', label: 'Webhook Status', icon: 'bi-lightning-charge' }
+        ...(canManageButtons ? [{ to: '/interactive-buttons', label: 'Interactive Buttons', icon: 'bi-grid' }] : []),
+        { to: '/whatsapp?tab=health', label: 'Health', icon: 'bi-heart' },
+        { to: '/whatsapp?tab=webhooks', label: 'Webhook Status', icon: 'bi-lightning-charge' }
       ]
     },
     {
@@ -90,30 +90,22 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
       ]
     },
     {
-      heading: 'AUTOMATION',
-      items: [
-        { to: '/automations', label: 'Automations', icon: 'bi-robot' }
-      ]
-    },
-    {
-      heading: 'CATALOGUE & PRODUCTS',
-      items: [
-        { to: '/products', label: 'Product Library', icon: 'bi-box-seam' },
-        { to: '/products?tab=categories', label: 'Categories', icon: 'bi-grid-3x3-gap' }
-      ]
-    },
-    /*
-    {
       heading: 'LEADS',
       items: [
         { to: '/contacts?view=leads', label: 'Lead Manager', icon: 'bi-briefcase' }
       ]
     },
-    */
+    {
+      heading: 'AUTOMATION',
+      items: [
+        { to: '/automations', label: 'Automations', icon: 'bi-diagram-3' },
+        { to: '/products', label: 'Product library', icon: 'bi-bag' }
+      ]
+    },
     {
       heading: 'CONTACTS',
       items: [
-        { to: '/contacts', label: 'All Contacts', icon: 'bi-person-lines-fill' },
+        { to: '/contacts', label: 'All Contacts', icon: 'bi-person' },
         { to: '/imports', label: 'Import CSV', icon: 'bi-upload' },
         { to: '/export', label: 'Export', icon: 'bi-download' },
         { to: '/contacts/groups', label: 'Contact Groups', icon: 'bi-people' },
@@ -133,14 +125,14 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
       heading: 'REPORTS',
       items: [
         { to: '/campaign-reports', label: 'Campaign Report', icon: 'bi-send' },
-        { to: '/message-reports', label: 'Message Report', icon: 'bi-chat-square-dots' },
+        { to: '/message-reports', label: 'Message Report', icon: 'bi-chat-left-text' },
         { to: '/contact-reports', label: 'Contact Report', icon: 'bi-person-lines-fill' }
       ]
     },
     {
       heading: 'TEAM',
       items: [
-        { to: '/team?role=lead', label: 'Team Leads', icon: 'bi-person-badge' },
+        { to: '/team?role=lead', label: 'Team Leads', icon: 'bi-person' },
         { to: '/team?role=agent', label: 'Members', icon: 'bi-people' }
       ]
     },

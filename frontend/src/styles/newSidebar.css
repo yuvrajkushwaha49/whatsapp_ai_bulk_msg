@@ -4,15 +4,18 @@
    ========================================================= */
 
 .aiveexa-sidebar {
-  width: 240px;
+  width: 244px;
   background-color: #ffffff;
-  border-right: 1px solid #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  margin: 10px 0 10px 10px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  height: calc(100vh - 64px);
+  height: calc(100vh - 84px);
   position: sticky;
-  top: 64px;
+  top: 74px;
   z-index: 1010;
   transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
@@ -20,8 +23,9 @@
 
 .aiveexa-sidebar.collapsed {
   width: 0;
+  margin: 0;
+  border: none;
   transform: translateX(-100%);
-  border-right: none;
 }
 
 @media (max-width: 991px) {
@@ -69,12 +73,12 @@
 }
 
 .aiveexa-nav-heading {
-  font-size: 0.72rem;
+  font-size: 11.5px;
   font-weight: 800;
-  color: #1e293b;
+  color: #0f172a;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  padding: 14px 18px 4px 18px;
+  padding: 14px 16px 6px 16px;
   margin: 0;
   line-height: 1.2;
 }
@@ -83,17 +87,18 @@
 .aiveexa-nav-list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .aiveexa-nav-item {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 7px 18px;
-  margin: 1px 8px;
-  border-radius: 7px;
-  font-size: 0.88rem;
+  gap: 12px;
+  padding: 8px 14px;
+  margin: 1px 10px;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  font-size: 14px;
   font-weight: 500;
   color: #475569;
   text-decoration: none;
@@ -102,8 +107,8 @@
 }
 
 .aiveexa-nav-icon {
-  font-size: 1.05rem;
-  color: #64748b;
+  font-size: 16px;
+  color: #475569;
   width: 20px;
   display: inline-flex;
   align-items: center;
@@ -148,16 +153,16 @@
   color: #1e293b;
 }
 
-/* Active State - Aiveexa Brand Purple Theme */
+/* Active State - Emerald Green Pill Outline matching Reference Design */
 .aiveexa-nav-item.active {
-  color: #7c3aed !important;
+  color: #10b981 !important;
   font-weight: 700 !important;
-  background-color: #f5f0ff !important;
-  border-left: 3.5px solid #8b5cf6 !important;
-  border-radius: 4px 8px 8px 4px !important;
-  box-shadow: 0 1px 4px rgba(139, 92, 246, 0.14);
+  background-color: #ffffff !important;
+  border: 1.5px solid #86efac !important;
+  border-radius: 10px !important;
+  box-shadow: 0 1px 3px rgba(16, 185, 129, 0.08);
 }
 
 .aiveexa-nav-item.active .aiveexa-nav-icon {
-  color: #8b5cf6 !important;
+  color: #10b981 !important;
 }
