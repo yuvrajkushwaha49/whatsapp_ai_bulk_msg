@@ -28,6 +28,7 @@ router.get('/accounts/:id', whatsappController.getAccount);
 router.get('/accounts/:id/billing-status', whatsappController.getAccountBillingStatus);
 router.put('/accounts/:id/meta-business', requireRole(['owner', 'admin', 'marketer']), whatsappController.updateAccountMetaBusiness);
 router.post('/accounts/:id/verify', requireRole(['owner', 'admin', 'marketer']), whatsappController.verifyAccount);
+router.post('/accounts/:id/register-pin', requireRole(['owner', 'admin', 'marketer']), whatsappController.registerPhoneNumberPin);
 router.post('/accounts/:id/reconnect', requireRole(['owner', 'admin', 'marketer']), whatsappController.verifyAccount);
 router.post('/accounts/:id/primary', requireRole(['owner', 'admin', 'marketer']), whatsappController.setPrimaryAccount);
 router.post('/accounts/:id/update-token', requireRole(['owner', 'admin', 'marketer']), whatsappController.updateAccountToken);

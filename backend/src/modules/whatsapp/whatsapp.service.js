@@ -663,6 +663,61 @@ export async function updateAccountMetaBusiness(businessId, accountId, { metaBus
 }
 
 /**
+ * Register a connected WhatsApp phone number with Meta Cloud API using a 6-digit two-step verification PIN
+ */
+export async function registerPhoneNumberWithPin(businessId, accountId, pin) {
+  const numBusinessId = Number(businessId);
+  const numAccountId = resolveAccountId(accountId);
+  if (!numAccountId || isNaN(numAccountId)) {
+    const err = new Error('WhatsApp Account not found or invalid identifier');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const cleanPin = String(pin || '').trim();
+  if (!/^\d{6}$/.test(cleanPin)) {
+    const err = new Error('Please enter a valid 6-digit numeric PIN.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let account = null;
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    account = store.whatsapp_accounts?.find(a => a.id === numAccountId && a.business_id === numBusinessId);
+  } else {
+    const rows = await executeQuery(
+      'SELECT * FROM whatsapp_accounts WHERE id = ? AND business_id = ? LIMIT 1',
+      [numAccountId, numBusinessId]
+    );
+    account = rows?.[0] || null;
+  }
+
+  if (!account) {
+    const err = new Error('WhatsApp Account not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const encryptedVal = account.access_token_encrypted || account.encrypted_access_token;
+  const token = encryptedVal ? decryptToken(encryptedVal) : '';
+  if (!token) {
+    const err = new Error('WhatsApp access token missing. Please reconnect this account.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const client = new MetaCloudApiClient(token, account.phone_number_id, account.waba_id);
+  const regResult = await client.registerPhoneNumber(account.phone_number_id, cleanPin);
+  return {
+    registered: true,
+    phoneNumberId: account.phone_number_id,
+    displayPhoneNumber: account.phone_number,
+    metaResponse: regResult
+  };
+}
+
+/**
  * Send Test WhatsApp Message (Direct In-Software Meta Test Messenger)
  * Sends hello_world template or custom text message to verify connectivity
  */

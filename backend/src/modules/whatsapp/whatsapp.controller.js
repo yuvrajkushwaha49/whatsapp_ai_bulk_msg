@@ -384,12 +384,22 @@ export async function updateAccountMetaBusiness(req, res, next) {
   }
 }
 
+export async function registerPhoneNumberPin(req, res, next) {
+  try {
+    const result = await whatsappService.registerPhoneNumberWithPin(req.businessId, req.params.id, req.body?.pin);
+    res.json({ success: true, message: 'Phone number registered with Meta using 6-digit PIN', data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   connect,
   listAccounts,
   getAccount,
   getAccountBillingStatus,
   updateAccountMetaBusiness,
+  registerPhoneNumberPin,
   updateAccountToken,
   listTemplates,
   getTemplate,

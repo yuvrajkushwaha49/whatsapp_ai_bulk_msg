@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 import WhatsAppConnectButton from '../components/WhatsAppConnectButton';
 import MetaSetupWizardModal from '../components/MetaSetupWizardModal';
@@ -17,6 +17,15 @@ export default function WhatsAppAccounts() {
 
   const outletContext = useOutletContext();
   const onToggleSidebar = outletContext?.onToggleSidebar;
+  const [searchParams] = useSearchParams();
+  const isConnectView = searchParams.get('tab') === 'connect';
+  const [connectInnerTab, setConnectInnerTab] = useState('meta');
+  const [testSelectedAccountId, setTestSelectedAccountId] = useState('');
+  const [testingConn, setTestingConn] = useState(false);
+  const [testConnResult, setTestConnResult] = useState(null);
+  const [pinInput, setPinInput] = useState('');
+  const [registeringPin, setRegisteringPin] = useState(false);
+  const [pinResult, setPinResult] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [syncingId, setSyncingId] = useState(null);
@@ -118,6 +127,60 @@ export default function WhatsAppAccounts() {
       setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to update Meta Business Portfolio ID' });
     } finally {
       setSavingPortfolio(false);
+    }
+  };
+
+  const handleRunConnectionTest = async () => {
+    const chosen = accounts.find((a) => String(a.id) === String(testSelectedAccountId)) || accounts.find((a) => a.is_primary) || accounts[0];
+    if (!chosen) return;
+    try {
+      setTestingConn(true);
+      setTestConnResult(null);
+      const targetId = chosen.hash_id || encodeHashId(chosen.id);
+      const res = await api.post(`/whatsapp/accounts/${targetId}/verify`);
+      if (res.data?.success) {
+        const d = res.data.data || {};
+        setTestConnResult({
+          success: d.isConnected !== false,
+          displayPhoneNumber: d.phoneNumber || chosen.phone_number || '—',
+          verifiedName: d.displayName || chosen.verified_name || chosen.display_name || '—',
+          wabaId: d.wabaId || chosen.waba_id || '—',
+          qualityRating: d.qualityRating || chosen.quality_rating || 'GREEN',
+          messagingLimitTier: d.messagingLimitTier || chosen.messaging_limit_tier || 'TIER_250',
+          status: d.status || 'CONNECTED'
+        });
+        fetchAccounts();
+      }
+    } catch (err) {
+      setTestConnResult({
+        success: false,
+        error: err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Connection test failed'
+      });
+    } finally {
+      setTestingConn(false);
+    }
+  };
+
+  const handleRegisterPin = async (e) => {
+    e.preventDefault();
+    const chosen = accounts.find((a) => String(a.id) === String(testSelectedAccountId)) || accounts.find((a) => a.is_primary) || accounts[0];
+    if (!chosen) return;
+    try {
+      setRegisteringPin(true);
+      setPinResult(null);
+      const targetId = chosen.hash_id || encodeHashId(chosen.id);
+      const res = await api.post(`/whatsapp/accounts/${targetId}/register-pin`, { pin: pinInput.trim() });
+      if (res.data?.success) {
+        setPinResult({ success: true, message: 'Phone number registered with Meta successfully! You can now send messages.' });
+        setPinInput('');
+      }
+    } catch (err) {
+      setPinResult({
+        success: false,
+        message: err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Failed to register phone number'
+      });
+    } finally {
+      setRegisteringPin(false);
     }
   };
 
@@ -466,6 +529,274 @@ export default function WhatsAppAccounts() {
         )}
         */}
 
+        {isConnectView ? (
+          <div className="row g-4 align-items-start">
+            {/* Left Column: Connect to Meta / Test Your Connection */}
+            <div className="col-12 col-lg-8">
+              <div className="bg-white rounded-4 border p-4 shadow-sm">
+                {/* Tabs */}
+                <div className="d-flex align-items-center gap-3 border-bottom mb-4">
+                  <button
+                    type="button"
+                    onClick={() => setConnectInnerTab('meta')}
+                    className={`btn btn-link text-decoration-none px-2 pb-3 pt-1 fw-semibold d-inline-flex align-items-center gap-2 rounded-0 ${
+                      connectInnerTab === 'meta' ? 'text-success border-bottom border-2 border-success' : 'text-secondary'
+                    }`}
+                    style={{ marginBottom: '-1px', fontSize: '14px' }}
+                  >
+                    <i className="bi bi-whatsapp"></i>
+                    <span>Connect to Meta</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConnectInnerTab('test')}
+                    className={`btn btn-link text-decoration-none px-2 pb-3 pt-1 fw-semibold d-inline-flex align-items-center gap-2 rounded-0 ${
+                      connectInnerTab === 'test' ? 'text-success border-bottom border-2 border-success' : 'text-secondary'
+                    }`}
+                    style={{ marginBottom: '-1px', fontSize: '14px' }}
+                  >
+                    <i className="bi bi-lightning-charge"></i>
+                    <span>Test Your Connection</span>
+                  </button>
+                </div>
+
+                {connectInnerTab === 'meta' ? (
+                  <div>
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                      <h4 className="fw-bold text-dark mb-0" style={{ fontSize: '18px' }}>
+                        Connect with Meta
+                      </h4>
+                      <span
+                        className={`badge px-2 py-1 ${accounts.length > 0 ? 'bg-success' : 'bg-secondary'}`}
+                        style={{ fontSize: '12px', borderRadius: '6px' }}
+                      >
+                        {accounts.length > 0 ? 'Configured' : 'Not Configured'}
+                      </span>
+                    </div>
+
+                    <p className="text-secondary mb-4" style={{ fontSize: '13.5px', lineHeight: 1.6 }}>
+                      Connect your WhatsApp Business Account directly through Meta. You&apos;ll sign in on Meta&apos;s side, pick or create your WhatsApp Business Account, and grant access &mdash; no manual copying of IDs or tokens required.
+                    </p>
+
+                    <div className="d-flex flex-wrap align-items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleContinueWithFacebook}
+                        className="btn btn-success fw-semibold px-3 py-2 d-inline-flex align-items-center gap-2 shadow-xs"
+                        style={{ backgroundColor: '#10b981', borderColor: '#10b981', borderRadius: '8px', fontSize: '14px' }}
+                      >
+                        <i className="bi bi-facebook"></i>
+                        <span>Connect your WhatsApp API</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowSystemUserModal(true)}
+                        className="btn btn-outline-secondary btn-sm"
+                        style={{ borderRadius: '8px' }}
+                      >
+                        <i className="bi bi-qr-code-scan me-1"></i>
+                        1-Click Multi-App Scan
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowManualModal(true)}
+                        className="btn btn-outline-secondary btn-sm"
+                        style={{ borderRadius: '8px' }}
+                      >
+                        <i className="bi bi-gear me-1"></i>
+                        Manual Setup
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-3">
+                      <h4 className="fw-bold text-dark mb-0" style={{ fontSize: '18px' }}>
+                        Test Your Connection
+                      </h4>
+                      {accounts.length > 0 && (
+                        <span className="badge bg-success" style={{ fontSize: '12px', borderRadius: '6px' }}>
+                          {accounts.length} Connected
+                        </span>
+                      )}
+                    </div>
+
+                    {accounts.length === 0 ? (
+                      <div className="alert alert-warning mb-0 small">
+                        No WhatsApp account connected yet. Switch to the <strong>Connect to Meta</strong> tab first to connect your WhatsApp Business Account.
+                      </div>
+                    ) : (
+                      <div className="d-flex flex-column gap-4">
+                        {accounts.length > 1 && (
+                          <div>
+                            <label className="form-label small fw-semibold text-dark">Select WhatsApp Number</label>
+                            <select
+                              className="form-select form-select-sm"
+                              style={{ maxWidth: '340px' }}
+                              value={testSelectedAccountId || String((accounts.find((a) => a.is_primary) || accounts[0]).id)}
+                              onChange={(e) => setTestSelectedAccountId(e.target.value)}
+                            >
+                              {accounts.map((acc) => (
+                                <option key={acc.id} value={String(acc.id)}>
+                                  {acc.verified_name || acc.display_name} ({acc.phone_number})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        {/* Check Connection */}
+                        <div className="p-3 rounded-3 border bg-light-subtle">
+                          <div className="fw-semibold text-dark mb-1" style={{ fontSize: '14.5px' }}>
+                            1. Verify Meta Graph API Reachability
+                          </div>
+                          <p className="text-muted small mb-3">
+                            Confirm this platform can reach Meta and fetch your display phone number and verified business name.
+                          </p>
+                          <button
+                            type="button"
+                            className="btn btn-success btn-sm fw-semibold px-3 py-2 d-inline-flex align-items-center gap-2"
+                            style={{ backgroundColor: '#10b981', borderColor: '#10b981' }}
+                            onClick={handleRunConnectionTest}
+                            disabled={testingConn}
+                          >
+                            <i className={`bi ${testingConn ? 'bi-arrow-repeat spin' : 'bi-lightning-charge-fill'}`}></i>
+                            <span>{testingConn ? 'Testing Connection...' : 'Test Your Connection'}</span>
+                          </button>
+
+                          {testConnResult && (
+                            <div className={`mt-3 p-3 rounded-3 border ${testConnResult.success ? 'bg-white border-success-subtle' : 'bg-danger-subtle border-danger-subtle'}`}>
+                              {testConnResult.success ? (
+                                <div className="row g-2 small">
+                                  <div className="col-12 mb-1">
+                                    <span className="badge bg-success">Connected &amp; Verified</span>
+                                  </div>
+                                  <div className="col-sm-6">
+                                    <span className="text-muted">Display Phone Number:</span>{' '}
+                                    <strong className="text-dark">{testConnResult.displayPhoneNumber}</strong>
+                                  </div>
+                                  <div className="col-sm-6">
+                                    <span className="text-muted">Verified Business Name:</span>{' '}
+                                    <strong className="text-dark">{testConnResult.verifiedName}</strong>
+                                  </div>
+                                  <div className="col-sm-6">
+                                    <span className="text-muted">WABA ID:</span>{' '}
+                                    <code>{testConnResult.wabaId}</code>
+                                  </div>
+                                  <div className="col-sm-6">
+                                    <span className="text-muted">Quality / Tier:</span>{' '}
+                                    <strong className="text-dark">{testConnResult.qualityRating} &middot; {testConnResult.messagingLimitTier}</strong>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="small text-danger fw-semibold">{testConnResult.error}</div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Register Number with 6-digit PIN */}
+                        <div className="p-3 rounded-3 border bg-light-subtle">
+                          <div className="fw-semibold text-dark mb-1" style={{ fontSize: '14.5px' }}>
+                            2. Register Number with 6-Digit PIN
+                          </div>
+                          <p className="text-muted small mb-3">
+                            Meta requires a number to be registered with a 6-digit two-step verification PIN before it can send messages, even once connected.
+                          </p>
+                          <form onSubmit={handleRegisterPin} className="d-flex align-items-center gap-2 flex-wrap">
+                            <input
+                              type="password"
+                              inputMode="numeric"
+                              pattern="\d{6}"
+                              maxLength={6}
+                              required
+                              className="form-control form-control-sm"
+                              style={{ maxWidth: '180px' }}
+                              placeholder="Enter 6-digit PIN"
+                              value={pinInput}
+                              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            />
+                            <button
+                              type="submit"
+                              className="btn btn-outline-success btn-sm fw-semibold px-3"
+                              disabled={registeringPin || pinInput.length !== 6}
+                            >
+                              {registeringPin ? 'Registering...' : 'Register Number'}
+                            </button>
+                          </form>
+                          {pinResult && (
+                            <div className={`mt-2 small fw-semibold ${pinResult.success ? 'text-success' : 'text-danger'}`}>
+                              {pinResult.message}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right Column: How connecting works */}
+            <div className="col-12 col-lg-4">
+              <div className="bg-white rounded-4 border p-4 shadow-sm">
+                <div className="d-flex align-items-center gap-2 mb-3">
+                  <i className="bi bi-info-circle text-success fs-5"></i>
+                  <h5 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>
+                    How connecting works
+                  </h5>
+                </div>
+
+                <p className="text-secondary" style={{ fontSize: '13px', lineHeight: 1.55 }}>
+                  Connecting happens on Meta&apos;s side. This app never asks you to copy an ID or a token &mdash; you sign in to Facebook, choose the business and number, and Meta hands the credentials back automatically.
+                </p>
+
+                <div className="mb-3">
+                  <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>Before you start</div>
+                  <p className="text-secondary mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                    You need a Facebook account with admin access to your business, and a phone number that is not already registered on the WhatsApp consumer or Business app. If it is, delete that account first &mdash; Meta will not let the same number onto the API otherwise.
+                  </p>
+                </div>
+
+                <div className="mb-3">
+                  <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>What the Meta popup asks for</div>
+                  <p className="text-secondary mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                    It walks you through picking or creating a Meta Business account and a WhatsApp Business Account, choosing the sending number, and verifying it by SMS or call. Leave the popup open until it finishes and returns you here.
+                  </p>
+                </div>
+
+                <div className="mb-3">
+                  <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>Register the number afterwards</div>
+                  <p className="text-secondary mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                    Meta requires a number to be registered with a 6-digit PIN before it can send anything, even once connected. Do that in the &ldquo;Test Your Connection&rdquo; tab &mdash; it appears there as soon as a connection exists.
+                  </p>
+                </div>
+
+                <div className="mb-3">
+                  <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>Check it worked</div>
+                  <p className="text-secondary mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                    Use Test Your Connection to confirm this platform can reach Meta. A successful test shows the display phone number and the verified business name Meta has on file.
+                  </p>
+                </div>
+
+                <div
+                  className="p-3 rounded-2 text-secondary"
+                  style={{
+                    backgroundColor: '#f8fafc',
+                    borderLeft: '3px solid #10b981',
+                    fontSize: '12.5px',
+                    lineHeight: 1.5
+                  }}
+                >
+                  Templates cannot be submitted to Meta for review until a valid connection exists &mdash; do this before creating your first WhatsApp template.
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
         {/* Page Title & Action Bar (Matching Reference Image) */}
         <div className="wa-page-title-bar">
           <div className="wa-page-title-left">
@@ -1282,6 +1613,8 @@ export default function WhatsAppAccounts() {
             })
           )}
         </div>
+          </>
+        )}
 
         {/* Disconnect Confirmation Modal */}
         {disconnectModal && (
