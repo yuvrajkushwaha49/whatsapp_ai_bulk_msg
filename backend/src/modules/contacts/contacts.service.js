@@ -3,7 +3,7 @@ import { normalizePhone } from '../../utils/phone.js';
 import ExcelJS from 'exceljs';
 import { encodeHashId, decodeHashId } from '../../utils/hashId.js';
 
-export async function listContacts(businessId, { page = 1, limit = 20, search = '', tag = '', status = '', optedIn = '' }, user = null) {
+export async function listContacts(businessId, { page = 1, limit = 20, search = '', tag = '', groupId = '', status = '', optedIn = '' }, user = null) {
   const offset = (Number(page) - 1) * Number(limit);
 
   if (isUsingFallback()) {
@@ -40,12 +40,32 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
       const boolVal = optedIn === 'true' || optedIn === '1' ? 1 : 0;
       contacts = contacts.filter(c => Number(c.is_opted_in) === boolVal);
     }
+    if (tag) {
+      const matchingTag = (store.tags || []).find(t => Number(t.business_id) === Number(businessId) && t.name === tag);
+      const matchingIds = new Set(
+        matchingTag
+          ? (store.contact_tags || []).filter(ct => ct.tag_id === matchingTag.id).map(ct => ct.contact_id)
+          : []
+      );
+      contacts = contacts.filter(c => matchingIds.has(c.id));
+    }
+    if (groupId) {
+      const numGroupId = Number(groupId);
+      const memberContactIds = new Set(
+        (store.contact_group_members || [])
+          .filter(m => Number(m.group_id) === numGroupId)
+          .map(m => m.contact_id)
+      );
+      contacts = contacts.filter(c => memberContactIds.has(c.id));
+    }
 
     const total = contacts.length;
     const paginated = contacts.slice(offset, offset + Number(limit)).map(c => {
       // Find associated tags
       const contactTagIds = store.contact_tags.filter(ct => ct.contact_id === c.id).map(ct => ct.tag_id);
       const tags = store.tags.filter(t => contactTagIds.includes(t.id));
+      const contactGroupIds = (store.contact_group_members || []).filter(m => m.contact_id === c.id).map(m => m.group_id);
+      const groups = (store.contact_groups || []).filter(g => contactGroupIds.includes(g.id)).map(g => ({ id: g.id, name: g.name, color: g.color }));
       const parsedCustom = typeof c.custom_fields === 'string'
         ? (() => { try { return JSON.parse(c.custom_fields); } catch (_) { return {}; } })()
         : (c.custom_fields || {});
@@ -62,7 +82,8 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
         assigned_user_name: assignedUser?.name || null,
         campaign_names: campNames,
         hash_id: encodeHashId(c.id),
-        tags
+        tags,
+        groups
       };
     });
 
@@ -131,6 +152,11 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
     params.push(tag);
   }
 
+  if (groupId) {
+    whereClauses.push('EXISTS (SELECT 1 FROM contact_group_members cgm WHERE cgm.contact_id = c.id AND cgm.group_id = ?)');
+    params.push(Number(groupId));
+  }
+
   const whereSql = whereClauses.join(' AND ');
 
   const countResult = await executeQuery(`SELECT COUNT(*) as total FROM contacts c WHERE ${whereSql}`, params);
@@ -146,6 +172,13 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
          WHERE cr.business_id = c.business_id AND (cr.contact_id = c.id OR cr.phone = c.phone)),
         ''
       ) as campaign_names_str,
+      COALESCE(
+        (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', g.id, 'name', g.name, 'color', g.color))
+         FROM contact_group_members cgm
+         JOIN contact_groups g ON cgm.group_id = g.id
+         WHERE cgm.contact_id = c.id),
+        JSON_ARRAY()
+      ) as groups,
       COALESCE(
         (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', t.id, 'name', t.name, 'color', t.color))
          FROM contact_tags ct
@@ -206,7 +239,8 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
         custom_fields: parsedCustom,
         campaign_names: campNames,
         hash_id: encodeHashId(c.id),
-        tags: typeof c.tags === 'string' ? JSON.parse(c.tags) : (c.tags || [])
+        tags: typeof c.tags === 'string' ? JSON.parse(c.tags) : (c.tags || []),
+        groups: typeof c.groups === 'string' ? JSON.parse(c.groups) : (c.groups || [])
       };
     }),
     stats,
@@ -504,6 +538,13 @@ export async function getContactDetails(businessId, contactId, user = null) {
 
   const contacts = await executeQuery(
     `SELECT c.*, 
+      COALESCE(
+        (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', g.id, 'name', g.name, 'color', g.color))
+         FROM contact_group_members cgm
+         JOIN contact_groups g ON cgm.group_id = g.id
+         WHERE cgm.contact_id = c.id),
+        JSON_ARRAY()
+      ) as groups,
       COALESCE(
         (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', t.id, 'name', t.name, 'color', t.color))
          FROM contact_tags ct

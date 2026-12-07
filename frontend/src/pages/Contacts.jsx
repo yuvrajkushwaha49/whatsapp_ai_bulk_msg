@@ -43,10 +43,13 @@ export default function Contacts() {
   const onToggleSidebar = outletContext?.onToggleSidebar;
   const [contacts, setContacts] = useState([]);
   const [tags, setTags] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState('');
+  const [selectedGroup, setSelectedGroup] = useState('');
   const [optedInFilter, setOptedInFilter] = useState('');
+  const [selectedContactIds, setSelectedContactIds] = useState([]);
 
   // Contacts Pagination State
   const [contactsPage, setContactsPage] = useState(1);
@@ -89,21 +92,22 @@ export default function Contacts() {
   // Reset contacts page when filters change
   useEffect(() => {
     setContactsPage(1);
-  }, [selectedTag, optedInFilter]);
+  }, [selectedTag, selectedGroup, optedInFilter]);
 
   // Fetch contacts whenever page, limit, or filters change
   useEffect(() => {
     fetchContacts();
-  }, [contactsPage, contactsLimit, selectedTag, optedInFilter]);
+  }, [contactsPage, contactsLimit, selectedTag, selectedGroup, optedInFilter]);
 
   // Fetch imported files whenever page or limit changes
   useEffect(() => {
     fetchImportJobs();
   }, [importPage, importLimit]);
 
-  // Fetch available tags once on mount
+  // Fetch available tags & groups once on mount
   useEffect(() => {
     fetchTags();
+    fetchGroups();
   }, []);
 
   const fetchContacts = async () => {
@@ -114,6 +118,7 @@ export default function Contacts() {
         limit: contactsLimit,
         search,
         tag: selectedTag,
+        groupId: selectedGroup,
         optedIn: optedInFilter
       };
       const res = await api.get('/contacts', { params });
@@ -159,6 +164,15 @@ export default function Contacts() {
       if (res.data?.success) setTags(res.data.data || []);
     } catch (err) {
       console.error('Failed to load tags', err);
+    }
+  };
+
+  const fetchGroups = async () => {
+    try {
+      const res = await api.get('/contact-groups');
+      if (res.data?.success) setGroups(res.data.data || []);
+    } catch (err) {
+      console.error('Failed to load groups', err);
     }
   };
 
@@ -344,381 +358,341 @@ export default function Contacts() {
   }
 
   return (
-    <div>
-      <AiwavoHeader
-        title="Contacts"
-        subtitle="E.164 verified phone numbers with auditable WhatsApp consent records"
-        onToggleSidebar={onToggleSidebar}
-      />
-
-      <div className="cnt-page-container">
-        {/* Feedback Alert */}
-        {feedbackMsg.text && (
-          <div className={`alert alert-${feedbackMsg.type} alert-dismissible fade show mb-4 shadow-sm`} role="alert">
-            <div className="d-flex align-items-center gap-2">
-              <i className={`bi ${feedbackMsg.type === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill'} fs-5`}></i>
-              <div>{feedbackMsg.text}</div>
-            </div>
-            <button type="button" className="btn-close" onClick={() => setFeedbackMsg({ type: '', text: '' })}></button>
+    <div className="container-fluid py-2">
+      {/* Feedback Alert */}
+      {feedbackMsg.text && (
+        <div className={`alert alert-${feedbackMsg.type} alert-dismissible fade show mb-3 shadow-sm`} role="alert">
+          <div className="d-flex align-items-center gap-2">
+            <i className={`bi ${feedbackMsg.type === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill'} fs-5`}></i>
+            <div>{feedbackMsg.text}</div>
           </div>
-        )}
+          <button type="button" className="btn-close" onClick={() => setFeedbackMsg({ type: '', text: '' })}></button>
+        </div>
+      )}
 
-        {/* 1. Manage Your Contacts Hero Banner */}
-        <div className="cnt-hero-banner">
-          <div className="cnt-hero-left">
-            <div className="cnt-hero-icon">
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div>
-              <h1 className="cnt-hero-title">Manage Your Contacts</h1>
-              <p className="cnt-hero-subtitle">
-                Add, import and manage your verified WhatsApp contacts with consent records.
-              </p>
-            </div>
+      <div className="bg-white rounded-4 border p-4 shadow-sm mb-4">
+        {/* Header */}
+        <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
+          <div className="d-flex align-items-baseline gap-2">
+            <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+              All Contacts
+            </h2>
+            <span className="text-muted" style={{ fontSize: '13px' }}>
+              {contactsPagination.total.toLocaleString()} contacts
+            </span>
           </div>
 
-          <div className="cnt-hero-actions">
-            {!isAgent && (
-              <>
-                <Link to="/contacts/groups" className="cnt-hero-btn-green-outline" title="Manage Contact Groups">
-                  <i className="bi bi-folder-fill"></i>
-                  <span>Contact Groups</span>
-                </Link>
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="btn fw-semibold d-inline-flex align-items-center gap-1 px-3 py-2"
+            style={{
+              backgroundColor: '#22c55e',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '8px',
+              fontSize: '13.5px'
+            }}
+          >
+            <i className="bi bi-plus-lg"></i>
+            <span>Add Contact</span>
+          </button>
+        </div>
 
-                <Link to="/imports" className="cnt-hero-btn-outline" title="Bulk Import Contacts from CSV / Excel">
-                  <i className="bi bi-file-earmark-arrow-up"></i>
-                  <span>Import CSV / Excel</span>
-                </Link>
-              </>
-            )}
+        {/* Filter Row */}
+        <form onSubmit={handleSearchSubmit} className="d-flex flex-wrap gap-2 mb-4 align-items-center">
+          <div className="position-relative" style={{ minWidth: '210px', flex: '1 1 210px', maxWidth: '240px' }}>
+            <i
+              className="bi bi-search text-muted position-absolute"
+              style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
+            ></i>
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              style={{ paddingLeft: '32px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+              placeholder="Search name or phone"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '130px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={selectedGroup}
+            onChange={(e) => setSelectedGroup(e.target.value)}
+          >
+            <option value="">All Groups</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto', minWidth: '125px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            value={selectedTag}
+            onChange={(e) => setSelectedTag(e.target.value)}
+          >
+            <option value="">All Tags</option>
+            {tags.map((t) => (
+              <option key={t.id || t.name} value={t.name}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </form>
+
+        {/* Table */}
+        <div className="table-responsive">
+          <table className="table align-middle mb-0" style={{ fontSize: '13.5px' }}>
+            <thead>
+              <tr style={{ backgroundColor: '#f9fafb' }}>
+                <th className="py-3 border-bottom" style={{ width: '40px' }}>
+                  <input
+                    type="checkbox"
+                    className="form-check-input"
+                    checked={contacts.length > 0 && selectedContactIds.length === contacts.length}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedContactIds(contacts.map((c) => c.id));
+                      } else {
+                        setSelectedContactIds([]);
+                      }
+                    }}
+                  />
+                </th>
+                <th className="fw-bold text-dark py-3 border-bottom">Name</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Phone</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Groups</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Tags</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Subscription</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Created</th>
+                <th className="fw-bold text-dark py-3 border-bottom text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan="8" className="text-center py-5">
+                    <div className="spinner-border text-success" role="status"></div>
+                    <div className="text-muted small mt-2">Loading contacts...</div>
+                  </td>
+                </tr>
+              ) : contacts.length === 0 ? (
+                <tr>
+                  <td colSpan="8" className="text-center py-5 text-muted">
+                    No contacts found matching your search. Add contacts manually or upload a CSV / Excel file!
+                  </td>
+                </tr>
+              ) : (
+                contacts.map((c) => {
+                  const isOptedIn = Boolean(c.is_opted_in);
+                  const isSubscribed = isOptedIn && c.status === 'active';
+                  const isChecked = selectedContactIds.includes(c.id);
+                  const createdStr = c.created_at
+                    ? new Date(c.created_at).toLocaleString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true
+                      })
+                    : '—';
+
+                  return (
+                    <tr key={c.id}>
+                      <td className="py-3">
+                        <input
+                          type="checkbox"
+                          className="form-check-input"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedContactIds((prev) => [...prev, c.id]);
+                            } else {
+                              setSelectedContactIds((prev) => prev.filter((id) => id !== c.id));
+                            }
+                          }}
+                        />
+                      </td>
+                      <td className="py-3 text-dark fw-medium">
+                        {c.name || 'Anonymous Customer'}
+                      </td>
+                      <td className="py-3 text-dark">
+                        {String(c.phone || '').replace(/^\+/, '')}
+                      </td>
+                      <td className="py-3">
+                        <div className="d-flex flex-wrap gap-1">
+                          {c.groups && c.groups.length > 0 ? (
+                            c.groups.map((g) => (
+                              <span
+                                key={g.id || g.name}
+                                className="badge fw-semibold px-2 py-1"
+                                style={{
+                                  backgroundColor: '#22c55e',
+                                  color: '#ffffff',
+                                  borderRadius: '6px',
+                                  fontSize: '11.5px'
+                                }}
+                              >
+                                {g.name}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3">
+                        <div className="d-flex flex-wrap gap-1">
+                          {c.tags && c.tags.length > 0 ? (
+                            c.tags.map((t) => (
+                              <span
+                                key={t.id || t.name}
+                                className="badge fw-semibold px-2 py-1"
+                                style={{
+                                  backgroundColor: `${t.color || '#0d6efd'}20`,
+                                  color: t.color || '#0d6efd',
+                                  borderRadius: '6px',
+                                  fontSize: '11.5px'
+                                }}
+                              >
+                                {t.name}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3">
+                        <span
+                          className="badge fw-semibold px-2 py-1"
+                          style={{
+                            backgroundColor: isSubscribed ? '#22c55e' : '#9ca3af',
+                            color: '#ffffff',
+                            borderRadius: '6px',
+                            fontSize: '11.5px'
+                          }}
+                        >
+                          {isSubscribed ? 'Subscribed' : 'Unsubscribed'}
+                        </span>
+                      </td>
+                      <td className="py-3 text-secondary" style={{ whiteSpace: 'nowrap' }}>
+                        {createdStr}
+                      </td>
+                      <td className="py-3 text-end">
+                        <div className="cnt-actions-wrap justify-content-end">
+                          <Link
+                            to={`/inbox?contactId=${c.id}&phone=${encodeURIComponent(c.phone || '')}&name=${encodeURIComponent(c.name || '')}`}
+                            className="cnt-btn-chat"
+                            title="Open in WhatsApp Inbox & Send Template"
+                          >
+                            <i className="bi bi-whatsapp"></i>
+                            <span>Template / Chat</span>
+                          </Link>
+
+                          <Link
+                            to={`/contacts/${c.hash_id || encodeHashId(c.id)}`}
+                            className="cnt-btn-view"
+                            title="View Contact Profile & History"
+                          >
+                            <i className="bi bi-eye"></i>
+                          </Link>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleConsent(c.id, isOptedIn)}
+                            className={isOptedIn ? 'cnt-btn-optout' : 'cnt-btn-optin'}
+                            title={isOptedIn ? 'Mark as Unsubscribed' : 'Restore Consent'}
+                          >
+                            {isOptedIn ? 'Opt-Out' : 'Opt-In'}
+                          </button>
+
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(c.id)}
+                              className="cnt-btn-delete"
+                              title="Delete Contact"
+                            >
+                              <i className="bi bi-trash3"></i>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Contacts Pagination Footer */}
+        <div className="cnt-pagination-footer">
+          <div className="cnt-pagination-left">
+            <span>
+              Showing <strong>{contactsStart}</strong> to <strong>{contactsEnd}</strong> of <strong>{contactsPagination.total.toLocaleString()}</strong> contacts
+            </span>
+            <div className="d-flex align-items-center gap-1 ms-2">
+              <label className="small text-muted mb-0">Rows:</label>
+              <select
+                className="cnt-pagination-select"
+                value={contactsLimit}
+                onChange={(e) => {
+                  setContactsLimit(Number(e.target.value));
+                  setContactsPage(1);
+                }}
+              >
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="cnt-pagination-buttons">
+            <button
+              type="button"
+              className="cnt-btn-page"
+              disabled={contactsPage <= 1}
+              onClick={() => setContactsPage(p => Math.max(1, p - 1))}
+              title="Previous Page"
+            >
+              <i className="bi bi-chevron-left me-1"></i> Prev
+            </button>
+
+            {getPageNumbers(contactsPagination.page, contactsPagination.totalPages).map(p => (
+              <button
+                key={p}
+                type="button"
+                className={`cnt-btn-page ${p === contactsPagination.page ? 'active' : ''}`}
+                onClick={() => setContactsPage(p)}
+              >
+                {p}
+              </button>
+            ))}
 
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
-              className="cnt-hero-btn-green-solid"
-              title="Add Single Contact"
+              className="cnt-btn-page"
+              disabled={contactsPage >= contactsPagination.totalPages}
+              onClick={() => setContactsPage(p => Math.min(contactsPagination.totalPages, p + 1))}
+              title="Next Page"
             >
-              <i className="bi bi-person-plus-fill"></i>
-              <span>Add Contact</span>
+              Next <i className="bi bi-chevron-right ms-1"></i>
             </button>
           </div>
         </div>
+      </div>
 
-        {/* 2. Four KPI Metric Cards */}
-        <div className="cnt-kpi-grid">
-          {/* Card 1: Total Contacts */}
-          <div className="cnt-kpi-card">
-            <div className="cnt-kpi-icon-circle" style={{ background: '#ecfdf5', color: '#10b981' }}>
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div className="cnt-kpi-info">
-              <div className="cnt-kpi-val-row">
-                <span className="cnt-kpi-value">{totalContacts.toLocaleString()}</span>
-                <span className="cnt-kpi-trend">Live</span>
-              </div>
-              <span className="cnt-kpi-label">Total Contacts</span>
-            </div>
-          </div>
-
-          {/* Card 2: Opted-in Contacts */}
-          <div className="cnt-kpi-card">
-            <div className="cnt-kpi-icon-circle" style={{ background: '#f5f3ff', color: '#8b5cf6' }}>
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div className="cnt-kpi-info">
-              <div className="cnt-kpi-val-row">
-                <span className="cnt-kpi-value">{optedInCount.toLocaleString()}</span>
-              </div>
-              <span className="cnt-kpi-label">Opted-in Contacts</span>
-            </div>
-          </div>
-
-          {/* Card 3: Unsubscribed */}
-          <div className="cnt-kpi-card">
-            <div className="cnt-kpi-icon-circle" style={{ background: '#eff6ff', color: '#3b82f6' }}>
-              <i className="bi bi-person-slash"></i>
-            </div>
-            <div className="cnt-kpi-info">
-              <div className="cnt-kpi-val-row">
-                <span className="cnt-kpi-value">{unsubscribedCount.toLocaleString()}</span>
-              </div>
-              <span className="cnt-kpi-label">Unsubscribed</span>
-            </div>
-          </div>
-
-          {/* Card 4: Suppressed (Do Not Contact) */}
-          <div className="cnt-kpi-card">
-            <div className="cnt-kpi-icon-circle" style={{ background: '#fef2f2', color: '#ef4444' }}>
-              <i className="bi bi-shield-x"></i>
-            </div>
-            <div className="cnt-kpi-info">
-              <div className="cnt-kpi-val-row">
-                <span className="cnt-kpi-value">{suppressedCount.toLocaleString()}</span>
-              </div>
-              <span className="cnt-kpi-label">Suppressed (Do Not Contact)</span>
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Search and Filter Bar */}
-        <div className="cnt-search-card">
-          <form onSubmit={handleSearchSubmit} className="cnt-filter-form">
-            <div className="cnt-search-input-wrap">
-              <i className="bi bi-search text-muted"></i>
-              <input
-                type="text"
-                placeholder="Search by phone, customer name, or email..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-
-            <select
-              className="cnt-select"
-              value={selectedTag}
-              onChange={(e) => setSelectedTag(e.target.value)}
-            >
-              <option value="">All Segment Tags</option>
-              {tags.map((t) => (
-                <option key={t.id || t.name} value={t.name}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              className="cnt-select"
-              value={optedInFilter}
-              onChange={(e) => setOptedInFilter(e.target.value)}
-            >
-              <option value="">All Consent Status</option>
-              <option value="true">Opted In Only</option>
-              <option value="false">Unsubscribed Only</option>
-            </select>
-
-            <button type="submit" className="cnt-btn-filter">
-              <i className="bi bi-funnel-fill"></i>
-              <span>Filter</span>
-            </button>
-          </form>
-        </div>
-
-        {/* 4. Contacts Data Table Card with Pagination */}
-        <div className="cnt-table-card mb-4">
-          <div className="cnt-table-header-row">
-            <div>
-              <h5 className="cnt-table-title">Contacts Directory ({contactsPagination.total.toLocaleString()})</h5>
-              <span className="cnt-table-subtext">Verified contacts strictly scoped to your workspace</span>
-            </div>
-            <div className="d-flex align-items-center gap-2">
-              <button
-                type="button"
-                onClick={fetchContacts}
-                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-                title="Refresh contacts"
-              >
-                <i className="bi bi-arrow-clockwise"></i>
-                <span className="d-none d-sm-inline">Refresh</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="table-responsive">
-            <table className="cnt-table">
-              <thead>
-                <tr>
-                  <th>Customer / Name</th>
-                  <th>Phone (E.164)</th>
-                  <th>Tags</th>
-                  <th>Marketing Eligibility</th>
-                  <th className="text-end">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan="5" className="text-center py-5">
-                      <div className="spinner-border text-success" role="status"></div>
-                      <div className="text-muted small mt-2">Loading contacts...</div>
-                    </td>
-                  </tr>
-                ) : contacts.length === 0 ? (
-                  <tr>
-                    <td colSpan="5" className="text-center py-5 text-muted">
-                      No contacts found matching your search. Add contacts manually or upload a CSV / Excel file!
-                    </td>
-                  </tr>
-                ) : (
-                  contacts.map((c) => {
-                    const isOptedIn = Boolean(c.is_opted_in);
-                    const { letter, style: avatarStyle } = getAvatarStyle(c.name);
-
-                    return (
-                      <tr key={c.id}>
-                        <td>
-                          <div className="cnt-customer-col">
-                            <div
-                              className="cnt-avatar-circle"
-                              style={{ backgroundColor: avatarStyle.bg, color: avatarStyle.text }}
-                            >
-                              {letter}
-                            </div>
-                            <div>
-                              <div className="cnt-customer-name">
-                                {c.name || 'Anonymous Customer'}
-                              </div>
-                              <div className="cnt-customer-email">
-                                {c.email || 'No email provided'}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          <span className="cnt-phone-val">
-                            +{String(c.phone || '').replace(/^\+/, '')}
-                          </span>
-                        </td>
-                        <td>
-                          <div className="d-flex flex-wrap gap-1">
-                            {c.tags && c.tags.length > 0 ? (
-                              c.tags.map((t) => (
-                                <span
-                                  key={t.id || t.name}
-                                  className="badge"
-                                  style={{
-                                    backgroundColor: `${t.color || '#0d6efd'}20`,
-                                    color: t.color || '#0d6efd',
-                                    fontWeight: 600,
-                                    borderRadius: '6px'
-                                  }}
-                                >
-                                  {t.name}
-                                </span>
-                              ))
-                            ) : (
-                              <span className="text-muted small">No tags</span>
-                            )}
-                          </div>
-                        </td>
-                        <td>
-                          {isOptedIn && c.status === 'active' ? (
-                            <span className="cnt-eligibility-eligible">
-                              <i className="bi bi-circle-fill" style={{ fontSize: '7px' }}></i>
-                              Eligible for Broadcast
-                            </span>
-                          ) : (
-                            <span className="cnt-eligibility-suppressed">
-                              <i className="bi bi-circle-fill" style={{ fontSize: '7px' }}></i>
-                              Suppressed (No Send)
-                            </span>
-                          )}
-                        </td>
-                        <td className="text-end">
-                          <div className="cnt-actions-wrap">
-                            <Link
-                              to={`/inbox?contactId=${c.id}&phone=${encodeURIComponent(c.phone || '')}&name=${encodeURIComponent(c.name || '')}`}
-                              className="cnt-btn-chat"
-                              title="Open in WhatsApp Inbox & Send Template"
-                            >
-                              <i className="bi bi-whatsapp"></i>
-                              <span>Template / Chat</span>
-                            </Link>
-
-                            <Link
-                              to={`/contacts/${c.hash_id || encodeHashId(c.id)}`}
-                              className="cnt-btn-view"
-                              title="View Contact Profile & History"
-                            >
-                              <i className="bi bi-eye"></i>
-                            </Link>
-
-                            <button
-                              type="button"
-                              onClick={() => handleToggleConsent(c.id, isOptedIn)}
-                              className={isOptedIn ? 'cnt-btn-optout' : 'cnt-btn-optin'}
-                              title={isOptedIn ? 'Mark as Unsubscribed' : 'Restore Consent'}
-                            >
-                              {isOptedIn ? 'Opt-Out' : 'Opt-In'}
-                            </button>
-
-                            {canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(c.id)}
-                                className="cnt-btn-delete"
-                                title="Delete Contact"
-                              >
-                                <i className="bi bi-trash3"></i>
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Contacts Pagination Footer */}
-          <div className="cnt-pagination-footer">
-            <div className="cnt-pagination-left">
-              <span>
-                Showing <strong>{contactsStart}</strong> to <strong>{contactsEnd}</strong> of <strong>{contactsPagination.total.toLocaleString()}</strong> contacts
-              </span>
-              <div className="d-flex align-items-center gap-1 ms-2">
-                <label className="small text-muted mb-0">Rows:</label>
-                <select
-                  className="cnt-pagination-select"
-                  value={contactsLimit}
-                  onChange={(e) => {
-                    setContactsLimit(Number(e.target.value));
-                    setContactsPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="cnt-pagination-buttons">
-              <button
-                type="button"
-                className="cnt-btn-page"
-                disabled={contactsPage <= 1}
-                onClick={() => setContactsPage(p => Math.max(1, p - 1))}
-                title="Previous Page"
-              >
-                <i className="bi bi-chevron-left me-1"></i> Prev
-              </button>
-
-              {getPageNumbers(contactsPagination.page, contactsPagination.totalPages).map(p => (
-                <button
-                  key={p}
-                  type="button"
-                  className={`cnt-btn-page ${p === contactsPagination.page ? 'active' : ''}`}
-                  onClick={() => setContactsPage(p)}
-                >
-                  {p}
-                </button>
-              ))}
-
-              <button
-                type="button"
-                className="cnt-btn-page"
-                disabled={contactsPage >= contactsPagination.totalPages}
-                onClick={() => setContactsPage(p => Math.min(contactsPagination.totalPages, p + 1))}
-                title="Next Page"
-              >
-                Next <i className="bi bi-chevron-right ms-1"></i>
-              </button>
-            </div>
-          </div>
-        </div>
+      <div>
 
         {/* 5. Imported Excel & CSV Files Section with Pagination (Hidden for Support Agents) */}
         {!isAgent && (
