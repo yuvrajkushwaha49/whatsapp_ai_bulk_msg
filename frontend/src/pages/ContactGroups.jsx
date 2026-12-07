@@ -25,6 +25,10 @@ export default function ContactGroups() {
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [quickGroupName, setQuickGroupName] = useState('');
+  const [creatingQuick, setCreatingQuick] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
   const [toastMsg, setToastMsg] = useState(null);
 
   // Create / Edit Modal State
@@ -89,6 +93,29 @@ export default function ContactGroups() {
       color: group.color || '#0d6efd'
     });
     setShowModal(true);
+  };
+
+  const handleQuickCreateGroup = async (e) => {
+    e.preventDefault();
+    const trimmed = quickGroupName.trim();
+    if (!trimmed) return;
+    try {
+      setCreatingQuick(true);
+      const res = await api.post('/contact-groups', {
+        name: trimmed,
+        description: '',
+        color: '#22c55e'
+      });
+      if (res.data?.success) {
+        setQuickGroupName('');
+        showToast('success', `Group "${trimmed}" created!`);
+        fetchGroups();
+      }
+    } catch (err) {
+      showToast('danger', err.response?.data?.message || 'Failed to create group');
+    } finally {
+      setCreatingQuick(false);
+    }
   };
 
   const handleSaveGroup = async (e) => {
@@ -211,8 +238,12 @@ export default function ContactGroups() {
     (g.description && g.description.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredGroups.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedGroups = filteredGroups.slice((safePage - 1) * pageSize, safePage * pageSize);
+
   return (
-    <div className="contact-groups-page pb-5">
+    <div className="container-fluid py-2 pb-5">
       {/* Toast Alert */}
       {toastMsg && (
         <div
@@ -228,101 +259,50 @@ export default function ContactGroups() {
         </div>
       )}
 
-      {/* Top Header */}
-      <AiwavoHeader
-        title="Contacts"
-        subtitle="Organize contacts into targeted groups for bulk WhatsApp broadcasts and automations"
-        onToggleSidebar={onToggleSidebar}
-      />
+      {/* 2-Column Layout matching reference design */}
+      <div className="row g-4 align-items-start">
+        {/* Left Column: Contact Groups Card */}
+        <div className="col-12 col-lg-8">
+          <div className="bg-white rounded-4 border p-4 shadow-sm mb-4">
+            <h2 className="fw-bold text-dark mb-3" style={{ fontSize: '18.5px' }}>
+              Contact Groups
+            </h2>
 
-      <div className="cg-page-container">
-        {/* Top Hero Banner */}
-        <div className="cg-hero-banner">
-          <div className="cg-hero-left">
-            <div className="cg-hero-icon">
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div>
-              <h1 className="cg-hero-title">Organize Your Contacts</h1>
-              <p className="cg-hero-subtitle">
-                Create and manage targeted contact groups for bulk WhatsApp broadcasts and automations.
-              </p>
-            </div>
-          </div>
-          <div className="cg-hero-actions">
-            <button
-              type="button"
-              onClick={fetchGroups}
-              className="cg-hero-btn-refresh"
-              title="Refresh groups list"
-            >
-              <i className="bi bi-arrow-clockwise"></i>
-              <span>Refresh</span>
-            </button>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="cg-hero-btn-create"
-            >
-              <i className="bi bi-plus-lg"></i>
-              <span>Create New Group</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 3 Stats Cards Row */}
-        <div className="cg-stats-grid">
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-blue">
-              <i className="bi bi-folder-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Total Groups</div>
-              <div className="cg-stat-value">{groups.length}</div>
-            </div>
-          </div>
-
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-green">
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Total Group Members</div>
-              <div className="cg-stat-value">
-                {groups.reduce((acc, g) => acc + (g.member_count || 0), 0)}
-              </div>
-            </div>
-          </div>
-
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-cyan">
-              <i className="bi bi-send-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Broadcast Ready</div>
-              <div className="cg-stat-value text-green">100%</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Groups Grid with Search Bar */}
-        <div className="cg-card">
-          <div className="cg-card-header">
-            <h2 className="cg-card-title">All Contact Groups ({filteredGroups.length})</h2>
-
-            <div className="cg-search-box">
-              <i className="bi bi-search cg-search-icon"></i>
+            {/* Inline Quick-Add Group Bar */}
+            <form onSubmit={handleQuickCreateGroup} className="d-flex gap-2 mb-4">
               <input
                 type="text"
-                className="cg-search-input"
-                placeholder="Search groups..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
+                className="form-control"
+                style={{ borderRadius: '8px', fontSize: '13.5px', height: '40px' }}
+                placeholder="New group name"
+                maxLength={100}
+                value={quickGroupName}
+                onChange={(e) => setQuickGroupName(e.target.value)}
               />
-            </div>
-          </div>
+              <button
+                type="submit"
+                disabled={creatingQuick || !quickGroupName.trim()}
+                className="btn fw-semibold d-inline-flex align-items-center gap-1 px-3"
+                style={{
+                  backgroundColor: '#22c55e',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  fontSize: '13.5px',
+                  height: '40px',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {creatingQuick ? (
+                  <span className="spinner-border spinner-border-sm" role="status"></span>
+                ) : (
+                  <i className="bi bi-plus-lg"></i>
+                )}
+                <span>Add</span>
+              </button>
+            </form>
 
-          <div>
+            {/* Table */}
             {loading ? (
               <div className="text-center py-5">
                 <div className="spinner-border text-success" role="status"></div>
@@ -331,73 +311,118 @@ export default function ContactGroups() {
             ) : filteredGroups.length === 0 ? (
               <div className="text-center py-5 text-muted">
                 <i className="bi bi-folder2-open fs-1 text-secondary d-block mb-2"></i>
-                <h5>No Contact Groups Found</h5>
-                <p className="small mb-3">Group your contacts to easily target them in marketing campaigns.</p>
-                <button onClick={openCreateModal} className="cg-hero-btn-create">
-                  <i className="bi bi-plus-lg me-1"></i> Create Your First Group
-                </button>
+                <div className="fw-semibold text-dark mb-1">No Contact Groups Found</div>
+                <p className="small mb-0">Add your first group above to organize contacts for broadcasts.</p>
               </div>
             ) : (
-              <div className="cg-groups-grid">
-                {filteredGroups.map(group => (
-                  <div key={group.id} className="cg-group-item-card">
-                    <div className="cg-group-top">
-                      <div className="cg-group-avatar">
-                        <i className="bi bi-people-fill"></i>
-                      </div>
-                      <div className="cg-group-info">
-                        <div className="cg-group-name-row">
-                          <h3 className="cg-group-name text-truncate" title={group.name}>
-                            {group.name}
-                          </h3>
-                          <span className="cg-group-badge">
-                            <i className="bi bi-person-fill"></i>
-                            <span>{group.member_count || 0} {group.member_count === 1 ? 'Contact' : 'Contacts'}</span>
-                          </span>
-                        </div>
-                        <p className="cg-group-desc">
-                          {group.description || 'No description provided.'}
-                        </p>
-                      </div>
-                    </div>
+              <>
+                <div className="table-responsive">
+                  <table className="table align-middle mb-0" style={{ fontSize: '13.5px' }}>
+                    <thead>
+                      <tr style={{ backgroundColor: '#f9fafb' }}>
+                        <th className="fw-bold text-dark py-3 border-bottom">Name</th>
+                        <th className="fw-bold text-dark py-3 border-bottom" style={{ width: '130px' }}>Contacts</th>
+                        <th className="fw-bold text-dark py-3 border-bottom" style={{ width: '140px' }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedGroups.map((group) => (
+                        <tr key={group.id}>
+                          <td className="py-3 text-dark fw-medium">{group.name}</td>
+                          <td className="py-3 text-dark">{group.member_count || 0}</td>
+                          <td className="py-3">
+                            <div className="d-inline-flex align-items-center gap-3">
+                              <button
+                                type="button"
+                                className="btn btn-sm p-1 border-0 bg-transparent text-success"
+                                onClick={() => openGroupDetail(group.id)}
+                                title={`Manage Members (${group.member_count || 0})`}
+                              >
+                                <i className="bi bi-people"></i>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm p-1 border-0 bg-transparent text-success"
+                                onClick={() => openEditModal(group)}
+                                title="Edit Group"
+                              >
+                                <i className="bi bi-pencil"></i>
+                              </button>
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm p-1 border-0 bg-transparent text-danger"
+                                  onClick={() => setDeletingGroup(group)}
+                                  title="Delete Group"
+                                >
+                                  <i className="bi bi-trash"></i>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
 
-                    <div className="cg-group-bottom">
-                      <button
-                        type="button"
-                        onClick={() => openGroupDetail(group.id)}
-                        className="cg-btn-manage"
-                      >
-                        <i className="bi bi-people"></i>
-                        <span>Manage ({group.member_count || 0})</span>
-                      </button>
-
-                      <div className="cg-group-actions-right">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(group)}
-                          className="cg-btn-edit"
-                          title="Edit Group"
-                        >
-                          <i className="bi bi-pencil"></i>
-                        </button>
-                        {canDelete && (
-                          <button
-                            type="button"
-                            onClick={() => setDeletingGroup(group)}
-                            className="cg-btn-delete"
-                            title="Delete Group"
-                          >
-                            <i className="bi bi-trash3"></i>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                {/* Pagination Bar */}
+                <div className="d-flex align-items-center justify-content-center gap-2 pt-3">
+                  <button
+                    type="button"
+                    className="btn btn-sm border-0 bg-transparent text-muted"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage(1)}
+                  >
+                    &laquo;
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm border-0 bg-transparent text-muted"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  >
+                    &lsaquo;
+                  </button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setCurrentPage(pageNum)}
+                      style={{
+                        width: '30px',
+                        height: '30px',
+                        borderRadius: '50%',
+                        border: 'none',
+                        backgroundColor: pageNum === safePage ? '#ecfdf5' : 'transparent',
+                        color: pageNum === safePage ? '#16a34a' : '#6b7280',
+                        fontWeight: pageNum === safePage ? 700 : 500,
+                        fontSize: '13px'
+                      }}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn btn-sm border-0 bg-transparent text-muted"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    &rsaquo;
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm border-0 bg-transparent text-muted"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage(totalPages)}
+                  >
+                    &raquo;
+                  </button>
+                </div>
+              </>
             )}
           </div>
-        </div>
 
       {/* Selected Group Drawer / Detail Section */}
       {activeGroupDetail && (
@@ -492,6 +517,70 @@ export default function ContactGroups() {
           </div>
         </div>
       )}
+        </div>
+
+        {/* Right Column: What are groups for? */}
+        <div className="col-12 col-lg-4">
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <h3 className="fw-bold text-dark d-flex align-items-center gap-2 mb-3" style={{ fontSize: '16px' }}>
+              <i className="bi bi-info-circle text-success"></i>
+              <span>What are groups for?</span>
+            </h3>
+
+            <p className="text-muted mb-3" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+              A group is the single folder a contact lives in. Each contact belongs to at most one group, which makes groups the natural way to split your audience into segments you send to separately.
+            </p>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                One group per contact
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Assigning a contact to a group replaces whatever group it was in before. If you need a contact to belong to several overlapping sets at once, use tags instead.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                Where groups are used
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Pick a group when building a campaign to send only to that audience. Groups also filter the contact list, the CSV export and your contact reports.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                Deleting is safe
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Deleting a group never deletes contacts. Everyone in it simply becomes ungrouped and stays in your contact list, so you can reassign them later.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                Renaming
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                A rename applies everywhere the group is used, immediately. Names must be unique within your company and can be up to 100 characters.
+              </p>
+            </div>
+
+            <div
+              className="p-3 rounded-2 text-secondary"
+              style={{
+                backgroundColor: '#f8fafc',
+                borderLeft: '3px solid #22c55e',
+                fontSize: '12.5px',
+                lineHeight: 1.5
+              }}
+            >
+              Groups answer &ldquo;who is this contact?&rdquo; &mdash; one bucket each. Tags answer &ldquo;what else do we know about them?&rdquo; &mdash; as many as you like.
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Create / Edit Group Modal */}
       {showModal && (
@@ -718,7 +807,6 @@ export default function ContactGroups() {
           </div>
         </div>
       )}
-      </div>
     </div>
   );
 }
