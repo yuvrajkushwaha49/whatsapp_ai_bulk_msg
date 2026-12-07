@@ -19,6 +19,7 @@ export default function WhatsAppAccounts() {
   const onToggleSidebar = outletContext?.onToggleSidebar;
   const [searchParams] = useSearchParams();
   const isConnectView = searchParams.get('tab') === 'connect';
+  const isNumbersView = !searchParams.get('tab') || searchParams.get('tab') === 'numbers';
   const [connectInnerTab, setConnectInnerTab] = useState('meta');
   const [testSelectedAccountId, setTestSelectedAccountId] = useState('');
   const [testingConn, setTestingConn] = useState(false);
@@ -794,6 +795,164 @@ export default function WhatsAppAccounts() {
                 </div>
               </div>
             </div>
+          </div>
+        ) : isNumbersView ? (
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <div className="d-flex align-items-center justify-content-between gap-3 mb-4">
+              <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+                Connected Numbers
+              </h2>
+              <button
+                type="button"
+                className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 px-3 py-1"
+                style={{
+                  borderRadius: '8px',
+                  border: '1px solid #86efac',
+                  backgroundColor: '#ffffff',
+                  color: '#10b981',
+                  fontSize: '13.5px'
+                }}
+                onClick={fetchAccounts}
+                disabled={loading}
+              >
+                <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
+                <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
+              </button>
+            </div>
+
+            {loading ? (
+              <div className="text-center py-5">
+                <div className="spinner-border text-success" role="status"></div>
+                <div className="text-muted small mt-2">Loading connected numbers...</div>
+              </div>
+            ) : accounts.length === 0 ? (
+              <div className="text-center py-5 border rounded-3 bg-light-subtle">
+                <i className="bi bi-whatsapp text-success fs-1 d-block mb-2"></i>
+                <h5 className="fw-bold text-dark mb-1">No Connected Numbers Yet</h5>
+                <p className="text-muted small mb-3">
+                  Connect your WhatsApp Business API number first to view its quality rating and messaging tier.
+                </p>
+                <Link
+                  to="/whatsapp?tab=connect"
+                  className="btn btn-success btn-sm fw-semibold px-3 py-2"
+                  style={{ backgroundColor: '#10b981', borderColor: '#10b981' }}
+                >
+                  Connect WhatsApp Number
+                </Link>
+              </div>
+            ) : (
+              <div className="row g-4">
+                {accounts.map((acc) => {
+                  const isConnected = acc.connection_status === 'CONNECTED' || acc.status === 'connected';
+                  const quality = String(acc.quality_rating || 'GREEN').toUpperCase();
+                  const qualityColor = quality === 'RED' ? '#ef4444' : quality === 'YELLOW' ? '#f59e0b' : '#10b981';
+                  const qualityDesc =
+                    quality === 'RED'
+                      ? 'Low quality — pause non-essential broadcasts and review template blocks.'
+                      : quality === 'YELLOW'
+                      ? 'Medium quality — monitor template feedback to avoid tier reductions.'
+                      : 'High quality — your messages are being well received by recipients.';
+                  const tier = acc.messaging_limit_tier || 'TIER_250';
+
+                  return (
+                    <div key={acc.id} className="col-12 col-lg-6">
+                      <div className="bg-white rounded-3 border p-4 h-100 d-flex flex-column justify-content-between shadow-xs">
+                        <div>
+                          {/* Top Row: Phone Number + Business Name + Active Badge */}
+                          <div className="d-flex align-items-start justify-content-between gap-2 pb-3 mb-3 border-bottom">
+                            <div>
+                              <h3 className="fw-bold text-dark mb-1" style={{ fontSize: '20px', letterSpacing: '-0.01em' }}>
+                                {acc.phone_number || acc.display_name || 'WhatsApp Number'}
+                              </h3>
+                              <div className="text-secondary" style={{ fontSize: '13.5px' }}>
+                                {acc.verified_name || acc.display_name || 'WhatsApp Business'}
+                              </div>
+                            </div>
+                            <span
+                              className="badge d-inline-flex align-items-center gap-1 px-2 py-1"
+                              style={{
+                                backgroundColor: isConnected ? '#10b981' : '#ef4444',
+                                color: '#ffffff',
+                                fontSize: '12px',
+                                borderRadius: '6px'
+                              }}
+                            >
+                              <i className={`bi ${isConnected ? 'bi-check-circle' : 'bi-x-circle'}`}></i>
+                              <span>{isConnected ? 'Active' : 'Disconnected'}</span>
+                            </span>
+                          </div>
+
+                          {/* Middle Section: Quality Rating & Messaging Tier */}
+                          <div className="pb-3 mb-3 border-bottom">
+                            <div className="mb-3">
+                              <div className="d-flex align-items-center justify-content-between mb-1">
+                                <span className="fw-bold text-dark" style={{ fontSize: '14px' }}>Quality rating</span>
+                                <span
+                                  className="badge px-2 py-1"
+                                  style={{
+                                    backgroundColor: qualityColor,
+                                    color: '#ffffff',
+                                    fontSize: '11.5px',
+                                    borderRadius: '5px'
+                                  }}
+                                >
+                                  {quality}
+                                </span>
+                              </div>
+                              <div className="text-secondary" style={{ fontSize: '12.5px', lineHeight: 1.5 }}>
+                                {qualityDesc}
+                              </div>
+                            </div>
+
+                            <div>
+                              <div className="d-flex align-items-center justify-content-between mb-1">
+                                <span className="fw-bold text-dark" style={{ fontSize: '14px' }}>Messaging tier</span>
+                                <span className="fw-bold text-dark" style={{ fontSize: '13.5px' }}>{tier}</span>
+                              </div>
+                              <div className="text-secondary" style={{ fontSize: '12.5px', lineHeight: 1.5 }}>
+                                How many unique customers you can start a conversation with in a rolling 24 hours. Meta raises this automatically as you keep sending good-quality traffic.
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Bottom Section: Deregister */}
+                        <div>
+                          <p className="text-secondary mb-3" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                            Deregistering removes this number from the WhatsApp Cloud API. Sending and template submission stop until it is registered again &mdash; this is reversible.
+                          </p>
+                          <div className="d-flex align-items-center justify-content-between gap-2">
+                            {canDisconnectOrDelete && (
+                              <button
+                                type="button"
+                                className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3 py-1"
+                                style={{
+                                  borderRadius: '8px',
+                                  border: '1px solid #fca5a5',
+                                  backgroundColor: '#ffffff',
+                                  color: '#ef4444',
+                                  fontSize: '13px'
+                                }}
+                                onClick={() => setDisconnectModal(acc)}
+                              >
+                                <i className="bi bi-x-circle"></i>
+                                <span>Deregister</span>
+                              </button>
+                            )}
+                            <Link
+                              to={`/whatsapp/accounts/${acc.hash_id || encodeHashId(acc.id)}`}
+                              className="text-success text-decoration-none fw-semibold small ms-auto"
+                            >
+                              Details &rarr;
+                            </Link>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         ) : (
           <>
