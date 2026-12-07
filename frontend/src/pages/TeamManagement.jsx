@@ -97,15 +97,15 @@ export default function TeamManagement() {
       await api.post('/users/invite', {
         name: leadForm.name.trim(),
         email: leadForm.email.trim(),
-        role: 'admin',
+        role: isLeadView ? 'admin' : 'agent',
         password: 'TempPassword123!'
       });
       setLeadForm({ name: '', email: '' });
       setShowAddLeadView(false);
-      setFeedback({ type: 'success', text: 'Team Lead created and invitation sent!' });
+      setFeedback({ type: 'success', text: `${isLeadView ? 'Team Lead' : 'Member'} created and invitation sent!` });
       fetchMembers();
     } catch (err) {
-      setFeedback({ type: 'danger', text: err.response?.data?.error?.message || err.response?.data?.message || 'Failed to create Team Lead' });
+      setFeedback({ type: 'danger', text: err.response?.data?.error?.message || err.response?.data?.message || `Failed to create ${isLeadView ? 'Team Lead' : 'Member'}` });
     } finally {
       setSubmittingLead(false);
     }
@@ -190,6 +190,12 @@ export default function TeamManagement() {
   const isLeadView = activeRoleView === 'lead';
   const isAgentView = activeRoleView === 'agent';
 
+  useEffect(() => {
+    setShowAddLeadView(false);
+    setLeadStatusFilter('all');
+    setLeadPage(1);
+  }, [activeRoleView]);
+
   const heroTitle = isLeadView
     ? 'Team Leads & Admins'
     : (isAgentView ? 'Team Members & Agents' : 'Manage Your Team & Access');
@@ -212,9 +218,13 @@ export default function TeamManagement() {
     setShowInviteModal(true);
   };
 
-  if (isLeadView) {
+  if (isLeadView || isAgentView) {
+    const entityLabel = isLeadView ? 'Team Lead' : 'Member';
+    const entityPlural = isLeadView ? 'Team Leads' : 'Members';
     const leadFiltered = filteredMembers.filter((m) => {
       if (leadStatusFilter === 'all') return true;
+      const isVerified = m.is_email_verified !== 0 && m.is_email_verified !== false;
+      if (leadStatusFilter === 'pending') return !isVerified;
       return String(m.status || 'active').toLowerCase() === leadStatusFilter.toLowerCase();
     });
     const totalLeadPages = Math.max(1, Math.ceil(leadFiltered.length / leadPageSize));
@@ -237,7 +247,7 @@ export default function TeamManagement() {
               <div className="bg-white rounded-4 border p-4 shadow-sm">
                 <div className="d-flex align-items-center justify-content-between mb-3">
                   <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
-                    Add Team Lead
+                    Add {entityLabel}
                   </h2>
                   <button
                     type="button"
@@ -291,7 +301,7 @@ export default function TeamManagement() {
                     }}
                   >
                     <i className="bi bi-check-lg"></i>
-                    <span>{submittingLead ? 'Creating...' : 'Create Team Lead'}</span>
+                    <span>{submittingLead ? 'Creating...' : `Create ${entityLabel}`}</span>
                   </button>
                 </form>
               </div>
@@ -310,7 +320,7 @@ export default function TeamManagement() {
                     Name &amp; Email
                   </div>
                   <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
-                    That&apos;s all that&apos;s needed here &mdash; there&apos;s no password field because the new Team Lead sets their own password.
+                    That&apos;s all that&apos;s needed here &mdash; there&apos;s no password field because the new {entityLabel} sets their own password.
                   </p>
                 </div>
 
@@ -332,7 +342,9 @@ export default function TeamManagement() {
                     lineHeight: 1.5
                   }}
                 >
-                  What a Team Lead can do: manage WhatsApp templates, manage/import/export contacts, create, send and delete campaigns, and view analytics and reports. They cannot connect WhatsApp numbers, view billing, or manage team members/company settings &mdash; that stays with Admins.
+                  {isLeadView
+                    ? 'What a Team Lead can do: manage WhatsApp templates, manage/import/export contacts, create, send and delete campaigns, and view analytics and reports. They cannot connect WhatsApp numbers, view billing, or manage team members/company settings \u2014 that stays with Admins.'
+                    : "What a Member can do: the same day-to-day access as a Team Lead for templates, contacts, campaigns, and analytics \u2014 but they can't delete campaigns and don't have access to Reports. Only Admins can manage team members or company settings."}
                 </div>
               </div>
             </div>
@@ -342,7 +354,7 @@ export default function TeamManagement() {
             {/* Header */}
             <div className="d-flex align-items-center justify-content-between gap-3 mb-3">
               <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
-                Team Leads
+                {entityPlural}
               </h2>
               <button
                 type="button"
@@ -447,20 +459,20 @@ export default function TeamManagement() {
                             <span
                               className="badge fw-semibold px-2 py-1"
                               style={{
-                                backgroundColor: isActive ? '#22c55e' : '#f59e0b',
+                                backgroundColor: !isVerified ? '#ea580c' : (isActive ? '#22c55e' : '#f59e0b'),
                                 color: '#ffffff',
                                 borderRadius: '6px',
                                 fontSize: '11.5px'
                               }}
                             >
-                              {isActive ? 'Active' : 'Paused'}
+                              {!isVerified ? 'Pending Verification' : (isActive ? 'Active' : 'Paused')}
                             </span>
                           </td>
                           <td className="py-3">
                             <span
                               className="badge fw-semibold px-2 py-1"
                               style={{
-                                backgroundColor: isVerified ? '#22c55e' : '#f59e0b',
+                                backgroundColor: isVerified ? '#22c55e' : '#ea580c',
                                 color: '#ffffff',
                                 borderRadius: '6px',
                                 fontSize: '11.5px'
@@ -475,7 +487,7 @@ export default function TeamManagement() {
                               <button
                                 type="button"
                                 className="btn btn-sm p-1 border-0 bg-transparent text-success"
-                                title="Edit Team Lead"
+                                title={`Edit ${entityLabel}`}
                                 onClick={() => {
                                   setEditingLead(m);
                                   setEditLeadForm({ name: m.name || '', email: m.email || '' });
@@ -483,20 +495,22 @@ export default function TeamManagement() {
                               >
                                 <i className="bi bi-pencil"></i>
                               </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm p-1 border-0 bg-transparent"
-                                style={{ color: isActive ? '#d97706' : '#22c55e' }}
-                                title={isActive ? 'Pause Team Lead' : 'Activate Team Lead'}
-                                disabled={isOwner}
-                                onClick={() => handleToggleLeadPause(m)}
-                              >
-                                <i className={`bi ${isActive ? 'bi-pause' : 'bi-play-fill'}`}></i>
-                              </button>
+                              {isVerified && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm p-1 border-0 bg-transparent"
+                                  style={{ color: isActive ? '#d97706' : '#22c55e' }}
+                                  title={isActive ? `Pause ${entityLabel}` : `Activate ${entityLabel}`}
+                                  disabled={isOwner}
+                                  onClick={() => handleToggleLeadPause(m)}
+                                >
+                                  <i className={`bi ${isActive ? 'bi-pause' : 'bi-play-fill'}`}></i>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className="btn btn-sm p-1 border-0 bg-transparent text-danger"
-                                title="Delete Team Lead"
+                                title={`Delete ${entityLabel}`}
                                 disabled={isOwner}
                                 onClick={() => handleRemove(m.id)}
                               >
@@ -575,7 +589,7 @@ export default function TeamManagement() {
             <div className="modal-dialog modal-dialog-centered">
               <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px' }}>
                 <div className="modal-header border-bottom px-4 pt-3 pb-2">
-                  <h5 className="modal-title fw-bold text-dark">Edit Team Lead</h5>
+                  <h5 className="modal-title fw-bold text-dark">Edit {entityLabel}</h5>
                   <button type="button" className="btn-close" onClick={() => setEditingLead(null)}></button>
                 </div>
                 <form onSubmit={handleSaveEditLead}>
