@@ -23,6 +23,10 @@ export default function Tags() {
   const [tags, setTags] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [quickTagName, setQuickTagName] = useState('');
+  const [creatingQuick, setCreatingQuick] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
   const [toastMsg, setToastMsg] = useState(null);
 
   // Create / Edit Modal State
@@ -77,6 +81,25 @@ export default function Tags() {
     setShowModal(true);
   };
 
+  const handleQuickCreateTag = async (e) => {
+    e.preventDefault();
+    const trimmed = quickTagName.trim();
+    if (!trimmed) return;
+    try {
+      setCreatingQuick(true);
+      const res = await tagsService.createTag({ name: trimmed, color: '#22c55e' });
+      if (res.success) {
+        setQuickTagName('');
+        showToast('success', `Tag "${trimmed}" created!`);
+        fetchTags();
+      }
+    } catch (err) {
+      showToast('danger', err.response?.data?.message || 'Failed to create tag');
+    } finally {
+      setCreatingQuick(false);
+    }
+  };
+
   const handleSaveTag = async (e) => {
     e.preventDefault();
     if (!formData.name.trim()) return;
@@ -126,10 +149,12 @@ export default function Tags() {
     t.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const totalMembers = tags.reduce((acc, t) => acc + (t.contact_count || 0), 0);
+  const totalPages = Math.max(1, Math.ceil(filteredTags.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedTags = filteredTags.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
-    <div className="contact-groups-page pb-5">
+    <div className="container-fluid py-2 pb-5">
       {/* Toast Alert */}
       {toastMsg && (
         <div
@@ -145,92 +170,50 @@ export default function Tags() {
         </div>
       )}
 
-      <div className="cg-page-container">
-        {/* Top Hero Banner (Matching Organize Your Contacts) */}
-        <div className="cg-hero-banner">
-          <div className="cg-hero-left">
-            <div className="cg-hero-icon">
-              <i className="bi bi-tags-fill"></i>
-            </div>
-            <div>
-              <h1 className="cg-hero-title">Organize Your Tags</h1>
-              <p className="cg-hero-subtitle">
-                Create and manage targeted contact tags for bulk WhatsApp broadcasts and automations.
-              </p>
-            </div>
-          </div>
-          <div className="cg-hero-actions">
-            <button
-              type="button"
-              onClick={fetchTags}
-              className="cg-hero-btn-refresh"
-              title="Refresh tags list"
-            >
-              <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
-              <span>Refresh</span>
-            </button>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="cg-hero-btn-create"
-            >
-              <i className="bi bi-plus-lg"></i>
-              <span>Create New Tag</span>
-            </button>
-          </div>
-        </div>
+      {/* 2-Column Layout matching reference design */}
+      <div className="row g-4 align-items-start">
+        {/* Left Column: Tags Card */}
+        <div className="col-12 col-lg-8">
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <h2 className="fw-bold text-dark mb-3" style={{ fontSize: '18.5px' }}>
+              Tags
+            </h2>
 
-        {/* 3 Stats Cards Row (Matching Contact Groups) */}
-        <div className="cg-stats-grid">
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-blue">
-              <i className="bi bi-tag-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Total Tags</div>
-              <div className="cg-stat-value">{tags.length}</div>
-            </div>
-          </div>
-
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-green">
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Total Tag Members</div>
-              <div className="cg-stat-value">{totalMembers}</div>
-            </div>
-          </div>
-
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-cyan">
-              <i className="bi bi-send-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Broadcast Ready</div>
-              <div className="cg-stat-value text-green">100%</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Tags Grid with Search Bar */}
-        <div className="cg-card">
-          <div className="cg-card-header">
-            <h2 className="cg-card-title">All Contact Tags ({filteredTags.length})</h2>
-
-            <div className="cg-search-box">
-              <i className="bi bi-search cg-search-icon"></i>
+            {/* Inline Quick-Add Tag Bar */}
+            <form onSubmit={handleQuickCreateTag} className="d-flex gap-2 mb-4">
               <input
                 type="text"
-                className="cg-search-input"
-                placeholder="Search tags..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
+                className="form-control"
+                style={{ borderRadius: '8px', fontSize: '13.5px', height: '40px' }}
+                placeholder="New tag name"
+                maxLength={100}
+                value={quickTagName}
+                onChange={(e) => setQuickTagName(e.target.value)}
               />
-            </div>
-          </div>
+              <button
+                type="submit"
+                disabled={creatingQuick || !quickTagName.trim()}
+                className="btn fw-semibold d-inline-flex align-items-center gap-1 px-3"
+                style={{
+                  backgroundColor: '#22c55e',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  fontSize: '13.5px',
+                  height: '40px',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {creatingQuick ? (
+                  <span className="spinner-border spinner-border-sm" role="status"></span>
+                ) : (
+                  <i className="bi bi-plus-lg"></i>
+                )}
+                <span>Add</span>
+              </button>
+            </form>
 
-          <div>
+            {/* Table */}
             {loading ? (
               <div className="text-center py-5">
                 <div className="spinner-border text-success" role="status"></div>
@@ -239,90 +222,178 @@ export default function Tags() {
             ) : filteredTags.length === 0 ? (
               <div className="text-center py-5 text-muted">
                 <i className="bi bi-tag fs-1 text-secondary d-block mb-2"></i>
-                <h5>No Contact Tags Found</h5>
-                <p className="small mb-3">Tag your contacts to easily target them in marketing campaigns.</p>
-                <button onClick={openCreateModal} className="cg-hero-btn-create">
-                  <i className="bi bi-plus-lg me-1"></i> Create Your First Tag
-                </button>
+                <div className="fw-semibold text-dark mb-1">No Contact Tags Found</div>
+                <p className="small mb-0">Add your first tag above to label and filter contacts.</p>
               </div>
             ) : (
-              <div className="cg-groups-grid">
-                {filteredTags.map(tag => {
-                  const tagColor = tag.color || '#7c3aed';
-                  return (
-                    <div key={tag.id} className="cg-group-item-card">
-                      <div className="cg-group-top">
-                        <div
-                          className="cg-group-avatar"
-                          style={{
-                            backgroundColor: `${tagColor}18`,
-                            color: tagColor
-                          }}
-                        >
-                          <i className="bi bi-tag-fill"></i>
-                        </div>
-                        <div className="cg-group-info">
-                          <div className="cg-group-name-row">
-                            <h3 className="cg-group-name text-truncate" title={tag.name}>
-                              {tag.name}
-                            </h3>
-                            <span
-                              className="cg-group-badge"
-                              style={{
-                                backgroundColor: `${tagColor}15`,
-                                color: tagColor,
-                                borderColor: `${tagColor}40`
-                              }}
-                            >
-                              <i className="bi bi-person-fill"></i>
-                              <span>{tag.contact_count || 0} {tag.contact_count === 1 ? 'Contact' : 'Contacts'}</span>
-                            </span>
-                          </div>
-                          <p className="cg-group-desc">
-                            Color tag: <span className="fw-bold" style={{ color: tagColor }}>{tagColor}</span> • Created {tag.created_at ? new Date(tag.created_at).toLocaleDateString() : 'Recently'}
-                          </p>
-                        </div>
-                      </div>
+              <>
+                <div className="table-responsive">
+                  <table className="table align-middle mb-0" style={{ fontSize: '13.5px' }}>
+                    <thead>
+                      <tr style={{ backgroundColor: '#f9fafb' }}>
+                        <th className="fw-bold text-dark py-3 border-bottom">Name</th>
+                        <th className="fw-bold text-dark py-3 border-bottom" style={{ width: '130px' }}>Contacts</th>
+                        <th className="fw-bold text-dark py-3 border-bottom" style={{ width: '140px' }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedTags.map((tag) => (
+                        <tr key={tag.id}>
+                          <td className="py-3 text-dark fw-medium">{tag.name}</td>
+                          <td className="py-3 text-dark">{tag.contact_count || 0}</td>
+                          <td className="py-3">
+                            <div className="d-inline-flex align-items-center gap-3">
+                              <Link
+                                to={`/tags/${tag.hash_id || encodeHashId(tag.id)}`}
+                                className="btn btn-sm p-1 border-0 bg-transparent text-success"
+                                title={`Manage Contacts (${tag.contact_count || 0})`}
+                              >
+                                <i className="bi bi-people"></i>
+                              </Link>
+                              <button
+                                type="button"
+                                className="btn btn-sm p-1 border-0 bg-transparent text-success"
+                                onClick={() => openEditModal(tag)}
+                                title="Edit Tag"
+                              >
+                                <i className="bi bi-pencil"></i>
+                              </button>
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm p-1 border-0 bg-transparent text-danger"
+                                  onClick={() => setDeletingTag(tag)}
+                                  title="Delete Tag"
+                                >
+                                  <i className="bi bi-trash"></i>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
 
-                      <div className="cg-group-bottom">
-                        <Link
-                          to={`/tags/${tag.hash_id || encodeHashId(tag.id)}`}
-                          className="cg-btn-manage"
-                          style={{
-                            borderColor: tagColor,
-                            color: tagColor
-                          }}
-                        >
-                          <i className="bi bi-people"></i>
-                          <span>Manage ({tag.contact_count || 0})</span>
-                        </Link>
-
-                        <div className="cg-group-actions-right">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(tag)}
-                            className="cg-btn-edit"
-                            title="Edit Tag"
-                          >
-                            <i className="bi bi-pencil"></i>
-                          </button>
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => setDeletingTag(tag)}
-                              className="cg-btn-delete"
-                              title="Delete Tag"
-                            >
-                              <i className="bi bi-trash3"></i>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                {/* Pagination Bar */}
+                <div className="d-flex align-items-center justify-content-center gap-2 pt-3">
+                  <button
+                    type="button"
+                    className="btn btn-sm border-0 bg-transparent text-muted"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage(1)}
+                  >
+                    &laquo;
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm border-0 bg-transparent text-muted"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  >
+                    &lsaquo;
+                  </button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setCurrentPage(pageNum)}
+                      style={{
+                        width: '30px',
+                        height: '30px',
+                        borderRadius: '50%',
+                        border: 'none',
+                        backgroundColor: pageNum === safePage ? '#ecfdf5' : 'transparent',
+                        color: pageNum === safePage ? '#16a34a' : '#6b7280',
+                        fontWeight: pageNum === safePage ? 700 : 500,
+                        fontSize: '13px'
+                      }}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn btn-sm border-0 bg-transparent text-muted"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    &rsaquo;
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm border-0 bg-transparent text-muted"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage(totalPages)}
+                  >
+                    &raquo;
+                  </button>
+                </div>
+              </>
             )}
+          </div>
+        </div>
+
+        {/* Right Column: What are tags for? */}
+        <div className="col-12 col-lg-4">
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <h3 className="fw-bold text-dark d-flex align-items-center gap-2 mb-3" style={{ fontSize: '16px' }}>
+              <i className="bi bi-info-circle text-success"></i>
+              <span>What are tags for?</span>
+            </h3>
+
+            <p className="text-muted mb-3" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+              A tag is a label you can stick on a contact, and one contact can carry as many as you like. That is the difference from a group, where each contact gets exactly one.
+            </p>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                Many tags per contact
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Because tags stack, they describe things a single folder cannot: where a contact came from, what they are interested in, whether they replied to a past campaign.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                Where tags are used
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Filter the contact list by tag to find a slice of your audience, and narrow the CSV export to a single tag when you only need part of your list.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                Deleting is safe
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Deleting a tag removes that label from every contact carrying it. No contacts are deleted &mdash; only the label disappears.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                Renaming
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                A rename updates the tag on every contact at once. Names must be unique within your company and can be up to 100 characters.
+              </p>
+            </div>
+
+            <div
+              className="p-3 rounded-2 text-secondary"
+              style={{
+                backgroundColor: '#f8fafc',
+                borderLeft: '3px solid #22c55e',
+                fontSize: '12.5px',
+                lineHeight: 1.5
+              }}
+            >
+              A good rule of thumb: if a contact could ever need two of them at the same time, it should be a tag rather than a group.
+            </div>
           </div>
         </div>
       </div>
