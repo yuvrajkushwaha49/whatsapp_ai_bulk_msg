@@ -5,13 +5,9 @@ import AiwavoHeader from '../components/AiwavoHeader';
 import { useAuth } from '../hooks/useAuth';
 import '../styles/dashboard.css';
 
-const SAMPLE_CSV = `phone,name,email,consent
-9811122233,Ananya Gupta,ananya@test.com,yes
-9822233344,Vikram Malhotra,vikram@test.com,yes
-9833344455,Sunita Rao,sunita@test.com,yes
-9844455566,Rohan Mehra,rohan@test.com,yes
-9844455566,Rohan Duplicate,rohan@test.com,yes
-9877700011,Karan Johar,karan@test.com,yes`;
+const SAMPLE_CSV = `name,phone
+Priya Sharma,9876543210
+Rahul Verma,9123456780`;
 
 export default function CsvImport() {
   const { user, isSuperAdmin } = useAuth();
@@ -177,35 +173,40 @@ export default function CsvImport() {
   const handleFileInputChange = (e) => {
     const selected = e.target.files[0];
     if (selected) {
-      handleFileSelected(selected);
+      const ok = handleFileSelected(selected);
+      if (ok) {
+        handleUploadAndPreview(selected);
+      }
     }
   };
 
   const handleFileSelected = (selectedFile) => {
-    const allowed = ['.csv', '.xlsx', '.xls'];
+    const allowed = ['.csv', '.xlsx', '.xls', '.xlsm', '.ods'];
     const name = selectedFile.name.toLowerCase();
     const isAllowed = allowed.some(ext => name.endsWith(ext));
 
     if (!isAllowed) {
-      setError('Please select a valid CSV (.csv) or Excel (.xlsx / .xls) file.');
-      return;
+      setError('Please select a valid CSV (.csv) or Excel (.xlsx, .xls, .xlsm, .ods) file.');
+      return false;
     }
 
     if (selectedFile.size > 104857600) { // 100MB limit
       setError('File size exceeds the 100MB limit. Please upload a smaller file.');
-      return;
+      return false;
     }
 
     setError('');
     setFile(selectedFile);
     setFileName(selectedFile.name);
     setFileSize(selectedFile.size);
-    setFileType(name.endsWith('.xlsx') || name.endsWith('.xls') ? 'xlsx' : 'csv');
+    setFileType(name.endsWith('.csv') ? 'csv' : 'xlsx');
+    return true;
   };
 
   // Upload file and get streaming preview (Step 1 -> Step 2)
-  const handleUploadAndPreview = async () => {
-    if (!file && !csvText.trim()) {
+  const handleUploadAndPreview = async (overrideFile = null) => {
+    const targetFile = overrideFile instanceof File ? overrideFile : file;
+    if (!targetFile && !csvText.trim()) {
       setError('Please choose an Excel/CSV file or paste CSV text to continue.');
       return;
     }
@@ -214,10 +215,10 @@ export default function CsvImport() {
     setLoading(true);
 
     try {
-      if (file) {
+      if (targetFile) {
         // Multipart file upload with streaming preview
         const formData = new FormData();
-        formData.append('file', file);
+        formData.append('file', targetFile);
 
         const res = await api.post('/imports/upload-preview', formData, {
           headers: { 'Content-Type': 'multipart/form-data' }
@@ -432,7 +433,20 @@ export default function CsvImport() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'sample_audience_template.csv';
+    a.download = 'sample_contacts.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadSampleXlsx = () => {
+    const excelHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8" /></head><body><table><tr><th>name</th><th>phone</th></tr><tr><td>Priya Sharma</td><td>9876543210</td></tr><tr><td>Rahul Verma</td><td>9123456780</td></tr></table></body></html>`;
+    const blob = new Blob([excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sample_contacts.xls';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -447,192 +461,222 @@ export default function CsvImport() {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
+  const hasGroupSelected = Boolean(selectedGroupId || (showNewGroupInput && newGroupName.trim()));
+
   return (
-    <div>
-      <AiwavoHeader
-        title="Contacts"
-        subtitle="High-performance bulk contact ingestion (up to 100,000 records) with streaming, E.164 normalization, deduplication & audit trail"
-        onToggleSidebar={onToggleSidebar}
-      />
-
-      <div className="em-page-container">
-        {error && (
-          <div className="alert alert-danger alert-dismissible fade show mb-4 rounded-3 shadow-sm" role="alert">
-            <i className="bi bi-exclamation-triangle-fill me-2"></i>
-            {error}
-            <button type="button" className="btn-close" onClick={() => setError('')}></button>
-          </div>
-        )}
-
-        {successMsg && (
-          <div className="alert alert-success alert-dismissible fade show mb-4 rounded-3 shadow-sm" role="alert">
-            <i className="bi bi-check-circle-fill me-2"></i>
-            {successMsg}
-            <button type="button" className="btn-close" onClick={() => setSuccessMsg('')}></button>
-          </div>
-        )}
-
-        {/* Top Hero Banner */}
-        <div className="em-hero-banner">
-          <div className="em-hero-left">
-            <div className="em-hero-icon">
-              <i className="bi bi-file-earmark-excel"></i>
-            </div>
-            <div>
-              <h1 className="em-hero-title">Manage Excel & CSV Import</h1>
-              <p className="em-hero-subtitle">
-                High-scale contact ingestion (up to 100,000 contacts) with streaming XLSX/CSV, background queue, group assignment, and duplicate protection.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleDownloadSampleCsv}
-            className="em-hero-btn-blue"
-          >
-            <i className="bi bi-download"></i>
-            <span>Download Sample CSV Template</span>
-          </button>
+    <div className="container-fluid py-2">
+      {error && (
+        <div className="alert alert-danger alert-dismissible fade show mb-3 rounded-3 shadow-sm" role="alert">
+          <i className="bi bi-exclamation-triangle-fill me-2"></i>
+          {error}
+          <button type="button" className="btn-close" onClick={() => setError('')}></button>
         </div>
+      )}
 
-        {/* Wizard Stepper */}
-        <div className="em-stepper-wrap">
-          <div className="em-stepper-line">
-            <div
-              className="em-stepper-line-progress"
-              style={{
-                width: step === 1 ? '16%' : step === 2 ? '50%' : '100%'
-              }}
-            ></div>
-          </div>
-
-          <div className="em-step-item">
-            <div className={`em-step-circle ${step === 1 ? 'active' : step > 1 ? 'completed' : ''}`}>
-              {step > 1 ? <i className="bi bi-check-lg"></i> : '1'}
-            </div>
-            <div className={`em-step-label ${step === 1 ? 'active' : ''}`}>Upload File</div>
-          </div>
-
-          <div className="em-step-item">
-            <div className={`em-step-circle ${step === 2 ? 'active' : step > 2 ? 'completed' : ''}`}>
-              {step > 2 ? <i className="bi bi-check-lg"></i> : '2'}
-            </div>
-            <div className={`em-step-label ${step === 2 ? 'active' : ''}`}>Column Mapping & Options</div>
-          </div>
-
-          <div className="em-step-item">
-            <div className={`em-step-circle ${step === 3 ? 'active' : ''}`}>
-              3
-            </div>
-            <div className={`em-step-label ${step === 3 ? 'active' : ''}`}>Live Progress & Results</div>
-          </div>
+      {successMsg && (
+        <div className="alert alert-success alert-dismissible fade show mb-3 rounded-3 shadow-sm" role="alert">
+          <i className="bi bi-check-circle-fill me-2"></i>
+          {successMsg}
+          <button type="button" className="btn-close" onClick={() => setSuccessMsg('')}></button>
         </div>
+      )}
 
-        {/* Step 1: Upload File */}
-        {step === 1 && (
-          <div className="em-card">
-            <div className="em-card-header">
-              <div>
-                <h2 className="em-card-title">Step 1: Upload Contact File (Excel or CSV)</h2>
-                <div className="text-muted small mt-1">Supports .xlsx, .xls, and .csv files up to 100,000 rows</div>
-              </div>
-              <div className="d-flex align-items-center gap-2">
-                <button
-                  type="button"
-                  onClick={loadSampleData}
-                  className="em-btn-sample-green"
-                >
-                  <i className="bi bi-lightning-charge-fill"></i>
-                  <span>Load Sample Data</span>
-                </button>
-              </div>
-            </div>
+      {/* 2-Column Layout matching reference design */}
+      <div className="row g-4 align-items-start mb-4">
+        {/* Left Column: Import Contacts Card */}
+        <div className="col-12 col-lg-8">
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <h2 className="fw-bold text-dark mb-3" style={{ fontSize: '18.5px' }}>
+              Import Contacts
+            </h2>
 
-            {/* Drag & Drop File Zone */}
             <div
-              className={`em-dropzone ${isDragging ? 'border-primary bg-light' : ''}`}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
+              className="rounded-3 px-3 py-2 mb-4 d-flex align-items-center gap-2"
+              style={{ backgroundColor: '#eff6ff', color: '#1d4ed8', fontSize: '13.5px' }}
             >
-              <div className="em-dropzone-badge">
-                <i className={`bi ${fileType === 'xlsx' ? 'bi-filetype-xlsx' : 'bi-filetype-csv'} fs-4`}></i>
-              </div>
-              <div className="em-dropzone-title">
-                {file ? file.name : 'Drag & Drop your Excel or CSV file here'}
-              </div>
-              <div className="em-dropzone-desc">
-                {file ? (
-                  <span className="text-success fw-bold">
-                    <i className="bi bi-check2-circle me-1"></i>
-                    {formatFileSize(fileSize)} &bull; Ready for streaming preview
-                  </span>
-                ) : (
-                  'Supports Microsoft Excel (.xlsx, .xls) and Comma-Separated Values (.csv) up to 100MB'
-                )}
-              </div>
+              <i className="bi bi-info-circle"></i>
+              <span>
+                Excel (.xlsx, .xls) or CSV. Duplicate and invalid rows are flagged for review before anything is saved.
+              </span>
+            </div>
 
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileInputChange}
-                accept=".csv, .xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv"
-                style={{ display: 'none' }}
-              />
+            {step === 1 && (
+              <>
+                {/* Sample Format Box */}
+                <div className="border rounded-3 p-3 mb-4" style={{ backgroundColor: '#ffffff' }}>
+                  <div className="d-flex align-items-start justify-content-between gap-3 flex-wrap mb-3">
+                    <div>
+                      <div className="fw-bold text-dark" style={{ fontSize: '14px' }}>
+                        Your file should look like this
+                      </div>
+                      <div className="text-muted" style={{ fontSize: '12.5px' }}>
+                        The first row must be the column headers, spelled <strong>name</strong> and <strong>phone</strong>.
+                      </div>
+                    </div>
 
-              <div className="em-file-input-group">
+                    <div className="d-flex align-items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleDownloadSampleXlsx}
+                        className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3 py-1"
+                        style={{
+                          borderRadius: '8px',
+                          border: '1px solid #86efac',
+                          backgroundColor: '#ffffff',
+                          color: '#16a34a',
+                          fontSize: '13px'
+                        }}
+                      >
+                        <i className="bi bi-download"></i>
+                        <span>Sample .xlsx</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadSampleCsv}
+                        className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3 py-1 border-0 bg-transparent"
+                        style={{ color: '#16a34a', fontSize: '13px' }}
+                      >
+                        <i className="bi bi-download"></i>
+                        <span>Sample .csv</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mini Spreadsheet Preview */}
+                  <div className="table-responsive mb-3" style={{ maxWidth: '300px' }}>
+                    <table className="table table-bordered table-sm mb-0" style={{ fontSize: '12.5px' }}>
+                      <thead style={{ backgroundColor: '#f3f4f6' }}>
+                        <tr className="text-center text-muted">
+                          <th style={{ width: '32px' }}></th>
+                          <th>A</th>
+                          <th>B</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td className="text-center text-muted" style={{ backgroundColor: '#f3f4f6' }}>1</td>
+                          <td className="fw-bold text-dark">name</td>
+                          <td className="fw-bold text-dark">phone</td>
+                        </tr>
+                        <tr>
+                          <td className="text-center text-muted" style={{ backgroundColor: '#f3f4f6' }}>2</td>
+                          <td className="text-secondary">Priya Sharma</td>
+                          <td className="text-secondary">9876543210</td>
+                        </tr>
+                        <tr>
+                          <td className="text-center text-muted" style={{ backgroundColor: '#f3f4f6' }}>3</td>
+                          <td className="text-secondary">Rahul Verma</td>
+                          <td className="text-secondary">9123456780</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <p className="text-muted mb-0" style={{ fontSize: '12px', lineHeight: 1.5 }}>
+                    Extra columns are ignored. Phone must be a 10-digit Indian mobile starting 6&ndash;9, and a file can hold up to 20,000 rows. Saving from Excel, Google Sheets or Numbers in any format works &mdash; no need to convert to CSV.
+                  </p>
+                </div>
+
+                {/* Group * & Apply Tags */}
+                <div className="row g-3 mb-4">
+                  <div className="col-12 col-md-6">
+                    <label className="form-label fw-semibold text-dark" style={{ fontSize: '13.5px' }}>
+                      Group <span className="text-danger">*</span>
+                    </label>
+                    <select
+                      className="form-select"
+                      style={{
+                        borderRadius: '8px',
+                        fontSize: '13.5px',
+                        borderColor: !hasGroupSelected ? '#fca5a5' : undefined
+                      }}
+                      value={showNewGroupInput ? '__new__' : selectedGroupId}
+                      onChange={(e) => {
+                        if (e.target.value === '__new__') {
+                          setShowNewGroupInput(true);
+                          setSelectedGroupId('');
+                        } else {
+                          setShowNewGroupInput(false);
+                          setSelectedGroupId(e.target.value);
+                        }
+                      }}
+                    >
+                      <option value="">Choose a group, or type a new name</option>
+                      {availableGroups.map((g) => (
+                        <option key={g.id} value={g.id}>{g.name}</option>
+                      ))}
+                      <option value="__new__">+ Type a new group name...</option>
+                    </select>
+                    {showNewGroupInput && (
+                      <input
+                        type="text"
+                        className="form-control form-control-sm mt-2"
+                        placeholder="Enter new group name"
+                        value={newGroupName}
+                        onChange={(e) => setNewGroupName(e.target.value)}
+                      />
+                    )}
+                    {!hasGroupSelected && (
+                      <div className="text-danger mt-1" style={{ fontSize: '11.5px' }}>
+                        Pick a group or type a new one &mdash; contacts must land somewhere.
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="col-12 col-md-6">
+                    <label className="form-label fw-semibold text-dark" style={{ fontSize: '13.5px' }}>
+                      Apply Tags (optional)
+                    </label>
+                    <select
+                      className="form-select"
+                      style={{ borderRadius: '8px', fontSize: '13.5px' }}
+                      value={batchTag}
+                      onChange={(e) => setBatchTag(e.target.value)}
+                    >
+                      <option value="">No tags</option>
+                      {availableTags.map((t) => (
+                        <option key={t.id || t.name} value={t.name}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Choose File Button */}
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileInputChange}
+                  accept=".csv, .xlsx, .xls, .xlsm, .ods, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv"
+                  style={{ display: 'none' }}
+                />
+
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="em-file-choose-btn"
+                  disabled={loading}
+                  className="btn fw-semibold d-inline-flex align-items-center gap-2 px-4 py-2"
+                  style={{
+                    backgroundColor: '#22c55e',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontSize: '13.5px'
+                  }}
                 >
-                  <i className="bi bi-folder2-open"></i>
-                  <span>Browse Files</span>
+                  {loading ? (
+                    <>
+                      <span className="spinner-border spinner-border-sm" role="status"></span>
+                      <span>Analyzing file...</span>
+                    </>
+                  ) : (
+                    <>
+                      <i className="bi bi-plus-lg"></i>
+                      <span>Choose File</span>
+                    </>
+                  )}
                 </button>
-                <div className="em-file-status-box">
-                  {file ? file.name : 'No file chosen'}
-                </div>
-              </div>
-            </div>
-
-            {/* Raw CSV Textarea Fallback */}
-            <div className="mb-4">
-              <label className="em-raw-label">Or Paste Raw CSV Text directly:</label>
-              <textarea
-                className="em-textarea"
-                rows="5"
-                placeholder="phone,name,email,consent&#10;9811122233,Ananya Gupta,ananya@test.com,yes..."
-                value={csvText}
-                onChange={(e) => {
-                  setCsvText(e.target.value);
-                  if (file) setFile(null);
-                }}
-              ></textarea>
-            </div>
-
-            {/* Bottom Next Button */}
-            <div className="d-flex justify-content-end">
-              <button
-                type="button"
-                onClick={handleUploadAndPreview}
-                disabled={loading || (!file && !csvText.trim())}
-                className="em-btn-next"
-              >
-                {loading ? (
-                  <>
-                    <span className="spinner-border spinner-border-sm me-2" role="status"></span>
-                    <span>Analyzing File...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Next: Column Mapping & Options</span>
-                    <i className="bi bi-arrow-right"></i>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        )}
+              </>
+            )}
 
         {/* Step 2: Column Mapping & Options */}
         {step === 2 && (
@@ -1063,6 +1107,58 @@ export default function CsvImport() {
             </div>
           </div>
         )}
+          </div>
+        </div>
+
+        {/* Right Column: Preparing your file Guide */}
+        <div className="col-12 col-lg-4">
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <h3 className="fw-bold text-dark d-flex align-items-center gap-2 mb-3" style={{ fontSize: '16px' }}>
+              <i className="bi bi-info-circle text-success"></i>
+              <span>Preparing your file</span>
+            </h3>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                File format
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Excel (.xlsx, .xls, .xlsm), OpenDocument (.ods) or CSV &mdash; whatever Excel, Google Sheets or Numbers gives you. Up to 8 MB.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                Required columns
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Your file needs exactly two column headers, spelled exactly as: <strong>name</strong> and <strong>phone</strong>. Extra columns are ignored.
+              </p>
+            </div>
+
+            <div className="mb-3">
+              <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                Group &amp; Tags
+              </div>
+              <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                Optionally apply one group and any tags to every contact in this file at once &mdash; this saves tagging them one by one afterwards.
+              </p>
+            </div>
+
+            <div
+              className="p-3 rounded-2 text-secondary"
+              style={{
+                backgroundColor: '#f8fafc',
+                borderLeft: '3px solid #22c55e',
+                fontSize: '12.5px',
+                lineHeight: 1.5
+              }}
+            >
+              After uploading, you&apos;ll see a preview marking each row as valid, duplicate, or invalid before anything is actually saved &mdash; remove any rows you don&apos;t want, then confirm.
+            </div>
+          </div>
+        </div>
+      </div>
 
         {/* Past CSV Import Jobs Table */}
         <div className="em-card">
@@ -1380,7 +1476,6 @@ export default function CsvImport() {
             </div>
           </div>
         )}
-      </div>
     </div>
   );
 }
