@@ -1,28 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import '../../styles/products.css';
 
 export default function ProductLibrary() {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-
-  // Active Tab from query param or default 'all'
-  const initialTab = searchParams.get('tab') || 'all';
-  const [activeTab, setActiveTab] = useState(initialTab);
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [stats, setStats] = useState({
-    totalProducts: 0,
-    inStockCount: 0,
-    categoriesCount: 0
-  });
-
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
   const [feedback, setFeedback] = useState(null);
 
   // Modals state
@@ -44,31 +30,10 @@ export default function ProductLibrary() {
   const [categoryForm, setCategoryForm] = useState({ name: '', description: '' });
   const [saving, setSaving] = useState(false);
 
-  // Sync tab with URL
-  useEffect(() => {
-    const tabParam = searchParams.get('tab');
-    if (tabParam && tabParam !== activeTab) {
-      setActiveTab(tabParam);
-    }
-  }, [searchParams]);
-
-  const handleTabChange = (tab) => {
-    setActiveTab(tab);
-    if (tab === 'all') {
-      searchParams.delete('tab');
-      setSearchParams(searchParams);
-    } else {
-      setSearchParams({ tab });
-    }
-  };
-
   useEffect(() => {
     loadCategories();
-  }, []);
-
-  useEffect(() => {
     loadProducts();
-  }, [activeTab, selectedCategory]);
+  }, []);
 
   const loadCategories = async () => {
     try {
@@ -84,23 +49,9 @@ export default function ProductLibrary() {
   const loadProducts = async () => {
     setLoading(true);
     try {
-      let stockStatus = 'ALL';
-      if (activeTab === 'in_stock') stockStatus = 'in_stock';
-      if (activeTab === 'out_of_stock') stockStatus = 'out_of_stock';
-
-      const res = await api.get('/products', {
-        params: {
-          search,
-          categoryId: selectedCategory,
-          stockStatus
-        }
-      });
-
+      const res = await api.get('/products');
       if (res.data?.success && res.data?.data) {
         setProducts(res.data.data);
-        if (res.data.stats) {
-          setStats(res.data.stats);
-        }
       }
     } catch (err) {
       setFeedback({
@@ -112,12 +63,6 @@ export default function ProductLibrary() {
     }
   };
 
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    loadProducts();
-  };
-
-  // Open modal for Create
   const handleOpenCreateProduct = () => {
     setEditingProduct(null);
     setProductForm({
@@ -134,7 +79,6 @@ export default function ProductLibrary() {
     setShowProductModal(true);
   };
 
-  // Open modal for Edit
   const handleOpenEditProduct = (prod) => {
     setEditingProduct(prod);
     setProductForm({
@@ -180,6 +124,31 @@ export default function ProductLibrary() {
     }
   };
 
+  const handleToggleShown = async (prod) => {
+    const nextStatus = prod.stock_status === 'out_of_stock' ? 'in_stock' : 'out_of_stock';
+    try {
+      await api.put(`/products/${prod.hashId || prod.id}`, {
+        name: prod.name,
+        sku: prod.sku || '',
+        price: prod.price || '',
+        currency: prod.currency || 'INR',
+        categoryId: prod.category_id || '',
+        stockStatus: nextStatus,
+        imageUrl: prod.image_url || '',
+        description: prod.description || '',
+        whatsappMessageText: prod.whatsapp_message_text || ''
+      });
+      setProducts((prev) =>
+        prev.map((p) => (p.id === prod.id ? { ...p, stock_status: nextStatus } : p))
+      );
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        message: err.response?.data?.message || 'Failed to update product visibility.'
+      });
+    }
+  };
+
   const handleDeleteProduct = async (prod) => {
     if (!window.confirm(`Are you sure you want to delete "${prod.name}"?`)) return;
 
@@ -217,475 +186,172 @@ export default function ProductLibrary() {
     }
   };
 
-  const copyWhatsAppShare = (prod) => {
-    const text = prod.whatsapp_message_text ||
-      `*${prod.name}*\nPrice: ₹${prod.price}\n${prod.description ? prod.description + '\n' : ''}Reply YES to order or enquire!`;
-    navigator.clipboard.writeText(text);
-    setFeedback({ type: 'success', message: 'WhatsApp message text copied to clipboard!' });
-  };
-
   return (
-    <div className="products-page-container">
-      {/* 1. Hero Title Banner (Matching Aiveexa Brand Style) */}
-      <div className="prod-hero-banner">
-        <div className="prod-hero-left">
-          <div className="prod-brand-square">
-            <i className="bi bi-box-seam"></i>
-          </div>
-          <div>
-            <h1 className="prod-hero-title">
-              <span>Product Library & Catalogue</span>
-              <span className="prod-role-tag">WhatsApp Catalogue</span>
-            </h1>
-            <p className="prod-hero-subtitle">
-              Organize your product catalogue, track inventory status, and power automated WhatsApp sales conversations.
-            </p>
-          </div>
-        </div>
-
-        <div className="prod-hero-actions">
-          {/* <button
-            type="button"
-            className="btn btn-outline-secondary d-flex align-items-center gap-2"
-            onClick={() => navigate('/automations')}
-          >
-            <i className="bi bi-robot text-success"></i>
-            <span>Automation Messages</span>
-          </button> */}
-          <button
-            type="button"
-            className="btn btn-outline-primary d-flex align-items-center gap-2"
-            onClick={() => setShowCategoryModal(true)}
-          >
-            <i className="bi bi-folder-plus"></i>
-            <span>Add Category</span>
-          </button>
-          <button
-            type="button"
-            className="btn-blue-brand"
-            onClick={handleOpenCreateProduct}
-          >
-            <i className="bi bi-plus-lg"></i>
-            <span>Add Product</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Global Feedback Alert */}
+    <div className="container-fluid py-2">
       {feedback && (
-        <div className={`alert alert-${feedback.type} alert-dismissible fade show d-flex align-items-center mb-4`} role="alert">
+        <div className={`alert alert-${feedback.type} alert-dismissible fade show d-flex align-items-center mb-3`} role="alert">
           <i className={`bi ${feedback.type === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill'} me-2 fs-5`}></i>
           <div className="flex-grow-1">{feedback.message}</div>
           <button type="button" className="btn-close" onClick={() => setFeedback(null)}></button>
         </div>
       )}
 
-      {/* 2. Four KPI Metric Cards (Matching wa-kpi-grid & ib-kpi-grid) */}
-      <div className="prod-kpi-grid">
-        <div className="prod-kpi-card">
-          <div className="prod-kpi-icon-circle blue">
-            <i className="bi bi-box-seam-fill"></i>
-          </div>
-          <div className="prod-kpi-info">
-            <span className="prod-kpi-value">{stats.totalProducts || 0}</span>
-            <span className="prod-kpi-label">TOTAL PRODUCTS</span>
-          </div>
-        </div>
-
-        <div className="prod-kpi-card">
-          <div className="prod-kpi-icon-circle green">
-            <i className="bi bi-check2-circle"></i>
-          </div>
-          <div className="prod-kpi-info">
-            <span className="prod-kpi-value">{stats.inStockCount || 0}</span>
-            <span className="prod-kpi-label">IN STOCK & ACTIVE</span>
-          </div>
-        </div>
-
-        <div className="prod-kpi-card">
-          <div className="prod-kpi-icon-circle amber">
-            <i className="bi bi-exclamation-circle-fill"></i>
-          </div>
-          <div className="prod-kpi-info">
-            <span className="prod-kpi-value">{Math.max(0, (stats.totalProducts || 0) - (stats.inStockCount || 0))}</span>
-            <span className="prod-kpi-label">OUT OF STOCK</span>
-          </div>
-        </div>
-
-        <div className="prod-kpi-card">
-          <div className="prod-kpi-icon-circle purple">
-            <i className="bi bi-grid-3x3-gap-fill"></i>
-          </div>
-          <div className="prod-kpi-info">
-            <span className="prod-kpi-value">{stats.categoriesCount || categories.length || 0}</span>
-            <span className="prod-kpi-label">PRODUCT CATEGORIES</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Filter Bar & View Switcher */}
-      <div className="prod-filter-bar">
-        <form onSubmit={handleSearchSubmit} className="prod-search-box">
-          <i className="bi bi-search"></i>
-          <input
-            type="text"
-            className="prod-search-input"
-            placeholder="Search by product name, SKU or keyword..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </form>
-
-        <div className="d-flex align-items-center gap-3 flex-wrap">
-          {/* Sub-navbar Filter Tabs */}
-          <div className="prod-filter-tabs">
+      <div className="bg-white rounded-4 border p-4 shadow-sm">
+        {/* Header */}
+        <div className="d-flex align-items-start justify-content-between gap-3 flex-wrap mb-4">
+          <div>
             <button
               type="button"
-              className={`prod-tab-btn ${activeTab === 'all' ? 'active' : ''}`}
-              onClick={() => handleTabChange('all')}
+              className="btn btn-sm p-0 border-0 bg-transparent text-muted d-inline-flex align-items-center gap-1 mb-1"
+              style={{ fontSize: '12.5px' }}
+              onClick={() => navigate('/automations')}
             >
-              All Products
-              <span className="badge bg-light text-dark ms-1">{stats.totalProducts || 0}</span>
+              <i className="bi bi-arrow-left"></i>
+              <span>Automations</span>
             </button>
-            <button
-              type="button"
-              className={`prod-tab-btn ${activeTab === 'in_stock' ? 'active' : ''}`}
-              onClick={() => handleTabChange('in_stock')}
-            >
-              <i className="bi bi-check-circle me-1"></i>
-              In Stock
-              <span className="badge bg-success-subtle text-success ms-1">{stats.inStockCount || 0}</span>
-            </button>
-            <button
-              type="button"
-              className={`prod-tab-btn ${activeTab === 'out_of_stock' ? 'active' : ''}`}
-              onClick={() => handleTabChange('out_of_stock')}
-            >
-              <i className="bi bi-x-circle me-1"></i>
-              Out of Stock
-              <span className="badge bg-danger-subtle text-danger ms-1">
-                {Math.max(0, (stats.totalProducts || 0) - (stats.inStockCount || 0))}
-              </span>
-            </button>
-            <button
-              type="button"
-              className={`prod-tab-btn ${activeTab === 'categories' ? 'active' : ''}`}
-              onClick={() => handleTabChange('categories')}
-            >
-              <i className="bi bi-tags me-1"></i>
-              Categories
-              <span className="badge bg-info-subtle text-info ms-1">{categories.length}</span>
-            </button>
+            <h2 className="fw-bold text-dark mb-1" style={{ fontSize: '19px' }}>
+              Product library
+            </h2>
+            <p className="text-muted mb-0" style={{ fontSize: '13.5px' }}>
+              Products your automations show customers with a &quot;Product list&quot; step. Change a price here and every automation shows the new one.
+            </p>
           </div>
 
-          {/* Category Dropdown */}
-          {activeTab !== 'categories' && (
-            <div className="d-flex align-items-center gap-2">
-              <select
-                className="form-select form-select-sm w-auto"
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-              >
-                <option value="ALL">All Categories</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-
-              <div className="btn-group btn-group-sm" role="group">
-                <button
-                  type="button"
-                  className={`btn ${viewMode === 'grid' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                  onClick={() => setViewMode('grid')}
-                  title="Grid View"
-                >
-                  <i className="bi bi-grid-fill"></i>
-                </button>
-                <button
-                  type="button"
-                  className={`btn ${viewMode === 'table' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                  onClick={() => setViewMode('table')}
-                  title="Table View"
-                >
-                  <i className="bi bi-list-ul"></i>
-                </button>
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+            style={{
+              backgroundColor: '#22c55e',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '8px',
+              fontSize: '13.5px'
+            }}
+            onClick={handleOpenCreateProduct}
+          >
+            <i className="bi bi-plus-lg"></i>
+            <span>Add product</span>
+          </button>
         </div>
-      </div>
 
-      {/* 4. Main Content Area */}
-      {activeTab !== 'categories' ? (
-        <div className="prod-content-card">
-          {loading ? (
-            <div className="text-center py-5 text-muted">
-              <span className="spinner-border spinner-border-sm me-2 text-primary" role="status"></span>
-              Loading product catalogue...
-            </div>
-          ) : products.length === 0 ? (
-            <div className="text-center py-5">
-              <div className="text-muted mb-3">
-                <i className="bi bi-box-seam display-4 opacity-50"></i>
-              </div>
-              <h5 className="fw-bold text-dark mb-1">No products found</h5>
-              <p className="text-muted small mb-3 max-w-md mx-auto" style={{ maxWidth: '420px' }}>
-                {search || selectedCategory !== 'ALL'
-                  ? 'No products matched your search filter. Try clearing filters.'
-                  : 'Start building your WhatsApp product catalog. Customers in automations can browse, ask questions, and request callbacks.'}
-              </p>
-              <button className="btn-blue-brand btn-sm" onClick={handleOpenCreateProduct}>
-                <i className="bi bi-plus-lg me-1"></i> Add First Product
-              </button>
-            </div>
-          ) : viewMode === 'grid' ? (
-            <div className="p-4">
-              <div className="row g-3">
-                {products.map((prod) => (
-                  <div key={prod.id || prod.hashId} className="col-12 col-md-6 col-lg-4 col-xl-3">
-                    <div className="prod-grid-card">
-                      {/* Product Image / Placeholder */}
-                      <div className="prod-image-wrapper">
-                        {prod.image_url ? (
-                          <img
-                            src={prod.image_url}
-                            alt={prod.name}
-                            onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/400x300?text=Product'; }}
-                          />
-                        ) : (
-                          <div className="text-center text-muted">
-                            <i className="bi bi-image fs-1 opacity-50"></i>
-                            <div className="small opacity-75">No image</div>
-                          </div>
-                        )}
-                        <span
-                          className={`badge position-absolute top-0 end-0 m-2 ${prod.stock_status === 'in_stock'
-                            ? 'bg-success text-white'
-                            : 'bg-danger text-white'
-                            }`}
+        {/* Table */}
+        {loading ? (
+          <div className="text-center py-5">
+            <div className="spinner-border text-success" role="status"></div>
+            <div className="text-muted small mt-2">Loading products...</div>
+          </div>
+        ) : products.length === 0 ? (
+          <div className="text-center py-5 text-muted">
+            <i className="bi bi-box-seam fs-1 d-block mb-2 opacity-50"></i>
+            <div className="fw-semibold text-dark mb-1">No products yet</div>
+            <p className="small mb-3">Add products so your WhatsApp automations can showcase them.</p>
+            <button
+              type="button"
+              className="btn btn-sm text-white fw-semibold px-3"
+              style={{ backgroundColor: '#22c55e', borderRadius: '8px' }}
+              onClick={handleOpenCreateProduct}
+            >
+              <i className="bi bi-plus-lg me-1"></i> Add product
+            </button>
+          </div>
+        ) : (
+          <div className="table-responsive">
+            <table className="table align-middle mb-0" style={{ fontSize: '13.5px' }}>
+              <thead>
+                <tr style={{ backgroundColor: '#f9fafb' }}>
+                  <th className="py-3 border-bottom" style={{ width: '64px' }}></th>
+                  <th className="fw-bold text-dark py-3 border-bottom">Product</th>
+                  <th className="fw-bold text-dark py-3 border-bottom">Category</th>
+                  <th className="fw-bold text-dark py-3 border-bottom">Price</th>
+                  <th className="fw-bold text-dark py-3 border-bottom">Shown</th>
+                  <th className="py-3 border-bottom text-end" style={{ width: '110px' }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {products.map((prod) => {
+                  const isShown = prod.stock_status !== 'out_of_stock';
+                  return (
+                    <tr key={prod.id}>
+                      <td className="py-3">
+                        <div
+                          className="d-flex align-items-center justify-content-center border rounded-3 bg-light overflow-hidden"
+                          style={{ width: '40px', height: '40px' }}
                         >
-                          {prod.stock_status === 'in_stock' ? 'In Stock' : 'Out of Stock'}
-                        </span>
-                      </div>
-
-                      {/* Card Body */}
-                      <div className="prod-grid-body">
-                        <div className="d-flex align-items-center gap-1 mb-1">
-                          <span className="badge bg-secondary-subtle text-secondary small">
-                            {prod.category_name || 'General'}
-                          </span>
-                          {prod.sku && (
-                            <span className="badge bg-light text-muted small border">
-                              SKU: {prod.sku}
-                            </span>
+                          {prod.image_url ? (
+                            <img
+                              src={prod.image_url}
+                              alt={prod.name}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                          ) : (
+                            <i className="bi bi-image text-muted" style={{ fontSize: '18px' }}></i>
                           )}
                         </div>
+                      </td>
 
-                        <h6 className="fw-bold mb-1 text-truncate text-dark" title={prod.name}>
-                          {prod.name}
-                        </h6>
-
-                        <p className="text-muted small mb-3 flex-grow-1" style={{ minHeight: '38px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                          {prod.description || 'No description provided.'}
-                        </p>
-
-                        <div className="d-flex align-items-baseline justify-content-between mb-3">
-                          <span className="h5 fw-bold text-success mb-0">
-                            {prod.currency === 'INR' ? '₹' : '$'} {Number(prod.price || 0).toLocaleString()}
-                          </span>
-                        </div>
-
-                        {/* Actions */}
-                        <div className="d-flex align-items-center gap-1 pt-2 border-top">
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-success flex-grow-1 d-flex align-items-center justify-content-center gap-1"
-                            onClick={() => copyWhatsAppShare(prod)}
-                            title="Copy WhatsApp text"
-                          >
-                            <i className="bi bi-whatsapp"></i>
-                            <span className="small">Copy Text</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-primary"
-                            onClick={() => handleOpenEditProduct(prod)}
-                            title="Edit Product"
-                          >
-                            <i className="bi bi-pencil"></i>
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-danger"
-                            onClick={() => handleDeleteProduct(prod)}
-                            title="Delete Product"
-                          >
-                            <i className="bi bi-trash"></i>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="table-responsive">
-              <table className="table auto-table align-middle mb-0">
-                <thead className="prod-table-head">
-                  <tr>
-                    <th className="ps-4" style={{ width: '60px' }}>Image</th>
-                    <th>Product Name</th>
-                    <th>Category</th>
-                    <th>SKU</th>
-                    <th>Price</th>
-                    <th>Stock</th>
-                    <th className="pe-4 text-end">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {products.map((prod) => (
-                    <tr key={prod.id || prod.hashId}>
-                      <td className="ps-4">
-                        {prod.image_url ? (
-                          <img
-                            src={prod.image_url}
-                            alt={prod.name}
-                            className="rounded border"
-                            style={{ width: '42px', height: '42px', objectFit: 'cover' }}
-                          />
-                        ) : (
-                          <div
-                            className="rounded bg-light border d-flex align-items-center justify-content-center text-muted"
-                            style={{ width: '42px', height: '42px' }}
-                          >
-                            <i className="bi bi-box"></i>
+                      <td className="py-3">
+                        <div className="fw-medium text-dark">{prod.name}</div>
+                        {prod.description && (
+                          <div className="text-muted" style={{ fontSize: '12px' }}>
+                            {prod.description}
                           </div>
                         )}
                       </td>
-                      <td>
-                        <div className="fw-bold text-dark">{prod.name}</div>
-                        {prod.description && (
-                          <small className="text-muted text-truncate d-block" style={{ maxWidth: '280px' }}>
-                            {prod.description}
-                          </small>
-                        )}
+
+                      <td className="py-3 text-dark">{prod.category_name || '—'}</td>
+
+                      <td className="py-3 text-dark">
+                        {prod.price !== null && prod.price !== undefined && prod.price !== ''
+                          ? Number(prod.price)
+                          : '—'}
                       </td>
-                      <td>
-                        <span className="badge bg-secondary-subtle text-secondary">
-                          {prod.category_name || 'General'}
-                        </span>
-                      </td>
-                      <td>
-                        <code className="text-muted">{prod.sku || '—'}</code>
-                      </td>
-                      <td>
-                        <span className="fw-semibold text-dark">
-                          {prod.currency === 'INR' ? '₹' : '$'} {Number(prod.price || 0).toLocaleString()}
-                        </span>
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${prod.stock_status === 'in_stock'
-                            ? 'bg-success-subtle text-success'
-                            : 'bg-danger-subtle text-danger'
-                            }`}
+
+                      <td className="py-3">
+                        <button
+                          type="button"
+                          className="badge border-0 fw-semibold px-2 py-1"
+                          style={{
+                            backgroundColor: isShown ? '#22c55e' : '#9ca3af',
+                            color: '#ffffff',
+                            borderRadius: '6px',
+                            fontSize: '11.5px',
+                            cursor: 'pointer'
+                          }}
+                          title="Click to toggle visibility"
+                          onClick={() => handleToggleShown(prod)}
                         >
-                          {prod.stock_status === 'in_stock' ? 'In Stock' : 'Out of Stock'}
-                        </span>
+                          {isShown ? 'Shown' : 'Hidden'}
+                        </button>
                       </td>
-                      <td className="pe-4 text-end">
-                        <div className="btn-group btn-group-sm">
+
+                      <td className="py-3 text-end">
+                        <div className="d-inline-flex align-items-center gap-3">
                           <button
                             type="button"
-                            className="btn btn-outline-success"
-                            onClick={() => copyWhatsAppShare(prod)}
-                            title="Copy WhatsApp Text"
-                          >
-                            <i className="bi bi-whatsapp"></i>
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-outline-primary"
+                            className="btn btn-sm p-1 border-0 bg-transparent text-success"
                             onClick={() => handleOpenEditProduct(prod)}
-                            title="Edit"
+                            title="Edit product"
                           >
                             <i className="bi bi-pencil"></i>
                           </button>
                           <button
                             type="button"
-                            className="btn btn-outline-danger"
+                            className="btn btn-sm p-1 border-0 bg-transparent text-danger"
                             onClick={() => handleDeleteProduct(prod)}
-                            title="Delete"
+                            title="Delete product"
                           >
                             <i className="bi bi-trash"></i>
                           </button>
                         </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      ) : (
-        /* Categories View */
-        <div className="prod-content-card p-4">
-          <div className="d-flex align-items-center justify-content-between mb-4">
-            <div>
-              <h5 className="fw-bold mb-1 text-dark">Product Categories</h5>
-              <p className="text-muted small mb-0">
-                Organize your catalogue into logical groups for WhatsApp catalogue menus.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn-blue-brand btn-sm"
-              onClick={() => setShowCategoryModal(true)}
-            >
-              <i className="bi bi-plus-lg me-1"></i> Add New Category
-            </button>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-
-          {categories.length === 0 ? (
-            <div className="text-center py-5 bg-light rounded-4">
-              <i className="bi bi-grid-3x3-gap display-4 text-muted opacity-50 mb-3"></i>
-              <h6 className="fw-bold text-dark">No Categories Found</h6>
-              <p className="text-muted small mb-3">
-                Create categories like Electronics, Clothing, Services, or FMCG to group your products.
-              </p>
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={() => setShowCategoryModal(true)}
-              >
-                <i className="bi bi-plus-lg me-1"></i> Add Category
-              </button>
-            </div>
-          ) : (
-            <div className="row g-3">
-              {categories.map((cat) => (
-                <div key={cat.id} className="col-12 col-md-6 col-lg-4">
-                  <div className="card border h-100 rounded-3 p-3 shadow-xs">
-                    <div className="d-flex align-items-center gap-3">
-                      <div className="bg-primary-subtle text-primary p-3 rounded-3 fs-4">
-                        <i className="bi bi-folder2-open"></i>
-                      </div>
-                      <div className="flex-grow-1">
-                        <h6 className="fw-bold mb-1 text-dark">{cat.name}</h6>
-                        <p className="text-muted small mb-0">
-                          {cat.description || 'No description provided.'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Add / Edit Product Modal */}
       {showProductModal && (
@@ -695,7 +361,7 @@ export default function ProductLibrary() {
               <form onSubmit={handleSaveProduct}>
                 <div className="modal-header border-bottom px-4 bg-light">
                   <div className="d-flex align-items-center gap-2">
-                    <div className="bg-primary text-white p-2 rounded-3 fs-5 d-flex align-items-center justify-content-center" style={{ width: '38px', height: '38px' }}>
+                    <div className="bg-success text-white p-2 rounded-3 fs-5 d-flex align-items-center justify-content-center" style={{ width: '38px', height: '38px' }}>
                       <i className="bi bi-box-seam"></i>
                     </div>
                     <div>
@@ -763,7 +429,16 @@ export default function ProductLibrary() {
                     </div>
 
                     <div className="col-12 col-md-4">
-                      <label className="form-label fw-semibold">Category</label>
+                      <div className="d-flex justify-content-between align-items-center mb-1">
+                        <label className="form-label fw-semibold mb-0">Category</label>
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm p-0 text-success text-decoration-none"
+                          onClick={() => setShowCategoryModal(true)}
+                        >
+                          + New
+                        </button>
+                      </div>
                       <select
                         className="form-select"
                         value={productForm.categoryId}
@@ -777,14 +452,14 @@ export default function ProductLibrary() {
                     </div>
 
                     <div className="col-12 col-md-4">
-                      <label className="form-label fw-semibold">Stock Status</label>
+                      <label className="form-label fw-semibold">Visibility</label>
                       <select
                         className="form-select"
                         value={productForm.stockStatus}
                         onChange={(e) => setProductForm({ ...productForm, stockStatus: e.target.value })}
                       >
-                        <option value="in_stock">In Stock</option>
-                        <option value="out_of_stock">Out of Stock</option>
+                        <option value="in_stock">Shown</option>
+                        <option value="out_of_stock">Hidden</option>
                       </select>
                     </div>
 
@@ -834,7 +509,12 @@ export default function ProductLibrary() {
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="btn-blue-brand" disabled={saving}>
+                  <button
+                    type="submit"
+                    className="btn text-white fw-semibold px-4"
+                    style={{ backgroundColor: '#22c55e' }}
+                    disabled={saving}
+                  >
                     {saving ? (
                       <>
                         <span className="spinner-border spinner-border-sm me-2"></span>
@@ -856,13 +536,13 @@ export default function ProductLibrary() {
 
       {/* Add Category Modal */}
       {showCategoryModal && (
-        <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+        <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1060 }}>
           <div className="modal-dialog modal-dialog-centered">
             <div className="modal-content border-0 shadow rounded-4 overflow-hidden">
               <form onSubmit={handleSaveCategory}>
                 <div className="modal-header border-bottom px-4 bg-light">
                   <div className="d-flex align-items-center gap-2">
-                    <div className="bg-primary text-white p-2 rounded-3 fs-5 d-flex align-items-center justify-content-center" style={{ width: '38px', height: '38px' }}>
+                    <div className="bg-success text-white p-2 rounded-3 fs-5 d-flex align-items-center justify-content-center" style={{ width: '38px', height: '38px' }}>
                       <i className="bi bi-folder-plus"></i>
                     </div>
                     <div>
@@ -910,7 +590,12 @@ export default function ProductLibrary() {
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="btn-blue-brand" disabled={saving}>
+                  <button
+                    type="submit"
+                    className="btn text-white fw-semibold px-4"
+                    style={{ backgroundColor: '#22c55e' }}
+                    disabled={saving}
+                  >
                     {saving ? 'Saving...' : 'Create Category'}
                   </button>
                 </div>
