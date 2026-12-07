@@ -19,6 +19,14 @@ export default function TeamManagement() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showAddLeadView, setShowAddLeadView] = useState(false);
+  const [leadStatusFilter, setLeadStatusFilter] = useState('all');
+  const [leadPage, setLeadPage] = useState(1);
+  const leadPageSize = 10;
+  const [leadForm, setLeadForm] = useState({ name: '', email: '' });
+  const [editingLead, setEditingLead] = useState(null);
+  const [editLeadForm, setEditLeadForm] = useState({ name: '', email: '' });
+  const [submittingLead, setSubmittingLead] = useState(false);
   const [isMatrixOpen, setIsMatrixOpen] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
@@ -78,6 +86,58 @@ export default function TeamManagement() {
       fetchMembers();
     } catch (err) {
       setFeedback({ type: 'danger', text: 'Failed to remove member' });
+    }
+  };
+
+  const handleCreateLead = async (e) => {
+    e.preventDefault();
+    if (!leadForm.name.trim() || !leadForm.email.trim()) return;
+    try {
+      setSubmittingLead(true);
+      await api.post('/users/invite', {
+        name: leadForm.name.trim(),
+        email: leadForm.email.trim(),
+        role: 'admin',
+        password: 'TempPassword123!'
+      });
+      setLeadForm({ name: '', email: '' });
+      setShowAddLeadView(false);
+      setFeedback({ type: 'success', text: 'Team Lead created and invitation sent!' });
+      fetchMembers();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.error?.message || err.response?.data?.message || 'Failed to create Team Lead' });
+    } finally {
+      setSubmittingLead(false);
+    }
+  };
+
+  const handleToggleLeadPause = async (member) => {
+    const nextStatus = member.status === 'active' ? 'suspended' : 'active';
+    try {
+      await api.patch(`/users/${member.id}`, { status: nextStatus });
+      setFeedback({ type: 'success', text: `Team Lead ${nextStatus === 'active' ? 'activated' : 'paused'}.` });
+      fetchMembers();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to update status' });
+    }
+  };
+
+  const handleSaveEditLead = async (e) => {
+    e.preventDefault();
+    if (!editingLead) return;
+    try {
+      setSubmittingLead(true);
+      await api.patch(`/users/${editingLead.id}`, {
+        name: editLeadForm.name.trim(),
+        email: editLeadForm.email.trim()
+      });
+      setEditingLead(null);
+      setFeedback({ type: 'success', text: 'Team Lead updated successfully!' });
+      fetchMembers();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to update Team Lead' });
+    } finally {
+      setSubmittingLead(false);
     }
   };
 
@@ -151,6 +211,412 @@ export default function TeamManagement() {
     });
     setShowInviteModal(true);
   };
+
+  if (isLeadView) {
+    const leadFiltered = filteredMembers.filter((m) => {
+      if (leadStatusFilter === 'all') return true;
+      return String(m.status || 'active').toLowerCase() === leadStatusFilter.toLowerCase();
+    });
+    const totalLeadPages = Math.max(1, Math.ceil(leadFiltered.length / leadPageSize));
+    const safeLeadPage = Math.min(leadPage, totalLeadPages);
+    const paginatedLeads = leadFiltered.slice((safeLeadPage - 1) * leadPageSize, safeLeadPage * leadPageSize);
+
+    return (
+      <div className="container-fluid py-2 pb-5">
+        {feedback.text && (
+          <div className={`alert alert-${feedback.type} alert-dismissible fade show mb-3`} role="alert">
+            {feedback.text}
+            <button type="button" className="btn-close" onClick={() => setFeedback({ type: '', text: '' })}></button>
+          </div>
+        )}
+
+        {showAddLeadView ? (
+          <div className="row g-4 align-items-start">
+            {/* Left Column: Add Team Lead Form */}
+            <div className="col-12 col-lg-8">
+              <div className="bg-white rounded-4 border p-4 shadow-sm">
+                <div className="d-flex align-items-center justify-content-between mb-3">
+                  <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+                    Add Team Lead
+                  </h2>
+                  <button
+                    type="button"
+                    className="btn btn-sm border-0 bg-transparent text-muted"
+                    onClick={() => setShowAddLeadView(false)}
+                  >
+                    <i className="bi bi-arrow-left me-1"></i> Back
+                  </button>
+                </div>
+
+                <form onSubmit={handleCreateLead}>
+                  <div className="row g-3 mb-4">
+                    <div className="col-12 col-md-6">
+                      <label className="form-label text-dark fw-semibold mb-1" style={{ fontSize: '13px' }}>
+                        Name <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        style={{ borderRadius: '8px', height: '40px', fontSize: '13.5px' }}
+                        required
+                        value={leadForm.name}
+                        onChange={(e) => setLeadForm({ ...leadForm, name: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-12 col-md-6">
+                      <label className="form-label text-dark fw-semibold mb-1" style={{ fontSize: '13px' }}>
+                        Email <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="email"
+                        className="form-control"
+                        style={{ borderRadius: '8px', height: '40px', fontSize: '13.5px' }}
+                        required
+                        value={leadForm.email}
+                        onChange={(e) => setLeadForm({ ...leadForm, email: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submittingLead}
+                    className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+                    style={{
+                      backgroundColor: '#22c55e',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '8px',
+                      fontSize: '13.5px'
+                    }}
+                  >
+                    <i className="bi bi-check-lg"></i>
+                    <span>{submittingLead ? 'Creating...' : 'Create Team Lead'}</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {/* Right Column: What happens after you click Create */}
+            <div className="col-12 col-lg-4">
+              <div className="bg-white rounded-4 border p-4 shadow-sm">
+                <h3 className="fw-bold text-dark d-flex align-items-center gap-2 mb-3" style={{ fontSize: '16px' }}>
+                  <i className="bi bi-info-circle text-success"></i>
+                  <span>What happens after you click Create</span>
+                </h3>
+
+                <div className="mb-3">
+                  <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                    Name &amp; Email
+                  </div>
+                  <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                    That&apos;s all that&apos;s needed here &mdash; there&apos;s no password field because the new Team Lead sets their own password.
+                  </p>
+                </div>
+
+                <div className="mb-3">
+                  <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
+                    The activation flow
+                  </div>
+                  <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                    They receive an email with a verification link. Clicking it lets them verify their email and choose a password themselves. Once done, their account becomes active and they can log in.
+                  </p>
+                </div>
+
+                <div
+                  className="p-3 rounded-2 text-secondary"
+                  style={{
+                    backgroundColor: '#f8fafc',
+                    borderLeft: '3px solid #22c55e',
+                    fontSize: '12.5px',
+                    lineHeight: 1.5
+                  }}
+                >
+                  What a Team Lead can do: manage WhatsApp templates, manage/import/export contacts, create, send and delete campaigns, and view analytics and reports. They cannot connect WhatsApp numbers, view billing, or manage team members/company settings &mdash; that stays with Admins.
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            {/* Header */}
+            <div className="d-flex align-items-center justify-content-between gap-3 mb-3">
+              <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+                Team Leads
+              </h2>
+              <button
+                type="button"
+                className="btn fw-semibold d-inline-flex align-items-center gap-1 px-3 py-2"
+                style={{
+                  backgroundColor: '#22c55e',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  fontSize: '13.5px'
+                }}
+                onClick={() => setShowAddLeadView(true)}
+              >
+                <i className="bi bi-plus-lg"></i>
+                <span>Add</span>
+              </button>
+            </div>
+
+            {/* Filter Row */}
+            <div className="d-flex flex-wrap gap-2 mb-4 align-items-center">
+              <div className="position-relative" style={{ minWidth: '210px', maxWidth: '240px', flex: '1 1 210px' }}>
+                <i
+                  className="bi bi-search text-muted position-absolute"
+                  style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
+                ></i>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  style={{ paddingLeft: '32px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+                  placeholder="Search name or email"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setLeadPage(1);
+                  }}
+                />
+              </div>
+
+              <select
+                className="form-select form-select-sm"
+                style={{ width: 'auto', minWidth: '135px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+                value={leadStatusFilter}
+                onChange={(e) => {
+                  setLeadStatusFilter(e.target.value);
+                  setLeadPage(1);
+                }}
+              >
+                <option value="all">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="suspended">Paused</option>
+              </select>
+            </div>
+
+            {/* Table */}
+            <div className="table-responsive">
+              <table className="table align-middle mb-0" style={{ fontSize: '13.5px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f9fafb' }}>
+                    <th className="fw-bold text-dark py-3 border-bottom">Name</th>
+                    <th className="fw-bold text-dark py-3 border-bottom">Email</th>
+                    <th className="fw-bold text-dark py-3 border-bottom">Status</th>
+                    <th className="fw-bold text-dark py-3 border-bottom">Email Verification</th>
+                    <th className="fw-bold text-dark py-3 border-bottom">Created</th>
+                    <th className="fw-bold text-dark py-3 border-bottom" style={{ width: '140px' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan="6" className="text-center py-5">
+                        <div className="spinner-border text-success" role="status"></div>
+                        <div className="text-muted small mt-2">Loading team leads...</div>
+                      </td>
+                    </tr>
+                  ) : paginatedLeads.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="text-center py-5 text-muted">
+                        No team leads found. Click <strong>+ Add</strong> to create one.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedLeads.map((m) => {
+                      const isOwner = m.role === 'owner' || m.role === 'superadmin';
+                      const isActive = (m.status || 'active') === 'active';
+                      const isVerified = m.is_email_verified !== 0 && m.is_email_verified !== false;
+                      const createdStr = m.created_at
+                        ? new Date(m.created_at).toLocaleString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: true
+                          })
+                        : '—';
+
+                      return (
+                        <tr key={m.id}>
+                          <td className="py-3 text-dark fw-medium">{m.name}</td>
+                          <td className="py-3 text-dark">{formatEmail(m.email, m.name)}</td>
+                          <td className="py-3">
+                            <span
+                              className="badge fw-semibold px-2 py-1"
+                              style={{
+                                backgroundColor: isActive ? '#22c55e' : '#f59e0b',
+                                color: '#ffffff',
+                                borderRadius: '6px',
+                                fontSize: '11.5px'
+                              }}
+                            >
+                              {isActive ? 'Active' : 'Paused'}
+                            </span>
+                          </td>
+                          <td className="py-3">
+                            <span
+                              className="badge fw-semibold px-2 py-1"
+                              style={{
+                                backgroundColor: isVerified ? '#22c55e' : '#f59e0b',
+                                color: '#ffffff',
+                                borderRadius: '6px',
+                                fontSize: '11.5px'
+                              }}
+                            >
+                              {isVerified ? 'Verified' : 'Pending'}
+                            </span>
+                          </td>
+                          <td className="py-3 text-secondary">{createdStr}</td>
+                          <td className="py-3">
+                            <div className="d-inline-flex align-items-center gap-3">
+                              <button
+                                type="button"
+                                className="btn btn-sm p-1 border-0 bg-transparent text-success"
+                                title="Edit Team Lead"
+                                onClick={() => {
+                                  setEditingLead(m);
+                                  setEditLeadForm({ name: m.name || '', email: m.email || '' });
+                                }}
+                              >
+                                <i className="bi bi-pencil"></i>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm p-1 border-0 bg-transparent"
+                                style={{ color: isActive ? '#d97706' : '#22c55e' }}
+                                title={isActive ? 'Pause Team Lead' : 'Activate Team Lead'}
+                                disabled={isOwner}
+                                onClick={() => handleToggleLeadPause(m)}
+                              >
+                                <i className={`bi ${isActive ? 'bi-pause' : 'bi-play-fill'}`}></i>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm p-1 border-0 bg-transparent text-danger"
+                                title="Delete Team Lead"
+                                disabled={isOwner}
+                                onClick={() => handleRemove(m.id)}
+                              >
+                                <i className="bi bi-trash"></i>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            <div className="d-flex align-items-center justify-content-center gap-2 pt-3">
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={safeLeadPage <= 1}
+                onClick={() => setLeadPage(1)}
+              >
+                &laquo;
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={safeLeadPage <= 1}
+                onClick={() => setLeadPage((p) => Math.max(1, p - 1))}
+              >
+                &lsaquo;
+              </button>
+              {Array.from({ length: totalLeadPages }, (_, i) => i + 1).map((pageNum) => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  onClick={() => setLeadPage(pageNum)}
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '50%',
+                    border: 'none',
+                    backgroundColor: pageNum === safeLeadPage ? '#ecfdf5' : 'transparent',
+                    color: pageNum === safeLeadPage ? '#16a34a' : '#6b7280',
+                    fontWeight: pageNum === safeLeadPage ? 700 : 500,
+                    fontSize: '13px'
+                  }}
+                >
+                  {pageNum}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={safeLeadPage >= totalLeadPages}
+                onClick={() => setLeadPage((p) => Math.min(totalLeadPages, p + 1))}
+              >
+                &rsaquo;
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm border-0 bg-transparent text-muted"
+                disabled={safeLeadPage >= totalLeadPages}
+                onClick={() => setLeadPage(totalLeadPages)}
+              >
+                &raquo;
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Team Lead Modal */}
+        {editingLead && (
+          <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px' }}>
+                <div className="modal-header border-bottom px-4 pt-3 pb-2">
+                  <h5 className="modal-title fw-bold text-dark">Edit Team Lead</h5>
+                  <button type="button" className="btn-close" onClick={() => setEditingLead(null)}></button>
+                </div>
+                <form onSubmit={handleSaveEditLead}>
+                  <div className="modal-body p-4">
+                    <div className="mb-3">
+                      <label className="form-label small fw-semibold">Name</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        required
+                        value={editLeadForm.name}
+                        onChange={(e) => setEditLeadForm({ ...editLeadForm, name: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label small fw-semibold">Email</label>
+                      <input
+                        type="email"
+                        className="form-control"
+                        required
+                        value={editLeadForm.email}
+                        onChange={(e) => setEditLeadForm({ ...editLeadForm, email: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className="modal-footer border-top bg-light px-4 py-3">
+                    <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setEditingLead(null)}>
+                      Cancel
+                    </button>
+                    <button type="submit" className="btn btn-sm text-white fw-semibold px-3" style={{ backgroundColor: '#22c55e' }} disabled={submittingLead}>
+                      {submittingLead ? 'Saving...' : 'Save Changes'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div>

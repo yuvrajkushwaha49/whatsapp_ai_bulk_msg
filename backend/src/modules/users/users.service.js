@@ -81,6 +81,57 @@ export async function updateMemberRole(businessId, targetUserId, newRole) {
   return { id: targetUserId, role: newRole };
 }
 
+export async function updateMember(businessId, targetUserId, { name, email, status }) {
+  const numBizId = Number(businessId);
+  const numUserId = Number(targetUserId);
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const user = store.users.find(u => u.id === numUserId && u.business_id === numBizId);
+    if (!user) {
+      const error = new Error('User not found');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (name !== undefined && name.trim()) user.name = name.trim();
+    if (email !== undefined && email.trim()) user.email = email.trim();
+    if (status !== undefined && ['active', 'inactive', 'suspended'].includes(status)) {
+      user.status = status;
+    }
+    const { password_hash, ...safe } = user;
+    return safe;
+  }
+
+  const updates = [];
+  const params = [];
+  if (name !== undefined && name.trim()) {
+    updates.push('name = ?');
+    params.push(name.trim());
+  }
+  if (email !== undefined && email.trim()) {
+    updates.push('email = ?');
+    params.push(email.trim());
+  }
+  if (status !== undefined && ['active', 'inactive', 'suspended'].includes(status)) {
+    updates.push('status = ?');
+    params.push(status);
+  }
+
+  if (updates.length > 0) {
+    params.push(numUserId, numBizId);
+    await executeQuery(
+      `UPDATE users SET ${updates.join(', ')} WHERE id = ? AND business_id = ?`,
+      params
+    );
+  }
+
+  const rows = await executeQuery(
+    'SELECT id, name, email, role, is_email_verified, status, created_at FROM users WHERE id = ? AND business_id = ? LIMIT 1',
+    [numUserId, numBizId]
+  );
+  return rows?.[0] || { id: numUserId, name, email, status };
+}
+
 export async function removeMember(businessId, targetUserId) {
   if (isUsingFallback()) {
     const store = getMemoryStore();

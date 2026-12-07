@@ -33,6 +33,15 @@ router.patch('/:id/role', requireRole(['owner']), async (req, res, next) => {
   }
 });
 
+router.patch('/:id', requireRole(['owner', 'admin']), async (req, res, next) => {
+  try {
+    const result = await usersService.updateMember(req.businessId, req.params.id, req.body);
+    res.json({ success: true, message: 'Member updated', data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.delete('/:id', requireRole(['owner']), async (req, res, next) => {
   try {
     await usersService.removeMember(req.businessId, req.params.id);
