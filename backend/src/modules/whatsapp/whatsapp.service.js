@@ -718,6 +718,228 @@ export async function registerPhoneNumberWithPin(businessId, accountId, pin) {
 }
 
 /**
+ * Fetch live WhatsApp Business Profile from Meta Graph API
+ */
+export async function getWhatsAppBusinessProfile(businessId, accountId = null) {
+  const numBusinessId = Number(businessId);
+  let account = null;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const list = (store.whatsapp_accounts || []).filter(
+      a => a.business_id === numBusinessId && a.admin_status !== 'DEACTIVE'
+    );
+    account = accountId
+      ? list.find(a => a.id === resolveAccountId(accountId))
+      : (list.find(a => a.is_primary) || list[0]);
+  } else {
+    const rows = await executeQuery(
+      `SELECT * FROM whatsapp_accounts
+       WHERE business_id = ? AND (admin_status IS NULL OR admin_status != 'DEACTIVE')
+       ORDER BY is_primary DESC, id ASC`,
+      [numBusinessId]
+    );
+    account = accountId
+      ? (rows || []).find(a => a.id === resolveAccountId(accountId))
+      : rows?.[0];
+  }
+
+  if (!account) {
+    return {
+      connected: false,
+      accountId: null,
+      businessName: 'Not set',
+      phoneNumber: 'Not set',
+      about: '',
+      vertical: 'OTHER',
+      description: '',
+      email: '',
+      address: '',
+      website: '',
+      profilePictureUrl: '',
+      lastSyncedAt: null
+    };
+  }
+
+  const isConnected = account.status === 'connected' || account.connection_status === 'CONNECTED';
+  const baseProfile = {
+    connected: isConnected,
+    accountId: account.id,
+    hashId: encodeHashId(account.id),
+    businessName: account.verified_name || account.display_name || 'Not set',
+    phoneNumber: account.phone_number || 'Not set',
+    about: account.profile_about || '',
+    vertical: account.profile_vertical || 'OTHER',
+    description: account.profile_description || '',
+    email: account.profile_email || '',
+    address: account.profile_address || '',
+    website: account.profile_website || '',
+    profilePictureUrl: account.profile_picture_url || '',
+    lastSyncedAt: account.profile_synced_at || new Date().toISOString()
+  };
+
+  let token = '';
+  try {
+    const encryptedVal = account.access_token_encrypted || account.encrypted_access_token;
+    token = encryptedVal ? decryptToken(encryptedVal) : '';
+  } catch (_) {}
+
+  if (!token || !account.phone_number_id || token.startsWith('mock_') || String(account.phone_number_id).startsWith('mock')) {
+    return baseProfile;
+  }
+
+  try {
+    const url = `https://graph.facebook.com/v21.0/${account.phone_number_id}/whatsapp_business_profile?fields=about,address,description,email,profile_picture_url,websites,vertical`;
+    const resp = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000)
+    });
+    const json = await resp.json();
+    const prof = json?.data?.[0];
+    if (resp.ok && prof) {
+      return {
+        ...baseProfile,
+        about: prof.about || '',
+        vertical: prof.vertical || 'OTHER',
+        description: prof.description || '',
+        email: prof.email || '',
+        address: prof.address || '',
+        website: Array.isArray(prof.websites) ? (prof.websites[0] || '') : '',
+        profilePictureUrl: prof.profile_picture_url || baseProfile.profilePictureUrl,
+        lastSyncedAt: new Date().toISOString()
+      };
+    }
+  } catch (_) {}
+
+  return baseProfile;
+}
+
+/**
+ * Upload a new square business logo to Meta Resumable Upload API and update WhatsApp Business Profile picture
+ */
+export async function updateWhatsAppBusinessProfilePicture(businessId, file, accountId = null) {
+  if (!file || !file.buffer) {
+    const err = new Error('Please choose a valid image file (JPG or PNG).');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const numBusinessId = Number(businessId);
+  let account = null;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const list = (store.whatsapp_accounts || []).filter(
+      a => a.business_id === numBusinessId && a.admin_status !== 'DEACTIVE'
+    );
+    account = accountId
+      ? list.find(a => a.id === resolveAccountId(accountId))
+      : (list.find(a => a.is_primary) || list[0]);
+  } else {
+    const rows = await executeQuery(
+      `SELECT * FROM whatsapp_accounts
+       WHERE business_id = ? AND (admin_status IS NULL OR admin_status != 'DEACTIVE')
+       ORDER BY is_primary DESC, id ASC`,
+      [numBusinessId]
+    );
+    account = accountId
+      ? (rows || []).find(a => a.id === resolveAccountId(accountId))
+      : rows?.[0];
+  }
+
+  if (!account) {
+    const err = new Error('No connected WhatsApp account found. Connect a WhatsApp number first.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const encryptedVal = account.access_token_encrypted || account.encrypted_access_token;
+  const token = encryptedVal ? decryptToken(encryptedVal) : '';
+
+  if (!token || token.startsWith('mock_') || String(account.phone_number_id || '').startsWith('mock')) {
+    const dataUrl = `data:${file.mimetype || 'image/png'};base64,${file.buffer.toString('base64')}`;
+    account.profile_picture_url = dataUrl;
+    account.profile_synced_at = new Date().toISOString();
+    if (isUsingFallback()) saveMemoryStore();
+    return getWhatsAppBusinessProfile(numBusinessId, account.id);
+  }
+
+  // Get Meta App ID for Resumable Upload API
+  let appId = process.env.META_APP_ID || '';
+  try {
+    const { getPlatformMetaConfig } = await import('../admin/platformMeta.service.js');
+    const cfg = await getPlatformMetaConfig();
+    if (cfg?.metaAppId) appId = cfg.metaAppId;
+  } catch (_) {}
+
+  if (!appId) {
+    const err = new Error('Meta App ID is not configured on platform.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // 1. Start Resumable Upload session
+  const sessionResp = await fetch(
+    `https://graph.facebook.com/v21.0/${appId}/uploads?file_length=${file.size}&file_type=${encodeURIComponent(file.mimetype || 'image/jpeg')}`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(15000)
+    }
+  );
+  const sessionJson = await sessionResp.json();
+  if (!sessionResp.ok || !sessionJson?.id) {
+    const err = new Error(sessionJson?.error?.message || 'Failed to initialize Meta media upload session.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // 2. Upload file binary
+  const uploadResp = await fetch(`https://graph.facebook.com/v21.0/${sessionJson.id}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `OAuth ${token}`,
+      file_offset: '0',
+      'Content-Type': file.mimetype || 'image/jpeg'
+    },
+    body: file.buffer,
+    signal: AbortSignal.timeout(20000)
+  });
+  const uploadJson = await uploadResp.json();
+  if (!uploadResp.ok || !uploadJson?.h) {
+    const err = new Error(uploadJson?.error?.message || 'Failed to upload profile image to Meta.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // 3. Apply profile picture handle on WhatsApp Business Profile
+  const updateResp = await fetch(
+    `https://graph.facebook.com/v21.0/${account.phone_number_id}/whatsapp_business_profile`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        profile_picture_handle: uploadJson.h
+      }),
+      signal: AbortSignal.timeout(12000)
+    }
+  );
+  const updateJson = await updateResp.json();
+  if (!updateResp.ok || updateJson?.error) {
+    const err = new Error(updateJson?.error?.message || 'Meta rejected the profile picture update.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // 4. Read the profile back afterwards to confirm it took
+  return getWhatsAppBusinessProfile(numBusinessId, account.id);
+}
+
+/**
  * Send Test WhatsApp Message (Direct In-Software Meta Test Messenger)
  * Sends hello_world template or custom text message to verify connectivity
  */

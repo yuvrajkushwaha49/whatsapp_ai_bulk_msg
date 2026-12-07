@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import * as whatsappController from './whatsapp.controller.js';
 import inboxRouter from '../inbox/inbox.routes.js';
 import { templateMediaUpload, chunkUpload } from './templateMediaUpload.js';
@@ -6,8 +7,15 @@ import { authenticate } from '../../middleware/auth.js';
 import { requireTenant, requireRole } from '../../middleware/tenant.js';
 
 const router = Router();
+const profilePictureUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }
+});
 
 router.use(authenticate, requireTenant);
+
+router.get('/business-profile', whatsappController.getBusinessProfile);
+router.post('/business-profile/picture', requireRole(['owner', 'admin', 'marketer']), profilePictureUpload.single('picture'), whatsappController.updateBusinessProfilePicture);
 
 // WhatsApp Accounts & Embedded Signup
 router.get('/accounts/connect/start', whatsappController.getConnectConfig);

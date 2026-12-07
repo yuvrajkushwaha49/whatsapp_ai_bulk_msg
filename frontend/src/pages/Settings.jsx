@@ -1,14 +1,23 @@
-import React, { useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useOutletContext, useSearchParams } from 'react-router-dom';
 import AiwavoHeader from '../components/AiwavoHeader';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
+import iconImg from '../assets/icon.png';
 import '../styles/settings.css';
 
 export default function Settings() {
   const { business } = useAuth();
   const outletContext = useOutletContext();
   const onToggleSidebar = outletContext?.onToggleSidebar;
+  const [searchParams] = useSearchParams();
+  const isProfileTab = searchParams.get('tab') === 'profile';
+
+  const fileInputRef = useRef(null);
+  const [profileData, setProfileData] = useState(null);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [syncingProfile, setSyncingProfile] = useState(false);
+  const [uploadingPicture, setUploadingPicture] = useState(false);
 
   const webhookUrl = `${window.location.origin}/api/webhooks/whatsapp`;
   const verifyToken = 'campaignflow_meta_verify_token_xyz';
@@ -31,6 +40,66 @@ export default function Settings() {
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
   const MASKED_STRING = '••••••••••••••••••••••••••••••••••••••••';
+
+  const fetchBusinessProfile = async (isSync = false) => {
+    try {
+      if (isSync) setSyncingProfile(true);
+      else setLoadingProfile(true);
+      const res = await api.get('/whatsapp/business-profile');
+      if (res.data?.success) {
+        setProfileData(res.data.data);
+        if (isSync) {
+          setFeedback({ type: 'success', text: 'WhatsApp Business Profile synced with Meta!' });
+        }
+      }
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to sync WhatsApp Business Profile' });
+    } finally {
+      setLoadingProfile(false);
+      setSyncingProfile(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isProfileTab) {
+      fetchBusinessProfile(false);
+    }
+  }, [isProfileTab]);
+
+  const handleProfilePictureChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    const formData = new FormData();
+    formData.append('picture', file);
+    try {
+      setUploadingPicture(true);
+      setFeedback({ type: '', text: '' });
+      const res = await api.post('/whatsapp/business-profile/picture', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (res.data?.success) {
+        setProfileData(res.data.data);
+        setFeedback({ type: 'success', text: 'Profile picture uploaded to Meta and verified!' });
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        text: err.response?.data?.error?.message || err.response?.data?.message || 'Failed to update profile picture'
+      });
+    } finally {
+      setUploadingPicture(false);
+    }
+  };
+
+  const formatSyncedDate = (dateStr) => {
+    if (!dateStr) return 'Not synced yet';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return 'Not synced yet';
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) +
+      ', ' +
+      d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+  };
 
   // Trigger copy or reveal with password verification gate
   const requestProtectedAction = (actionType) => {
@@ -103,20 +172,243 @@ export default function Settings() {
   return (
     <div>
       <AiwavoHeader
-        title="Settings"
-        subtitle="Platform configuration, tenant profile & Meta Webhook callback"
+        title={isProfileTab ? 'WhatsApp Business Profile' : 'Settings'}
+        subtitle={isProfileTab ? 'Manage your public WhatsApp Business identity & logo' : 'Platform configuration, tenant profile & Meta Webhook callback'}
         onToggleSidebar={onToggleSidebar}
       />
 
       <div className="settings-page-container">
         {feedback.text && (
           <div className={`alert alert-${feedback.type} alert-dismissible fade show mb-4`} role="alert">
-            <i className="bi bi-check-circle-fill me-2"></i>
+            <i className={`bi ${feedback.type === 'danger' ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill'} me-2`}></i>
             {feedback.text}
             <button type="button" className="btn-close" onClick={() => setFeedback({ type: '', text: '' })}></button>
           </div>
         )}
 
+        {isProfileTab ? (
+          <div>
+            {/* Top Header Card */}
+            <div className="bg-white rounded-4 border p-4 shadow-sm mb-4 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
+              <div>
+                <h2 className="fw-bold text-dark mb-1" style={{ fontSize: '18.5px' }}>
+                  WhatsApp Business Profile
+                </h2>
+                <div className="text-secondary" style={{ fontSize: '13px' }}>
+                  Last synced {formatSyncedDate(profileData?.lastSyncedAt)}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+                style={{
+                  borderRadius: '8px',
+                  border: '1px solid #86efac',
+                  backgroundColor: '#ffffff',
+                  color: '#10b981',
+                  fontSize: '13.5px'
+                }}
+                onClick={() => fetchBusinessProfile(true)}
+                disabled={syncingProfile || loadingProfile}
+              >
+                <i className={`bi bi-arrow-clockwise ${syncingProfile ? 'spin' : ''}`}></i>
+                <span>{syncingProfile ? 'Syncing...' : 'Sync with WhatsApp'}</span>
+              </button>
+            </div>
+
+            {loadingProfile && !profileData ? (
+              <div className="text-center py-5">
+                <div className="spinner-border text-success" role="status"></div>
+              </div>
+            ) : (
+              <div className="row g-4 align-items-start">
+                {/* Left Column */}
+                <div className="col-12 col-lg-8 d-flex flex-column gap-4">
+                  {/* Card 1: Profile Picture */}
+                  <div className="bg-white rounded-4 border p-4 shadow-sm">
+                    <h4 className="fw-bold text-dark mb-3" style={{ fontSize: '16.5px' }}>
+                      Profile Picture
+                    </h4>
+                    <div className="d-flex flex-column flex-sm-row align-items-sm-center gap-3">
+                      <img
+                        src={profileData?.profilePictureUrl || iconImg}
+                        alt="WhatsApp Business Logo"
+                        className="rounded-circle border shadow-xs flex-shrink-0"
+                        style={{ width: '76px', height: '76px', objectFit: 'cover', backgroundColor: '#f8fafc' }}
+                      />
+                      <div>
+                        <p className="text-secondary mb-2" style={{ fontSize: '13px', lineHeight: 1.5 }}>
+                          This is the picture WhatsApp shows your customers. Use a clear, square image of your business logo.
+                        </p>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="d-none"
+                          onChange={handleProfilePictureChange}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-success btn-sm fw-semibold px-3 py-2 d-inline-flex align-items-center gap-2"
+                          style={{ backgroundColor: '#10b981', borderColor: '#10b981', borderRadius: '8px' }}
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={uploadingPicture}
+                        >
+                          <i className="bi bi-upload"></i>
+                          <span>{uploadingPicture ? 'Uploading...' : 'Change Picture'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card 2: Business Information */}
+                  <div className="bg-white rounded-4 border p-4 shadow-sm">
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-4">
+                      <h4 className="fw-bold text-dark mb-0" style={{ fontSize: '16.5px' }}>
+                        Business Information
+                      </h4>
+                      <span
+                        className={`badge px-2 py-1 ${profileData?.connected ? 'bg-success' : 'bg-secondary'}`}
+                        style={{ fontSize: '12px', borderRadius: '6px' }}
+                      >
+                        {profileData?.connected ? 'Connected' : 'Not Connected'}
+                      </span>
+                    </div>
+
+                    <div className="row g-4">
+                      <div className="col-sm-6">
+                        <div className="text-secondary small mb-1">Business Name</div>
+                        <div className="fw-medium text-dark" style={{ fontSize: '14.5px' }}>
+                          {profileData?.businessName || 'Not set'}
+                        </div>
+                        <div className="text-muted" style={{ fontSize: '12px' }}>
+                          Managed by Meta &mdash; changed in Business Manager.
+                        </div>
+                      </div>
+
+                      <div className="col-sm-6">
+                        <div className="text-secondary small mb-1">Phone Number</div>
+                        <div className="fw-medium text-dark" style={{ fontSize: '14.5px' }}>
+                          {profileData?.phoneNumber || 'Not set'}
+                        </div>
+                        <div className="text-muted" style={{ fontSize: '12px' }}>
+                          Managed by Meta &mdash; changed in Business Manager.
+                        </div>
+                      </div>
+
+                      <div className="col-sm-6">
+                        <div className="text-secondary small mb-1">About</div>
+                        <div className="fw-medium text-dark" style={{ fontSize: '14px' }}>
+                          {profileData?.about || 'Not set'}
+                        </div>
+                      </div>
+
+                      <div className="col-sm-6">
+                        <div className="text-secondary small mb-1">Category</div>
+                        <div className="fw-medium text-dark" style={{ fontSize: '14px' }}>
+                          {profileData?.vertical || 'OTHER'}
+                        </div>
+                      </div>
+
+                      <div className="col-sm-6">
+                        <div className="text-secondary small mb-1">Description</div>
+                        <div className="fw-medium text-dark" style={{ fontSize: '14px' }}>
+                          {profileData?.description || 'Not set'}
+                        </div>
+                      </div>
+
+                      <div className="col-sm-6">
+                        <div className="text-secondary small mb-1">Email</div>
+                        <div className="fw-medium text-dark" style={{ fontSize: '14px' }}>
+                          {profileData?.email || 'Not set'}
+                        </div>
+                      </div>
+
+                      <div className="col-sm-6">
+                        <div className="text-secondary small mb-1">Address</div>
+                        <div className="fw-medium text-dark" style={{ fontSize: '14px' }}>
+                          {profileData?.address || 'Not set'}
+                        </div>
+                      </div>
+
+                      <div className="col-sm-6">
+                        <div className="text-secondary small mb-1">Website</div>
+                        <div className="fw-medium text-dark" style={{ fontSize: '14px', wordBreak: 'break-all' }}>
+                          {profileData?.website || 'Not set'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className="mt-4 p-3 rounded-3 d-flex align-items-center gap-2"
+                      style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '13px' }}
+                    >
+                      <i className="bi bi-info-circle"></i>
+                      <span>These details are edited in Meta Business Manager. Profile picture changes can be made here.</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: About your WhatsApp profile */}
+                <div className="col-12 col-lg-4">
+                  <div className="bg-white rounded-4 border p-4 shadow-sm">
+                    <div className="d-flex align-items-center gap-2 mb-3">
+                      <i className="bi bi-info-circle text-success fs-5"></i>
+                      <h5 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>
+                        About your WhatsApp profile
+                      </h5>
+                    </div>
+
+                    <p className="text-secondary" style={{ fontSize: '13px', lineHeight: 1.55 }}>
+                      This is the identity your customers see when they receive a message from you &mdash; the picture, the name and the business details WhatsApp shows on your profile card.
+                    </p>
+
+                    <div className="mb-3">
+                      <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>The picture is yours</div>
+                      <p className="text-secondary mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                        Upload your own business logo. Aiwavo never replaces a customer profile picture with its own branding.
+                      </p>
+                    </div>
+
+                    <div className="mb-3">
+                      <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>Square works best</div>
+                      <p className="text-secondary mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                        WhatsApp crops the picture into a circle. A square logo with some padding around it survives that crop cleanly.
+                      </p>
+                    </div>
+
+                    <div className="mb-3">
+                      <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>Name and number are fixed</div>
+                      <p className="text-secondary mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                        Your business name is approved by Meta and changed in Business Manager, not here. The same goes for the phone number.
+                      </p>
+                    </div>
+
+                    <div className="mb-3">
+                      <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>Updates take a moment</div>
+                      <p className="text-secondary mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                        The new picture is sent to Meta and can take a few seconds to appear. We read the profile back afterwards to confirm it took.
+                      </p>
+                    </div>
+
+                    <div
+                      className="p-3 rounded-2 text-secondary"
+                      style={{
+                        backgroundColor: '#f8fafc',
+                        borderLeft: '3px solid #10b981',
+                        fontSize: '12.5px',
+                        lineHeight: 1.5
+                      }}
+                    >
+                      Changing the picture affects what every one of your customers sees in WhatsApp &mdash; it is not limited to new conversations.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
         {/* 1. Hero Banner */}
         <div className="settings-hero-banner">
           <div className="settings-hero-left">
@@ -361,6 +653,8 @@ export default function Settings() {
               </form>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

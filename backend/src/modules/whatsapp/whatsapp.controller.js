@@ -393,6 +393,28 @@ export async function registerPhoneNumberPin(req, res, next) {
   }
 }
 
+export async function getBusinessProfile(req, res, next) {
+  try {
+    const profile = await whatsappService.getWhatsAppBusinessProfile(req.businessId, req.query?.accountId);
+    res.json({ success: true, data: profile });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateBusinessProfilePicture(req, res, next) {
+  try {
+    const profile = await whatsappService.updateWhatsAppBusinessProfilePicture(
+      req.businessId,
+      req.file,
+      req.body?.accountId
+    );
+    res.json({ success: true, message: 'WhatsApp profile picture updated and synced!', data: profile });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   connect,
   listAccounts,
@@ -400,6 +422,8 @@ export default {
   getAccountBillingStatus,
   updateAccountMetaBusiness,
   registerPhoneNumberPin,
+  getBusinessProfile,
+  updateBusinessProfilePicture,
   updateAccountToken,
   listTemplates,
   getTemplate,
