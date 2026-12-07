@@ -16,6 +16,7 @@ router.use(authenticate, requireTenant);
 
 router.get('/business-profile', whatsappController.getBusinessProfile);
 router.post('/business-profile/picture', requireRole(['owner', 'admin', 'marketer']), profilePictureUpload.single('picture'), whatsappController.updateBusinessProfilePicture);
+router.get('/health', whatsappController.getHealth);
 
 // WhatsApp Accounts & Embedded Signup
 router.get('/accounts/connect/start', whatsappController.getConnectConfig);

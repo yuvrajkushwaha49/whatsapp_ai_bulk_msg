@@ -415,10 +415,21 @@ export async function updateBusinessProfilePicture(req, res, next) {
   }
 }
 
+export async function getHealth(req, res, next) {
+  try {
+    const refresh = req.query.refresh === 'true' || req.query.refresh === '1';
+    const health = await whatsappService.getWhatsAppHealth(req.businessId, { refresh });
+    res.json({ success: true, data: health });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   connect,
   listAccounts,
   getAccount,
+  getHealth,
   getAccountBillingStatus,
   updateAccountMetaBusiness,
   registerPhoneNumberPin,

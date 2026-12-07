@@ -3617,10 +3617,251 @@ export async function updateAccountToken(businessId, accountId, newToken) {
   };
 }
 
+function parseTierLimit(tier) {
+  const t = String(tier || '').toUpperCase();
+  if (t.includes('UNLIMITED')) return null;
+  if (t.includes('100K')) return 100000;
+  if (t.includes('10K')) return 10000;
+  if (t.includes('2K')) return 2000;
+  if (t.includes('1K')) return 1000;
+  if (t.includes('250')) return 250;
+  return 2000;
+}
+
+export async function getWhatsAppHealth(businessId, { refresh = false } = {}) {
+  const numBusinessId = Number(businessId);
+  let accounts = await listAccounts(numBusinessId);
+  let primaryAccount = accounts.find(a => a.is_primary && ['connected', 'active', 'CONNECTED'].includes(String(a.status || '')))
+    || accounts.find(a => ['connected', 'active', 'CONNECTED'].includes(String(a.status || '')))
+    || accounts[0]
+    || null;
+
+  let refreshError = null;
+  if (refresh && primaryAccount) {
+    try {
+      await verifyAccount(numBusinessId, primaryAccount.id);
+      accounts = await listAccounts(numBusinessId);
+      primaryAccount = accounts.find(a => Number(a.id) === Number(primaryAccount.id)) || primaryAccount;
+    } catch (err) {
+      refreshError = err.message || 'Failed to verify connection with Meta';
+    }
+  }
+
+  const isConnected = Boolean(
+    primaryAccount && ['connected', 'active', 'CONNECTED'].includes(String(primaryAccount.status || primaryAccount.connection_status || ''))
+  );
+  const qualityRating = String(primaryAccount?.quality_rating || 'UNKNOWN').toUpperCase();
+  const messagingTier = primaryAccount?.messaging_limit_tier || null;
+  const dailyLimit = parseTierLimit(messagingTier);
+
+  let usedLast24h = 0;
+  let webhookLastEvent = null;
+  let webhookReceivedAt = null;
+  let webhookLastTemplateAt = null;
+  let webhookRecent = false;
+  const templateSummary = {};
+  const recentErrors = [];
+
+  const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+
+    // 24h outbound unique recipients
+    const uniqueRecipients = new Set();
+    for (const m of (store.messages || [])) {
+      if (Number(m.business_id) === numBusinessId && m.direction === 'outbound' && new Date(m.created_at) >= since24h) {
+        uniqueRecipients.add(m.phone || m.contact_id || m.id);
+      }
+    }
+    for (const wm of (store.whatsapp_messages || [])) {
+      if (Number(wm.business_id) === numBusinessId && wm.direction === 'outbound' && new Date(wm.created_at) >= since24h) {
+        uniqueRecipients.add(wm.phone || wm.to || wm.id);
+      }
+    }
+    usedLast24h = uniqueRecipients.size;
+
+    // Webhook events
+    const events = (store.webhook_events || [])
+      .filter(e => !e.business_id || Number(e.business_id) === numBusinessId)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    if (events[0]) {
+      webhookLastEvent = events[0].event_type || events[0].object || 'whatsapp_business_account';
+      webhookReceivedAt = events[0].created_at;
+      webhookRecent = new Date(events[0].created_at) >= since24h;
+    }
+    const tplEvt = events.find(e =>
+      String(e.event_type || '').toLowerCase().includes('template') ||
+      JSON.stringify(e.payload || '').toLowerCase().includes('template')
+    );
+    if (tplEvt) {
+      webhookLastTemplateAt = tplEvt.created_at;
+    }
+
+    // Template summary
+    for (const t of (store.templates || [])) {
+      if (Number(t.business_id) === numBusinessId) {
+        const key = String(t.status || 'DRAFT').toLowerCase();
+        templateSummary[key] = (templateSummary[key] || 0) + 1;
+      }
+    }
+
+    // Recent errors from audit_logs & failed messages
+    for (const log of (store.audit_logs || [])) {
+      if (Number(log.business_id) === numBusinessId) {
+        const actionStr = String(log.action || '');
+        const msgStr = typeof log.details === 'string' ? log.details : (log.details?.message || log.details?.error || '');
+        if (actionStr.toLowerCase().includes('fail') || actionStr.toLowerCase().includes('error') || log.details?.status === 'failed') {
+          recentErrors.push({
+            id: `audit_${log.id}`,
+            code: actionStr.toLowerCase(),
+            message: msgStr || actionStr,
+            timestamp: log.created_at
+          });
+        }
+      }
+    }
+    for (const m of (store.messages || [])) {
+      if (Number(m.business_id) === numBusinessId && m.status === 'failed' && m.error_message) {
+        recentErrors.push({
+          id: `msg_${m.id}`,
+          code: 'message_send_failed',
+          message: m.error_message,
+          timestamp: m.created_at
+        });
+      }
+    }
+  } else {
+    // 24h outbound unique recipients
+    try {
+      const msgCountRows = await executeQuery(
+        `SELECT COUNT(DISTINCT COALESCE(NULLIF(phone, ''), CAST(contact_id AS CHAR))) AS cnt
+         FROM messages
+         WHERE business_id = ? AND direction = 'outbound' AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)`,
+        [numBusinessId]
+      );
+      usedLast24h = Number(msgCountRows?.[0]?.cnt || 0);
+    } catch (_) {
+      usedLast24h = 0;
+    }
+
+    // Webhook events
+    try {
+      const evtRows = await executeQuery(
+        `SELECT event_type, created_at
+         FROM webhook_events
+         WHERE business_id = ? OR business_id IS NULL
+         ORDER BY created_at DESC LIMIT 20`,
+        [numBusinessId]
+      );
+      if (evtRows?.[0]) {
+        webhookLastEvent = evtRows[0].event_type || 'whatsapp_business_account';
+        webhookReceivedAt = evtRows[0].created_at;
+        webhookRecent = new Date(evtRows[0].created_at) >= since24h;
+      }
+      const tplEvt = (evtRows || []).find(e => String(e.event_type || '').toLowerCase().includes('template'));
+      if (tplEvt) {
+        webhookLastTemplateAt = tplEvt.created_at;
+      }
+    } catch (_) {}
+
+    // Template summary
+    try {
+      const tplRows = await executeQuery(
+        `SELECT LOWER(COALESCE(status, 'draft')) AS status_key, COUNT(*) AS cnt
+         FROM templates
+         WHERE business_id = ?
+         GROUP BY LOWER(COALESCE(status, 'draft'))`,
+        [numBusinessId]
+      );
+      for (const row of (tplRows || [])) {
+        templateSummary[row.status_key] = Number(row.cnt || 0);
+      }
+    } catch (_) {}
+
+    // Recent errors from audit_logs and failed messages
+    try {
+      const errLogs = await executeQuery(
+        `SELECT id, action, details, created_at
+         FROM audit_logs
+         WHERE business_id = ?
+           AND (LOWER(action) LIKE '%fail%' OR LOWER(action) LIKE '%error%')
+         ORDER BY created_at DESC LIMIT 10`,
+        [numBusinessId]
+      );
+      for (const log of (errLogs || [])) {
+        let parsed = log.details;
+        if (typeof parsed === 'string') {
+          try { parsed = JSON.parse(parsed); } catch (_) {}
+        }
+        const msgStr = typeof parsed === 'string' ? parsed : (parsed?.message || parsed?.error || log.action);
+        recentErrors.push({
+          id: `audit_${log.id}`,
+          code: String(log.action || 'error').toLowerCase(),
+          message: msgStr,
+          timestamp: log.created_at
+        });
+      }
+    } catch (_) {}
+
+    try {
+      const failedMsgs = await executeQuery(
+        `SELECT id, phone, error_message, created_at
+         FROM messages
+         WHERE business_id = ? AND status = 'failed' AND error_message IS NOT NULL
+         ORDER BY created_at DESC LIMIT 10`,
+        [numBusinessId]
+      );
+      for (const m of (failedMsgs || [])) {
+        recentErrors.push({
+          id: `msg_${m.id}`,
+          code: 'message_send_failed',
+          message: m.phone ? `${m.phone}: ${m.error_message}` : m.error_message,
+          timestamp: m.created_at
+        });
+      }
+    } catch (_) {}
+  }
+
+  if (refreshError) {
+    recentErrors.unshift({
+      id: `refresh_${Date.now()}`,
+      code: 'meta_health_check_failed',
+      message: refreshError,
+      timestamp: new Date().toISOString()
+    });
+  }
+
+  recentErrors.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+  return {
+    lastCheckedAt: new Date().toISOString(),
+    connectionStatus: isConnected ? 'connected' : (primaryAccount ? (primaryAccount.status || 'disconnected') : 'disconnected'),
+    isConnected,
+    qualityRating,
+    messagingTier,
+    sendingAllowance: {
+      dailyLimit,
+      usedLast24h,
+      remaining: dailyLimit === null ? null : Math.max(0, dailyLimit - usedLast24h)
+    },
+    webhookHealth: {
+      isRecent: webhookRecent,
+      lastEvent: webhookLastEvent,
+      receivedAt: webhookReceivedAt,
+      lastTemplateEventAt: webhookLastTemplateAt
+    },
+    templateSummary,
+    recentErrors: recentErrors.slice(0, 10),
+    account: primaryAccount ? sanitizeAccount(primaryAccount) : null
+  };
+}
+
 export default {
   connectAccount,
   listAccounts,
   getAccount,
+  getWhatsAppHealth,
   updateAccountToken,
   listTemplates,
   getTemplate,

@@ -19,7 +19,11 @@ export default function WhatsAppAccounts() {
   const onToggleSidebar = outletContext?.onToggleSidebar;
   const [searchParams] = useSearchParams();
   const isConnectView = searchParams.get('tab') === 'connect';
+  const isHealthView = searchParams.get('tab') === 'health';
   const isNumbersView = !searchParams.get('tab') || searchParams.get('tab') === 'numbers';
+  const [healthData, setHealthData] = useState(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [healthRefreshing, setHealthRefreshing] = useState(false);
   const [connectInnerTab, setConnectInnerTab] = useState('meta');
   const [testSelectedAccountId, setTestSelectedAccountId] = useState('');
   const [testingConn, setTestingConn] = useState(false);
@@ -290,6 +294,33 @@ export default function WhatsAppAccounts() {
       }
     } catch (_) {}
   };
+
+  const fetchHealth = async (refresh = false) => {
+    try {
+      if (refresh) setHealthRefreshing(true);
+      else setHealthLoading(true);
+      const res = await api.get('/whatsapp/health', {
+        params: refresh ? { refresh: 'true' } : {}
+      });
+      if (res.data?.success) {
+        setHealthData(res.data.data);
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        text: err.response?.data?.message || 'Failed to load WhatsApp health status.'
+      });
+    } finally {
+      setHealthLoading(false);
+      setHealthRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isHealthView) {
+      fetchHealth(false);
+    }
+  }, [isHealthView]);
 
   const fetchAccounts = async () => {
     try {
@@ -952,6 +983,352 @@ export default function WhatsAppAccounts() {
                   );
                 })}
               </div>
+            )}
+          </div>
+        ) : isHealthView ? (
+          <div className="d-flex flex-column gap-4">
+            {/* Top Header Bar */}
+            <div className="bg-white rounded-4 border px-4 py-3 shadow-sm d-flex align-items-center justify-content-between gap-3 flex-wrap">
+              <div>
+                <h2 className="fw-bold text-dark mb-1" style={{ fontSize: '18px' }}>
+                  WhatsApp Health
+                </h2>
+                <div className="text-muted" style={{ fontSize: '12.5px' }}>
+                  Last checked:{' '}
+                  {healthData?.lastCheckedAt
+                    ? new Date(healthData.lastCheckedAt).toLocaleString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true
+                      })
+                    : '—'}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+                style={{
+                  backgroundColor: '#22c55e',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  fontSize: '13.5px'
+                }}
+                onClick={() => fetchHealth(true)}
+                disabled={healthLoading || healthRefreshing}
+              >
+                <i className={`bi bi-arrow-clockwise ${healthRefreshing ? 'spin' : ''}`}></i>
+                <span>{healthRefreshing ? 'Refreshing...' : 'Refresh'}</span>
+              </button>
+            </div>
+
+            {healthLoading && !healthData ? (
+              <div className="bg-white rounded-4 border p-5 text-center shadow-sm">
+                <div className="spinner-border text-success" role="status"></div>
+                <div className="text-muted small mt-2">Checking WhatsApp Cloud API health...</div>
+              </div>
+            ) : (
+              <>
+                {/* Row 1: Connection Status & Quality Rating */}
+                <div className="row g-4">
+                  <div className="col-12 col-md-6 col-lg-4">
+                    <div
+                      className="bg-white rounded-4 border p-4 shadow-sm h-100"
+                      style={{ borderTop: `3px solid ${healthData?.isConnected ? '#22c55e' : '#ef4444'}` }}
+                    >
+                      <div className="d-flex align-items-center gap-2 mb-3">
+                        <i className={`bi bi-link-45deg fs-5 ${healthData?.isConnected ? 'text-success' : 'text-danger'}`}></i>
+                        <h3 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>
+                          Connection Status
+                        </h3>
+                      </div>
+                      <div className="mb-3">
+                        <span
+                          className="badge fw-semibold px-2 py-1"
+                          style={{
+                            backgroundColor: healthData?.isConnected ? '#22c55e' : '#ef4444',
+                            color: '#ffffff',
+                            borderRadius: '6px',
+                            fontSize: '12px'
+                          }}
+                        >
+                          {healthData?.connectionStatus || 'disconnected'}
+                        </span>
+                      </div>
+                      <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                        {healthData?.isConnected
+                          ? 'This platform can reach Meta using your saved credentials. Sending and template submission are working.'
+                          : 'No active WhatsApp Cloud API connection found. Connect your Meta WhatsApp account to resume sending.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-md-6 col-lg-4">
+                    {(() => {
+                      const q = String(healthData?.qualityRating || 'UNKNOWN').toUpperCase();
+                      const qColor = q === 'GREEN' ? '#22c55e' : q === 'YELLOW' ? '#f59e0b' : q === 'RED' ? '#ef4444' : '#0ea5e9';
+                      return (
+                        <div
+                          className="bg-white rounded-4 border p-4 shadow-sm h-100"
+                          style={{ borderTop: `3px solid ${qColor}` }}
+                        >
+                          <div className="d-flex align-items-center gap-2 mb-3">
+                            <i className="bi bi-star fs-5" style={{ color: qColor }}></i>
+                            <h3 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>
+                              Quality Rating
+                            </h3>
+                          </div>
+                          <div className="mb-3">
+                            <span
+                              className="badge fw-semibold px-2 py-1"
+                              style={{
+                                backgroundColor: qColor,
+                                color: '#ffffff',
+                                borderRadius: '6px',
+                                fontSize: '12px'
+                              }}
+                            >
+                              {q}
+                            </span>
+                          </div>
+                          <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                            {q === 'GREEN'
+                              ? 'High quality — your messages are being well received by recipients.'
+                              : q === 'YELLOW'
+                              ? 'Medium quality — some recipients have blocked or reported recent messages.'
+                              : q === 'RED'
+                              ? 'Low quality — Meta may restrict sending if negative feedback continues.'
+                              : 'Meta has not rated this number yet, usually because it has not sent enough recent messages.'}
+                          </p>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                {/* Row 2: Sending Allowance */}
+                <div className="bg-white rounded-4 border p-4 shadow-sm">
+                  <div className="d-flex align-items-start justify-content-between gap-3 flex-wrap mb-3">
+                    <div>
+                      <h3 className="fw-bold text-dark mb-1" style={{ fontSize: '16px' }}>
+                        Sending allowance
+                      </h3>
+                      <div className="text-muted" style={{ fontSize: '12.5px' }}>
+                        Your business portfolio&apos;s limit, reported by Meta
+                      </div>
+                    </div>
+
+                    <div className="d-flex align-items-center gap-3 flex-wrap" style={{ fontSize: '13.5px' }}>
+                      <span>
+                        <strong className="text-dark" style={{ fontSize: '18px' }}>
+                          {healthData?.sendingAllowance?.dailyLimit === null
+                            ? 'Unlimited'
+                            : (healthData?.sendingAllowance?.dailyLimit ?? 2000).toLocaleString()}
+                        </strong>{' '}
+                        <span className="text-muted">per day</span>
+                      </span>
+                      <span className="text-muted">
+                        {healthData?.sendingAllowance?.usedLast24h ?? 0} used in the last 24h
+                      </span>
+                      <span className="fw-semibold" style={{ color: '#16a34a' }}>
+                        {healthData?.sendingAllowance?.remaining === null
+                          ? 'Unlimited remaining'
+                          : `${(healthData?.sendingAllowance?.remaining ?? 2000).toLocaleString()} remaining`}
+                      </span>
+                      <i
+                        className="bi bi-info-circle text-success"
+                        title="Calculated from outbound messages sent via this platform in the past 24 hours."
+                      ></i>
+                    </div>
+                  </div>
+                  <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                    The limit counts unique people messaged outside a customer service window, over a moving 24 hours, and is shared by every number in your business portfolio. Used and remaining are counted from messages sent through this platform &mdash; Meta publishes no remaining-quota API, so anything sent from other tools on the same portfolio is not included here.
+                  </p>
+                </div>
+
+                {/* Row 3: Messaging Tier & Webhook Health */}
+                <div className="row g-4">
+                  <div className="col-12 col-lg-4">
+                    <div
+                      className="bg-white rounded-4 border p-4 shadow-sm h-100"
+                      style={{ borderTop: '3px solid #0ea5e9' }}
+                    >
+                      <div className="d-flex align-items-center gap-2 mb-3">
+                        <i className="bi bi-graph-up fs-5 text-primary"></i>
+                        <h3 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>
+                          Messaging Tier
+                        </h3>
+                      </div>
+                      <div className="d-flex align-items-center gap-2 mb-3">
+                        <span className="fw-semibold text-secondary" style={{ fontSize: '14px' }}>
+                          {healthData?.messagingTier || 'Not yet assigned'}
+                        </span>
+                        <i
+                          className="bi bi-info-circle text-success"
+                          title="Meta messaging limit tier for your WhatsApp Business phone number."
+                        ></i>
+                      </div>
+                      <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                        Meta assigns a limit once this number has sent enough messages to be rated. New numbers usually show nothing here until then.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-lg-6">
+                    <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
+                      <h3 className="fw-bold text-dark mb-2" style={{ fontSize: '16px' }}>
+                        Webhook Health
+                      </h3>
+                      <div className="d-flex align-items-center gap-2 mb-3" style={{ fontSize: '13px' }}>
+                        <span
+                          style={{
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '50%',
+                            backgroundColor: healthData?.webhookHealth?.isRecent ? '#22c55e' : '#94a3b8',
+                            display: 'inline-block'
+                          }}
+                        ></span>
+                        <span className={healthData?.webhookHealth?.isRecent ? 'text-success fw-semibold' : 'text-muted'}>
+                          {healthData?.webhookHealth?.isRecent ? 'Active' : 'No recent activity'}
+                        </span>
+                      </div>
+
+                      <div className="d-flex flex-column gap-2 mb-3" style={{ fontSize: '13px' }}>
+                        <div className="d-flex justify-content-between gap-3">
+                          <span className="text-muted">Last event</span>
+                          <span className="fw-semibold text-dark">{healthData?.webhookHealth?.lastEvent || '—'}</span>
+                        </div>
+                        <div className="d-flex justify-content-between gap-3">
+                          <span className="text-muted">Received</span>
+                          <span className="fw-semibold text-dark">
+                            {healthData?.webhookHealth?.receivedAt
+                              ? new Date(healthData.webhookHealth.receivedAt).toLocaleString('en-GB', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  hour12: true
+                                })
+                              : '—'}
+                          </span>
+                        </div>
+                        <div className="d-flex justify-content-between gap-3">
+                          <span className="text-muted">Last event for your templates</span>
+                          <span className="fw-semibold text-dark">
+                            {healthData?.webhookHealth?.lastTemplateEventAt
+                              ? new Date(healthData.webhookHealth.lastTemplateEventAt).toLocaleString('en-GB', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  hour12: true
+                                })
+                              : '—'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                        Webhooks are how Meta tells this platform about delivery receipts and template approvals. No recent activity is normal on a quiet account, but it does mean statuses here may be out of date.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 4: Template Summary */}
+                <div className="row">
+                  <div className="col-12 col-lg-6">
+                    <div className="bg-white rounded-4 border p-4 shadow-sm">
+                      <h3 className="fw-bold text-dark mb-3" style={{ fontSize: '16px' }}>
+                        Template Summary
+                      </h3>
+                      <div className="d-flex flex-wrap gap-2 mb-3">
+                        {Object.keys(healthData?.templateSummary || {}).length === 0 ? (
+                          <span className="text-muted small">No templates found yet</span>
+                        ) : (
+                          Object.entries(healthData.templateSummary).map(([statusKey, count]) => {
+                            const bg =
+                              statusKey === 'approved'
+                                ? '#22c55e'
+                                : statusKey === 'pending' || statusKey === 'in_appeal'
+                                ? '#f59e0b'
+                                : statusKey === 'rejected' || statusKey === 'pending_deletion' || statusKey === 'disabled'
+                                ? '#ef4444'
+                                : '#64748b';
+                            return (
+                              <span
+                                key={statusKey}
+                                className="badge fw-semibold px-2 py-1"
+                                style={{
+                                  backgroundColor: bg,
+                                  color: '#ffffff',
+                                  borderRadius: '6px',
+                                  fontSize: '12px'
+                                }}
+                              >
+                                {statusKey}: {count}
+                              </span>
+                            );
+                          })
+                        )}
+                      </div>
+                      <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                        Where your templates currently sit in Meta&apos;s review process. Only approved templates can be used to start a conversation.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 5: Recent Errors */}
+                <div className="bg-white rounded-4 border p-4 shadow-sm">
+                  <div className="d-flex align-items-center gap-2 mb-3">
+                    <i className="bi bi-exclamation-triangle text-danger fs-5"></i>
+                    <h3 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>
+                      Recent Errors
+                    </h3>
+                  </div>
+
+                  {!healthData?.recentErrors || healthData.recentErrors.length === 0 ? (
+                    <p className="text-muted small mb-0">
+                      No recent WhatsApp API or template errors recorded.
+                    </p>
+                  ) : (
+                    <div className="d-flex flex-column">
+                      {healthData.recentErrors.map((errItem, idx) => (
+                        <div
+                          key={errItem.id || idx}
+                          className={`py-3 ${idx < healthData.recentErrors.length - 1 ? 'border-bottom' : ''}`}
+                        >
+                          <div className="fw-semibold text-dark" style={{ fontSize: '13.5px' }}>
+                            {errItem.code}
+                          </div>
+                          <div className="text-muted mt-1" style={{ fontSize: '12.5px' }}>
+                            {errItem.message}
+                          </div>
+                          <div className="text-secondary mt-1" style={{ fontSize: '11.5px' }}>
+                            {errItem.timestamp
+                              ? new Date(errItem.timestamp).toLocaleString('en-GB', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  hour12: true
+                                })
+                              : '—'}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
             )}
           </div>
         ) : (
