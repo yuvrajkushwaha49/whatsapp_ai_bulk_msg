@@ -29,6 +29,7 @@ import FlowCanvasBuilder from './pages/automation/flow/FlowCanvasBuilder';
 import ProductLibrary from './pages/products/ProductLibrary';
 import Inbox from './pages/Inbox';
 import CampaignList from './pages/CampaignList';
+import Broadcast from './pages/Broadcast';
 import CampaignBuilder from './pages/CampaignBuilder';
 import CampaignDetail from './pages/CampaignDetail';
 import CampaignReport from './pages/CampaignReport';
@@ -266,6 +267,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
               <CampaignList />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/broadcast"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+              <Broadcast />
             </ProtectedRoute>
           }
         />

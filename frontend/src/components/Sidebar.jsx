@@ -116,7 +116,7 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
       heading: 'ENGAGEMENT',
       items: [
         { to: '/campaigns', label: 'Campaigns', icon: 'bi-send' },
-        { to: '/campaigns/new', label: 'Broadcast', icon: 'bi-megaphone' },
+        { to: '/broadcast', label: 'Broadcast', icon: 'bi-megaphone' },
         { to: '/analytics', label: 'Analytics', icon: 'bi-graph-up' },
         { to: '/activity-logs', label: 'Audit Logs', icon: 'bi-clock-history' }
       ]
