@@ -3659,6 +3659,9 @@ export async function getWhatsAppHealth(businessId, { refresh = false } = {}) {
   let webhookReceivedAt = null;
   let webhookLastTemplateAt = null;
   let webhookRecent = false;
+  let webhookStatus = null;
+  let webhookHttpStatus = null;
+  let webhookLastError = null;
   const templateSummary = {};
   const recentErrors = [];
 
@@ -3689,6 +3692,9 @@ export async function getWhatsAppHealth(businessId, { refresh = false } = {}) {
       webhookLastEvent = events[0].event_type || events[0].object || 'whatsapp_business_account';
       webhookReceivedAt = events[0].created_at;
       webhookRecent = new Date(events[0].created_at) >= since24h;
+      webhookStatus = events[0].error ? 'error' : 'success';
+      webhookHttpStatus = events[0].http_status || (events[0].error ? 500 : 200);
+      webhookLastError = events[0].error || null;
     }
     const tplEvt = events.find(e =>
       String(e.event_type || '').toLowerCase().includes('template') ||
@@ -3748,7 +3754,7 @@ export async function getWhatsAppHealth(businessId, { refresh = false } = {}) {
     // Webhook events
     try {
       const evtRows = await executeQuery(
-        `SELECT event_type, created_at
+        `SELECT event_type, processed, error, created_at
          FROM webhook_events
          WHERE business_id = ? OR business_id IS NULL
          ORDER BY created_at DESC LIMIT 20`,
@@ -3758,6 +3764,9 @@ export async function getWhatsAppHealth(businessId, { refresh = false } = {}) {
         webhookLastEvent = evtRows[0].event_type || 'whatsapp_business_account';
         webhookReceivedAt = evtRows[0].created_at;
         webhookRecent = new Date(evtRows[0].created_at) >= since24h;
+        webhookStatus = evtRows[0].error ? 'error' : (evtRows[0].processed === 0 ? 'pending' : 'success');
+        webhookHttpStatus = evtRows[0].error ? 500 : 200;
+        webhookLastError = evtRows[0].error || null;
       }
       const tplEvt = (evtRows || []).find(e => String(e.event_type || '').toLowerCase().includes('template'));
       if (tplEvt) {
@@ -3849,7 +3858,10 @@ export async function getWhatsAppHealth(businessId, { refresh = false } = {}) {
       isRecent: webhookRecent,
       lastEvent: webhookLastEvent,
       receivedAt: webhookReceivedAt,
-      lastTemplateEventAt: webhookLastTemplateAt
+      lastTemplateEventAt: webhookLastTemplateAt,
+      status: webhookStatus,
+      httpStatus: webhookHttpStatus,
+      lastError: webhookLastError
     },
     templateSummary,
     recentErrors: recentErrors.slice(0, 10),

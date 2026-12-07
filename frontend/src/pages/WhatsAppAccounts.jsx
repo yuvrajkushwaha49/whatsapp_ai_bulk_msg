@@ -20,6 +20,7 @@ export default function WhatsAppAccounts() {
   const [searchParams] = useSearchParams();
   const isConnectView = searchParams.get('tab') === 'connect';
   const isHealthView = searchParams.get('tab') === 'health';
+  const isWebhooksView = searchParams.get('tab') === 'webhooks';
   const isNumbersView = !searchParams.get('tab') || searchParams.get('tab') === 'numbers';
   const [healthData, setHealthData] = useState(null);
   const [healthLoading, setHealthLoading] = useState(false);
@@ -317,10 +318,10 @@ export default function WhatsAppAccounts() {
   };
 
   useEffect(() => {
-    if (isHealthView) {
+    if (isHealthView || isWebhooksView) {
       fetchHealth(false);
     }
-  }, [isHealthView]);
+  }, [isHealthView, isWebhooksView]);
 
   const fetchAccounts = async () => {
     try {
@@ -1328,6 +1329,89 @@ export default function WhatsAppAccounts() {
                     </div>
                   )}
                 </div>
+              </>
+            )}
+          </div>
+        ) : isWebhooksView ? (
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <h2 className="fw-bold text-dark mb-3" style={{ fontSize: '18.5px' }}>
+              Webhook Status
+            </h2>
+
+            {healthLoading && !healthData ? (
+              <div className="py-4 text-muted small">
+                <span className="spinner-border spinner-border-sm text-success me-2" role="status"></span>
+                Loading webhook status...
+              </div>
+            ) : (
+              <>
+                <div className="d-flex align-items-center gap-2 mb-3" style={{ fontSize: '14px' }}>
+                  <span
+                    style={{
+                      width: '9px',
+                      height: '9px',
+                      borderRadius: '50%',
+                      backgroundColor: healthData?.webhookHealth?.isRecent ? '#22c55e' : '#94a3b8',
+                      display: 'inline-block'
+                    }}
+                  ></span>
+                  <span className={healthData?.webhookHealth?.isRecent ? 'text-success fw-semibold' : 'text-secondary'}>
+                    {healthData?.webhookHealth?.isRecent ? 'Active' : 'No recent activity'}
+                  </span>
+                </div>
+
+                <div className="d-flex flex-column gap-2 mb-3" style={{ fontSize: '14px' }}>
+                  <div>
+                    <strong className="text-dark">Last Webhook Received:</strong>{' '}
+                    <span className="text-secondary">
+                      {healthData?.webhookHealth?.receivedAt
+                        ? new Date(healthData.webhookHealth.receivedAt).toLocaleString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: true
+                          })
+                        : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <strong className="text-dark">Status:</strong>{' '}
+                    <span className="text-secondary">{healthData?.webhookHealth?.status || '—'}</span>
+                  </div>
+                  <div>
+                    <strong className="text-dark">HTTP Status:</strong>{' '}
+                    <span className="text-secondary">{healthData?.webhookHealth?.httpStatus || '—'}</span>
+                  </div>
+                  <div>
+                    <strong className="text-dark">Last Event Type:</strong>{' '}
+                    <span className="text-secondary">{healthData?.webhookHealth?.lastEvent || '—'}</span>
+                  </div>
+                  <div>
+                    <strong className="text-dark">Last Error:</strong>{' '}
+                    <span className="text-secondary">{healthData?.webhookHealth?.lastError || '—'}</span>
+                  </div>
+                  <div>
+                    <strong className="text-dark">Last Event For Your Templates:</strong>{' '}
+                    <span className="text-secondary">
+                      {healthData?.webhookHealth?.lastTemplateEventAt
+                        ? new Date(healthData.webhookHealth.lastTemplateEventAt).toLocaleString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: true
+                          })
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
+                  This reflects the platform&apos;s shared webhook receiver &mdash; Meta allows only one callback URL, so this status is not exclusive to your company.
+                </p>
               </>
             )}
           </div>
