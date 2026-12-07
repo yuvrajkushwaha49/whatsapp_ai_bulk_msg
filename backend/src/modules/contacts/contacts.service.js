@@ -46,7 +46,24 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
       // Find associated tags
       const contactTagIds = store.contact_tags.filter(ct => ct.contact_id === c.id).map(ct => ct.tag_id);
       const tags = store.tags.filter(t => contactTagIds.includes(t.id));
-      return { ...c, hash_id: encodeHashId(c.id), tags };
+      const parsedCustom = typeof c.custom_fields === 'string'
+        ? (() => { try { return JSON.parse(c.custom_fields); } catch (_) { return {}; } })()
+        : (c.custom_fields || {});
+      const assignedUser = (store.users || []).find(u => Number(u.id) === Number(c.assigned_user_id));
+      const campNames = Array.from(new Set(
+        (store.campaign_recipients || [])
+          .filter(cr => cr.contact_id === c.id || cr.phone === c.phone)
+          .map(cr => (store.campaigns || []).find(camp => camp.id === cr.campaign_id)?.name)
+          .filter(Boolean)
+      ));
+      return {
+        ...c,
+        custom_fields: parsedCustom,
+        assigned_user_name: assignedUser?.name || null,
+        campaign_names: campNames,
+        hash_id: encodeHashId(c.id),
+        tags
+      };
     });
 
     let allTenant = store.contacts.filter(c => c.business_id === Number(businessId));
@@ -120,7 +137,15 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
   const total = countResult[0]?.total || 0;
 
   const dataSql = `
-    SELECT c.*, 
+    SELECT c.*,
+      u.name as assigned_user_name,
+      COALESCE(
+        (SELECT GROUP_CONCAT(DISTINCT camp.name ORDER BY cr.id DESC SEPARATOR ', ')
+         FROM campaign_recipients cr
+         JOIN campaigns camp ON cr.campaign_id = camp.id
+         WHERE cr.business_id = c.business_id AND (cr.contact_id = c.id OR cr.phone = c.phone)),
+        ''
+      ) as campaign_names_str,
       COALESCE(
         (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', t.id, 'name', t.name, 'color', t.color))
          FROM contact_tags ct
@@ -129,6 +154,7 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
         JSON_ARRAY()
       ) as tags
     FROM contacts c
+    LEFT JOIN users u ON c.assigned_user_id = u.id
     WHERE ${whereSql}
     ORDER BY c.created_at DESC
     LIMIT ? OFFSET ?
@@ -168,11 +194,21 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
   } : { total, optedIn: 0, unsubscribed: 0, suppressed: 0 };
 
   return {
-    contacts: contacts.map(c => ({
-      ...c,
-      hash_id: encodeHashId(c.id),
-      tags: typeof c.tags === 'string' ? JSON.parse(c.tags) : (c.tags || [])
-    })),
+    contacts: contacts.map(c => {
+      const parsedCustom = typeof c.custom_fields === 'string'
+        ? (() => { try { return JSON.parse(c.custom_fields); } catch (_) { return {}; } })()
+        : (c.custom_fields || {});
+      const campNames = c.campaign_names_str
+        ? String(c.campaign_names_str).split(',').map(s => s.trim()).filter(Boolean)
+        : [];
+      return {
+        ...c,
+        custom_fields: parsedCustom,
+        campaign_names: campNames,
+        hash_id: encodeHashId(c.id),
+        tags: typeof c.tags === 'string' ? JSON.parse(c.tags) : (c.tags || [])
+      };
+    }),
     stats,
     pagination: {
       total,
@@ -447,10 +483,16 @@ export async function getContactDetails(businessId, contactId, user = null) {
         return { ...cr, campaign_name: camp?.name || 'Campaign' };
       });
     const conversation = store.whatsapp_conversations?.find(c => c.customer_phone === contact.phone);
+    const parsedCustom = typeof contact.custom_fields === 'string'
+      ? (() => { try { return JSON.parse(contact.custom_fields); } catch (_) { return {}; } })()
+      : (contact.custom_fields || {});
+    const assignedUser = (store.users || []).find(u => Number(u.id) === Number(contact.assigned_user_id));
 
     return {
       contact: {
         ...contact,
+        custom_fields: parsedCustom,
+        assigned_user_name: assignedUser?.name || null,
         hash_id: encodeHashId(contact.id),
         tags
       },
@@ -498,6 +540,16 @@ export async function getContactDetails(businessId, contactId, user = null) {
   }
 
   const tags = typeof rawContact.tags === 'string' ? JSON.parse(rawContact.tags) : (rawContact.tags || []);
+  const parsedCustom = typeof rawContact.custom_fields === 'string'
+    ? (() => { try { return JSON.parse(rawContact.custom_fields); } catch (_) { return {}; } })()
+    : (rawContact.custom_fields || {});
+  let assignedUserName = null;
+  if (rawContact.assigned_user_id) {
+    try {
+      const uRows = await executeQuery('SELECT name FROM users WHERE id = ? LIMIT 1', [rawContact.assigned_user_id]);
+      assignedUserName = uRows?.[0]?.name || null;
+    } catch (_) {}
+  }
 
   const consents = await executeQuery(
     `SELECT * FROM contact_consents 
@@ -525,6 +577,8 @@ export async function getContactDetails(businessId, contactId, user = null) {
   return {
     contact: {
       ...rawContact,
+      custom_fields: parsedCustom,
+      assigned_user_name: assignedUserName,
       tags
     },
     consents,
@@ -533,10 +587,21 @@ export async function getContactDetails(businessId, contactId, user = null) {
   };
 }
 
-export async function updateContact(businessId, contactId, { name, email, phone, status, tags = [], customFields = {} }, user = null) {
+export async function updateContact(businessId, contactId, { name, email, phone, status, tags, customFields, assigned_user_id, assignedUserId }, user = null) {
+  const numericId = /^\d+$/.test(String(contactId || '').trim())
+    ? Number(contactId)
+    : decodeHashId(contactId);
+  if (!numericId) {
+    const error = new Error('Contact not found or invalid identifier');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const resolvedAssignedUserId = assigned_user_id !== undefined ? assigned_user_id : assignedUserId;
+
   if (isUsingFallback()) {
     const store = getMemoryStore();
-    const contact = store.contacts?.find(c => c.id === Number(contactId) && c.business_id === Number(businessId));
+    const contact = store.contacts?.find(c => c.id === Number(numericId) && c.business_id === Number(businessId));
     if (!contact) {
       const error = new Error('Contact not found');
       error.statusCode = 404;
@@ -557,12 +622,23 @@ export async function updateContact(businessId, contactId, { name, email, phone,
     }
     if (name !== undefined) contact.name = name;
     if (email !== undefined) contact.email = email;
+    if (phone !== undefined) contact.phone = phone;
     if (status !== undefined) contact.status = status;
-    return contact;
+    if (resolvedAssignedUserId !== undefined) {
+      contact.assigned_user_id = resolvedAssignedUserId ? Number(resolvedAssignedUserId) : null;
+    }
+    if (customFields && typeof customFields === 'object') {
+      const existingCustom = typeof contact.custom_fields === 'string'
+        ? (() => { try { return JSON.parse(contact.custom_fields); } catch (_) { return {}; } })()
+        : (contact.custom_fields || {});
+      contact.custom_fields = { ...existingCustom, ...customFields };
+    }
+    contact.updated_at = new Date();
+    return getContactDetails(businessId, encodeHashId(numericId), user);
   }
 
   if (user?.role === 'agent') {
-    const check = await executeQuery('SELECT id, phone, assigned_user_id FROM contacts WHERE business_id = ? AND id = ? LIMIT 1', [businessId, contactId]);
+    const check = await executeQuery('SELECT id, phone, assigned_user_id FROM contacts WHERE business_id = ? AND id = ? LIMIT 1', [businessId, numericId]);
     if (!check.length) {
       const error = new Error('Contact not found');
       error.statusCode = 404;
@@ -571,7 +647,7 @@ export async function updateContact(businessId, contactId, { name, email, phone,
     const isAssigned = check[0].assigned_user_id === user.id || (await executeQuery(
       `SELECT 1 FROM whatsapp_conversations 
        WHERE business_id = ? AND assigned_user_id = ? AND (contact_id = ? OR customer_phone = ?) LIMIT 1`,
-      [businessId, user.id, contactId, check[0].phone]
+      [businessId, user.id, numericId, check[0].phone]
     )).length > 0;
     if (!isAssigned) {
       const error = new Error('Access denied: You can only update contacts assigned to you.');
@@ -599,9 +675,26 @@ export async function updateContact(businessId, contactId, { name, email, phone,
     updates.push('status = ?');
     params.push(status);
   }
+  if (resolvedAssignedUserId !== undefined) {
+    updates.push('assigned_user_id = ?');
+    params.push(resolvedAssignedUserId ? Number(resolvedAssignedUserId) : null);
+  }
+  if (customFields && typeof customFields === 'object') {
+    const existingRows = await executeQuery(
+      'SELECT custom_fields FROM contacts WHERE business_id = ? AND id = ? LIMIT 1',
+      [businessId, numericId]
+    );
+    let existingCustom = existingRows?.[0]?.custom_fields;
+    if (typeof existingCustom === 'string') {
+      try { existingCustom = JSON.parse(existingCustom); } catch (_) { existingCustom = {}; }
+    }
+    const mergedCustom = { ...(existingCustom || {}), ...customFields };
+    updates.push('custom_fields = ?');
+    params.push(JSON.stringify(mergedCustom));
+  }
 
   if (updates.length > 0) {
-    params.push(businessId, contactId);
+    params.push(businessId, numericId);
     await executeQuery(
       `UPDATE contacts SET ${updates.join(', ')}, updated_at = NOW() WHERE business_id = ? AND id = ?`,
       params
@@ -610,7 +703,7 @@ export async function updateContact(businessId, contactId, { name, email, phone,
 
   // Handle tags if provided
   if (Array.isArray(tags)) {
-    await executeQuery('DELETE FROM contact_tags WHERE contact_id = ?', [contactId]);
+    await executeQuery('DELETE FROM contact_tags WHERE contact_id = ?', [numericId]);
     for (const tagName of tags) {
       let tagRows = await executeQuery('SELECT id FROM tags WHERE business_id = ? AND name = ?', [businessId, tagName]);
       let tagId;
@@ -620,11 +713,11 @@ export async function updateContact(businessId, contactId, { name, email, phone,
         const createTagRes = await executeQuery('INSERT INTO tags (business_id, name, color) VALUES (?, ?, ?)', [businessId, tagName, '#10b981']);
         tagId = createTagRes.insertId;
       }
-      await executeQuery('INSERT IGNORE INTO contact_tags (contact_id, tag_id) VALUES (?, ?)', [contactId, tagId]);
+      await executeQuery('INSERT IGNORE INTO contact_tags (contact_id, tag_id) VALUES (?, ?)', [numericId, tagId]);
     }
   }
 
-  return getContactDetails(businessId, contactId, user);
+  return getContactDetails(businessId, encodeHashId(numericId), user);
 }
 
 export async function listTags(businessId) {

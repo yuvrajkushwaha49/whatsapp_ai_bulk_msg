@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useOutletContext, useNavigate, useLocation } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
+import LeadManagerView from '../components/LeadManagerView';
 import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
 
@@ -9,6 +10,7 @@ export default function Contacts() {
   const { user, isSuperAdmin } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const isLeadsView = new URLSearchParams(location.search).get('view') === 'leads';
 
   // Tag Dropdown in Add Single Contact modal
   const [isTagDropdownOpen, setIsTagDropdownOpen] = useState(false);
@@ -336,6 +338,10 @@ export default function Contacts() {
       style: palette[charCode % palette.length]
     };
   };
+
+  if (isLeadsView) {
+    return <LeadManagerView canDelete={canDelete} />;
+  }
 
   return (
     <div>

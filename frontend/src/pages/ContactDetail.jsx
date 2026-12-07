@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   ResponsiveContainer,
   PieChart,
@@ -14,6 +14,7 @@ import {
   CartesianGrid
 } from 'recharts';
 import api from '../services/api';
+import LeadDetailView from '../components/LeadDetailView';
 import { useAuth } from '../hooks/useAuth';
 
 const PIE_COLORS = {
@@ -27,6 +28,8 @@ const PIE_COLORS = {
 export default function ContactDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isLeadView = new URLSearchParams(location.search).get('view') === 'lead';
   const { user, isSuperAdmin } = useAuth();
   const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || user?.role === 'superadmin' || user?.role === 'owner');
 
@@ -208,6 +211,10 @@ export default function ContactDetail() {
   const readRate = (readCount + deliveredOnlyCount) > 0
     ? Math.round((readCount / (readCount + deliveredOnlyCount)) * 100)
     : 0;
+
+  if (isLeadView) {
+    return <LeadDetailView id={id} />;
+  }
 
   if (loading && !data) {
     return (
