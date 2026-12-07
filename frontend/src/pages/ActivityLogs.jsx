@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import api from '../services/api';
-import AiwavoHeader from '../components/AiwavoHeader';
 import { useAuth } from '../hooks/useAuth';
 import '../styles/logs.css';
 
@@ -11,12 +10,6 @@ export default function ActivityLogs() {
   const onToggleSidebar = outletContext?.onToggleSidebar;
 
   const [logs, setLogs] = useState([]);
-  const [stats, setStats] = useState({
-    totalEvents: 0,
-    authEvents: 0,
-    campaignEvents: 0,
-    teamEvents: 0
-  });
   const [businesses, setBusinesses] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 20, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -58,7 +51,6 @@ export default function ActivityLogs() {
         const data = res.data.data;
         setLogs(data.logs || []);
         if (data.pagination) setPagination(data.pagination);
-        if (data.stats) setStats(data.stats);
         if (data.businesses) setBusinesses(data.businesses);
       }
     } catch (err) {
@@ -66,84 +58,6 @@ export default function ActivityLogs() {
     } finally {
       setLoading(false);
     }
-  };
-
-  // Helper to format timestamp
-  const formatTimestamp = (dateStr) => {
-    if (!dateStr) return { primary: 'Unknown', relative: '' };
-    let date = new Date(dateStr);
-    if (typeof dateStr === 'string' && !dateStr.endsWith('Z') && !dateStr.includes('+')) {
-      date = new Date(dateStr.replace(' ', 'T') + 'Z');
-    }
-    const primary = date.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    }) + ' • ' + date.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-
-    const diffMs = Math.max(0, Date.now() - date.getTime());
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMins / 60);
-    const diffDays = Math.floor(diffHours / 24);
-
-    let relative = '';
-    if (diffMins < 1) relative = 'Just now';
-    else if (diffMins < 60) relative = `${diffMins}m ago`;
-    else if (diffHours < 24) relative = `${diffHours}h ago`;
-    else relative = `${diffDays}d ago`;
-
-    return { primary, relative };
-  };
-
-  // Helper for Action Badge Class
-  const getActionBadge = (action, entityType) => {
-    const act = (action || '').toUpperCase();
-    if (act.includes('LOGIN') || act.includes('AUTH') || entityType === 'AUTH') {
-      return { className: 'act-login', label: 'USER LOGIN', icon: 'bi-box-arrow-in-right' };
-    }
-    if (act.includes('CAMPAIGN') || entityType === 'CAMPAIGNS') {
-      return { className: 'act-campaign', label: act.replace(/_/g, ' '), icon: 'bi-megaphone-fill' };
-    }
-    if (act.includes('TEMPLATE') || entityType === 'TEMPLATES') {
-      return { className: 'act-template', label: act.replace(/_/g, ' '), icon: 'bi-chat-square-text-fill' };
-    }
-    if (act.includes('CONTACT') || act.includes('GROUP') || entityType === 'CONTACTS') {
-      return { className: 'act-contact', label: act.replace(/_/g, ' '), icon: 'bi-person-lines-fill' };
-    }
-    if (act.includes('MEMBER') || act.includes('ROLE') || entityType === 'TEAM') {
-      return { className: 'act-team', label: act.replace(/_/g, ' '), icon: 'bi-people-fill' };
-    }
-    if (act.includes('PLAN') || act.includes('BILLING') || entityType === 'BILLING') {
-      return { className: 'act-billing', label: act.replace(/_/g, ' '), icon: 'bi-credit-card-fill' };
-    }
-    if (act.includes('WHATSAPP') || entityType === 'WHATSAPP') {
-      return { className: 'act-template', label: 'WHATSAPP WABA', icon: 'bi-whatsapp' };
-    }
-    return { className: 'act-system', label: act.replace(/_/g, ' '), icon: 'bi-gear-fill' };
-  };
-
-  // Helper for Avatar Initials and color
-  const getInitials = (name) => {
-    if (!name) return 'SYS';
-    const parts = name.split(' ').filter(Boolean);
-    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-    return name.substring(0, 2).toUpperCase();
-  };
-
-  const getAvatarBg = (role, name) => {
-    if (role === 'owner' || name?.toLowerCase().includes('rahul') || name?.toLowerCase().includes('vikram')) {
-      return '#10b981'; // emerald
-    }
-    if (role === 'marketer' || name?.toLowerCase().includes('priya') || name?.toLowerCase().includes('sneha')) {
-      return '#2563eb'; // blue
-    }
-    if (role === 'superadmin') {
-      return '#0f172a'; // dark navy
-    }
-    return '#64748b'; // slate
   };
 
   // Export CSV
@@ -172,50 +86,140 @@ export default function ActivityLogs() {
     document.body.removeChild(link);
   };
 
+  const formatLogDate = (dateStr) => {
+    if (!dateStr) return '—';
+    let date = new Date(dateStr);
+    if (typeof dateStr === 'string' && !dateStr.endsWith('Z') && !dateStr.includes('+')) {
+      date = new Date(dateStr.replace(' ', 'T') + 'Z');
+    }
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
+  };
+
+  const getLogDescription = (details) => {
+    if (!details) return '—';
+    if (typeof details === 'string') {
+      try {
+        const parsed = JSON.parse(details);
+        return parsed?.message || parsed?.description || parsed?.error || details;
+      } catch (_) {
+        return details;
+      }
+    }
+    if (typeof details === 'object') {
+      return details.message || details.description || details.error || JSON.stringify(details);
+    }
+    return String(details);
+  };
+
+  const totalPages = Math.max(1, Number(pagination.totalPages || 1));
+
   return (
-    <div>
-      <AiwavoHeader
-        title="Activity Logs"
-        subtitle="Track real-time security events, campaign dispatches, team modifications, and audit trails."
-        onToggleSidebar={onToggleSidebar}
-      />
+    <div className="container-fluid py-2 pb-5">
+      <div className="bg-white rounded-4 border p-4 shadow-sm">
+        {/* Header with existing actions */}
+        <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-4">
+          <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+            Audit Logs
+          </h2>
 
-      <div className="logs-page-container">
-        {/* 1. Hero Banner */}
-        <div className="logs-hero-banner">
-          <div className="logs-hero-left">
-            <div className="logs-hero-icon">
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
+          <div className="d-flex align-items-center gap-2 flex-wrap">
+            <div className="position-relative" style={{ minWidth: '180px' }}>
+              <i
+                className="bi bi-search text-muted position-absolute"
+                style={{ left: '10px', top: '50%', transform: 'translateY(-50%)', fontSize: '12.5px' }}
+              ></i>
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                style={{ paddingLeft: '30px', borderRadius: '8px', height: '34px', fontSize: '12.5px' }}
+                placeholder="Search logs..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setCurrentPage(1);
+                }}
+              />
             </div>
-            <div>
-              <h1 className="logs-hero-title">Activity Logs & Audit Trail</h1>
-              <p className="logs-hero-subtitle">
-                {superAdmin
-                  ? 'SuperAdmin Global Audit Stream: Real-time operational logs across all companies and workspaces.'
-                  : 'Company Workspace Audit Stream: Real-time security events, campaigns, and team activities for your workspace.'}
-              </p>
-            </div>
-          </div>
 
-          <div className="logs-hero-actions">
+            <select
+              className="form-select form-select-sm"
+              style={{ width: 'auto', minWidth: '130px', borderRadius: '8px', height: '34px', fontSize: '12.5px' }}
+              value={category}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                setCurrentPage(1);
+              }}
+            >
+              <option value="ALL">All Categories</option>
+              <option value="AUTH">Auth</option>
+              <option value="CAMPAIGNS">Campaigns</option>
+              <option value="TEMPLATES">Templates</option>
+              <option value="CONTACTS">Contacts</option>
+              <option value="WHATSAPP">WhatsApp</option>
+              <option value="TEAM">Team</option>
+              <option value="BILLING">Billing</option>
+            </select>
+
+            {superAdmin && businesses.length > 0 && (
+              <select
+                className="form-select form-select-sm"
+                style={{ width: 'auto', minWidth: '140px', borderRadius: '8px', height: '34px', fontSize: '12.5px' }}
+                value={selectedBusinessId}
+                onChange={(e) => {
+                  setSelectedBusinessId(e.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="ALL">All Companies</option>
+                {businesses.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <button
               type="button"
-              className="logs-btn-refresh"
               onClick={fetchLogs}
-              title="Refresh logs stream"
+              disabled={loading}
+              className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3"
+              style={{
+                borderRadius: '8px',
+                border: '1px solid #86efac',
+                backgroundColor: '#ffffff',
+                color: '#16a34a',
+                height: '34px',
+                fontSize: '12.5px'
+              }}
+              title="Refresh logs"
             >
-              <i className={`bi bi-arrow-repeat ${loading ? 'spin-icon' : ''}`}></i>
+              <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
               <span>Refresh</span>
             </button>
 
             <button
               type="button"
-              className="logs-btn-export"
               onClick={handleExportCSV}
-              title="Export visible logs as CSV"
+              disabled={logs.length === 0}
+              className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3"
+              style={{
+                borderRadius: '8px',
+                border: '1px solid #86efac',
+                backgroundColor: '#ffffff',
+                color: '#16a34a',
+                height: '34px',
+                fontSize: '12.5px'
+              }}
+              title="Export CSV"
             >
               <i className="bi bi-download"></i>
               <span>Export CSV</span>
@@ -223,275 +227,109 @@ export default function ActivityLogs() {
           </div>
         </div>
 
-        {/* 2. Stats Grid */}
-        <div className="logs-stats-row">
-          <div className="logs-stat-card">
-            <div className="logs-stat-icon stat-total">
-              <i className="bi bi-clock-history"></i>
-            </div>
-            <div>
-              <div className="logs-stat-label">Total Events</div>
-              <div className="logs-stat-value">{stats.totalEvents || logs.length}</div>
-            </div>
-          </div>
-
-          <div className="logs-stat-card">
-            <div className="logs-stat-icon stat-auth">
-              <i className="bi bi-shield-check"></i>
-            </div>
-            <div>
-              <div className="logs-stat-label">Auth & Security</div>
-              <div className="logs-stat-value">{stats.authEvents || 0}</div>
-            </div>
-          </div>
-
-          <div className="logs-stat-card">
-            <div className="logs-stat-icon stat-campaigns">
-              <i className="bi bi-megaphone-fill"></i>
-            </div>
-            <div>
-              <div className="logs-stat-label">Campaigns & Sending</div>
-              <div className="logs-stat-value">{stats.campaignEvents || 0}</div>
-            </div>
-          </div>
-
-          <div className="logs-stat-card">
-            <div className="logs-stat-icon stat-team">
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div>
-              <div className="logs-stat-label">Team & RBAC</div>
-              <div className="logs-stat-value">{stats.teamEvents || 0}</div>
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Controls & Filter Card */}
-        <div className="logs-controls-card">
-          <div className="logs-controls-top">
-            {/* Search Box */}
-            <div className="logs-search-box">
-              <i className="bi bi-search logs-search-icon"></i>
-              <input
-                type="text"
-                className="logs-search-input"
-                placeholder="Search by user, action, details, or IP..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-
-            {/* SuperAdmin Multi-Tenant Company Filter Dropdown */}
-            {superAdmin && (
-              <div className="logs-company-filter-wrap">
-                <span className="logs-admin-badge">
-                  <i className="bi bi-shield-lock-fill"></i> SuperAdmin View
-                </span>
-                <select
-                  className="logs-company-select"
-                  value={selectedBusinessId}
-                  onChange={(e) => {
-                    setSelectedBusinessId(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                >
-                  <option value="ALL">🌐 All Companies (Global View)</option>
-                  {businesses.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      🏢 {b.name || `Business #${b.id}`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {/* Category Filter Pills */}
-          <div className="logs-category-pills">
-            <button
-              type="button"
-              className={`logs-category-btn ${category === 'ALL' ? 'active' : ''}`}
-              onClick={() => { setCategory('ALL'); setCurrentPage(1); }}
-            >
-              All Events
-            </button>
-            <button
-              type="button"
-              className={`logs-category-btn ${category === 'AUTH' ? 'active' : ''}`}
-              onClick={() => { setCategory('AUTH'); setCurrentPage(1); }}
-            >
-              Auth & Security
-            </button>
-            <button
-              type="button"
-              className={`logs-category-btn ${category === 'CAMPAIGNS' ? 'active' : ''}`}
-              onClick={() => { setCategory('CAMPAIGNS'); setCurrentPage(1); }}
-            >
-              Campaigns
-            </button>
-            <button
-              type="button"
-              className={`logs-category-btn ${category === 'CONTACTS' ? 'active' : ''}`}
-              onClick={() => { setCategory('CONTACTS'); setCurrentPage(1); }}
-            >
-              Contacts & Imports
-            </button>
-            <button
-              type="button"
-              className={`logs-category-btn ${category === 'TEMPLATES' ? 'active' : ''}`}
-              onClick={() => { setCategory('TEMPLATES'); setCurrentPage(1); }}
-            >
-              Templates
-            </button>
-            <button
-              type="button"
-              className={`logs-category-btn ${category === 'TEAM' ? 'active' : ''}`}
-              onClick={() => { setCategory('TEAM'); setCurrentPage(1); }}
-            >
-              Team & Roles
-            </button>
-            <button
-              type="button"
-              className={`logs-category-btn ${category === 'BILLING' ? 'active' : ''}`}
-              onClick={() => { setCategory('BILLING'); setCurrentPage(1); }}
-            >
-              Billing
-            </button>
-          </div>
-        </div>
-
-        {/* 4. Logs Table Card */}
-        <div className="logs-table-card">
-          <div className="table-responsive">
-            <table className="logs-table">
-              <thead>
+        {/* Table */}
+        <div className="table-responsive">
+          <table className="table align-middle mb-0" style={{ fontSize: '13px' }}>
+            <thead>
+              <tr style={{ backgroundColor: '#f9fafb' }}>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ width: '145px' }}>Date</th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ width: '240px' }}>Action</th>
+                <th className="fw-bold text-dark py-3 border-bottom">Description</th>
+                <th className="fw-bold text-dark py-3 border-bottom" style={{ width: '150px' }}>User</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
                 <tr>
-                  <th style={{ width: '18%' }}>TIMESTAMP</th>
-                  <th style={{ width: '20%' }}>USER / ACTOR</th>
-                  {superAdmin && <th style={{ width: '16%' }}>COMPANY</th>}
-                  <th style={{ width: '18%' }}>ACTION TYPE</th>
-                  <th style={{ width: superAdmin ? '18%' : '32%' }}>EVENT DETAILS</th>
-                  <th style={{ width: '10%' }}>IP ADDRESS</th>
+                  <td colSpan="4" className="text-center py-5">
+                    <div className="spinner-border text-success" role="status"></div>
+                    <div className="text-muted small mt-2">Loading audit logs...</div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={superAdmin ? 6 : 5} className="text-center py-5">
-                      <div className="spinner-border text-success" role="status"></div>
+              ) : logs.length === 0 ? (
+                <tr>
+                  <td colSpan="4" className="text-center py-5 text-muted">
+                    No audit logs found matching your filters.
+                  </td>
+                </tr>
+              ) : (
+                logs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="py-3 text-secondary" style={{ lineHeight: 1.35 }}>
+                      {formatLogDate(log.created_at)}
+                    </td>
+                    <td className="py-3 text-dark fw-medium">
+                      {String(log.action || 'system_event').toLowerCase()}
+                    </td>
+                    <td className="py-3 text-dark" style={{ lineHeight: 1.45 }}>
+                      {getLogDescription(log.details)}
+                    </td>
+                    <td className="py-3 text-secondary">
+                      {log.user_name || log.business_name || 'System'}
                     </td>
                   </tr>
-                ) : logs.length === 0 ? (
-                  <tr>
-                    <td colSpan={superAdmin ? 6 : 5} className="text-center py-5 text-muted">
-                      <div className="mb-2">
-                        <i className="bi bi-clock-history fs-2 text-secondary"></i>
-                      </div>
-                      <div className="fw-semibold">No audit logs found</div>
-                      <div className="small">No events match your current filter and search criteria.</div>
-                    </td>
-                  </tr>
-                ) : (
-                  logs.map((log) => {
-                    const time = formatTimestamp(log.created_at);
-                    const badge = getActionBadge(log.action, log.entity_type);
-                    const detailsText =
-                      typeof log.details === 'object'
-                        ? log.details?.message || JSON.stringify(log.details)
-                        : log.details || 'No additional details provided';
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
 
-                    return (
-                      <tr key={log.id}>
-                        {/* Timestamp */}
-                        <td>
-                          <div className="log-time-primary">{time.primary}</div>
-                          <div className="log-time-relative">{time.relative}</div>
-                        </td>
-
-                        {/* User / Actor */}
-                        <td>
-                          <div className="log-user-wrap">
-                            <div
-                              className="log-user-avatar"
-                              style={{ backgroundColor: getAvatarBg(log.user_role, log.user_name) }}
-                            >
-                              {getInitials(log.user_name)}
-                            </div>
-                            <div>
-                              <div className="log-user-name">{log.user_name}</div>
-                              <div className="log-user-email">{log.user_email}</div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Company (SuperAdmin view only) */}
-                        {superAdmin && (
-                          <td>
-                            <span
-                              className={`log-company-tag ${
-                                !log.business_id ? 'company-global' : ''
-                              }`}
-                            >
-                              <i className={`bi ${!log.business_id ? 'bi-globe' : 'bi-building'}`}></i>
-                              {log.business_name || (log.business_id ? `Business #${log.business_id}` : 'Global System')}
-                            </span>
-                          </td>
-                        )}
-
-                        {/* Action Type */}
-                        <td>
-                          <span className={`log-action-pill ${badge.className}`}>
-                            <i className={`bi ${badge.icon}`}></i>
-                            {badge.label}
-                          </span>
-                        </td>
-
-                        {/* Details */}
-                        <td>
-                          <div className="log-details-text">{detailsText}</div>
-                        </td>
-
-                        {/* IP Address */}
-                        <td>
-                          <span className="log-ip-badge">{log.ip_address || '127.0.0.1'}</span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+        {/* Pagination */}
+        <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-3">
+          <div className="text-muted small">
+            Showing <strong>{logs.length}</strong> of <strong>{pagination.total}</strong> total events
           </div>
 
-          {/* 5. Pagination Footer */}
-          <div className="logs-pagination-footer">
-            <div className="logs-pagination-info">
-              Showing <strong>{logs.length}</strong> of <strong>{pagination.total}</strong> total events
-              {pagination.totalPages > 1 && ` (Page ${pagination.page} of ${pagination.totalPages})`}
-            </div>
-
-            <div className="logs-pagination-buttons">
-              <button
-                type="button"
-                className="logs-btn-page"
-                disabled={currentPage <= 1 || loading}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              >
-                <i className="bi bi-chevron-left me-1"></i> Previous
-              </button>
-              <button
-                type="button"
-                className="logs-btn-page"
-                disabled={currentPage >= pagination.totalPages || loading}
-                onClick={() => setCurrentPage((p) => p + 1)}
-              >
-                Next <i className="bi bi-chevron-right ms-1"></i>
-              </button>
-            </div>
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-sm border-0 bg-transparent text-muted"
+              disabled={currentPage <= 1 || loading}
+              onClick={() => setCurrentPage(1)}
+            >
+              &laquo;
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm border-0 bg-transparent text-muted"
+              disabled={currentPage <= 1 || loading}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            >
+              &lsaquo;
+            </button>
+            <span
+              className="d-inline-flex align-items-center justify-content-center"
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '50%',
+                backgroundColor: '#ecfdf5',
+                color: '#16a34a',
+                fontWeight: 700,
+                fontSize: '13px'
+              }}
+            >
+              {currentPage}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm border-0 bg-transparent text-muted"
+              disabled={currentPage >= totalPages || loading}
+              onClick={() => setCurrentPage((p) => p + 1)}
+            >
+              &rsaquo;
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm border-0 bg-transparent text-muted"
+              disabled={currentPage >= totalPages || loading}
+              onClick={() => setCurrentPage(totalPages)}
+            >
+              &raquo;
+            </button>
           </div>
         </div>
       </div>
     </div>
   );
 }
-
