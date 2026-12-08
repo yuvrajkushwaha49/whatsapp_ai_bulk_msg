@@ -147,8 +147,8 @@ export function selectModelRoute({ query, requiresTools = false, forceReasoning 
     return {
       provider: preferredProvider,
       tier: 'tool_calling',
-      model: process.env.GEMINI_TOOL_MODEL || 'gemini-2.5-flash',
-      fallbackModel: 'gemini-1.5-pro',
+      model: process.env.GEMINI_TOOL_MODEL || 'gemini-3.5-flash-lite',
+      fallbackModel: 'gemini-3.5-flash-lite',
       allowDowngrade: false
     };
   }
@@ -156,16 +156,16 @@ export function selectModelRoute({ query, requiresTools = false, forceReasoning 
     return {
       provider: preferredProvider,
       tier: 'advanced_reasoning',
-      model: process.env.GEMINI_REASONING_MODEL || 'gemini-2.5-pro',
-      fallbackModel: 'gemini-1.5-pro',
+      model: process.env.GEMINI_REASONING_MODEL || 'gemini-3.5-flash-lite',
+      fallbackModel: 'gemini-3.5-flash-lite',
       allowDowngrade: false
     };
   }
   return {
     provider: preferredProvider,
     tier: 'lightweight',
-    model: process.env.GEMINI_LIGHT_MODEL || 'gemini-2.5-flash-lite',
-    fallbackModel: 'gemini-1.5-flash',
+    model: process.env.GEMINI_LIGHT_MODEL || 'gemini-3.5-flash-lite',
+    fallbackModel: 'gemini-3.5-flash-lite',
     allowDowngrade: true
   };
 }
@@ -184,10 +184,10 @@ export async function invokeModelAdapter({
   const runtimeCfg = await getRuntimeAiConfig().catch(() => ({
     activeProvider: 'gemini',
     apiKey: process.env.GEMINI_API_KEY || '',
-    lightModel: 'gemini-2.5-flash-lite',
-    toolModel: 'gemini-2.5-flash',
-    reasoningModel: 'gemini-2.5-pro',
-    fallbackModel: 'gemini-1.5-flash',
+    lightModel: 'gemini-3.5-flash-lite',
+    toolModel: 'gemini-3.5-flash-lite',
+    reasoningModel: 'gemini-3.5-flash-lite',
+    fallbackModel: 'gemini-3.5-flash-lite',
     temperature: 0.2,
     maxOutputTokens: 900
   }));

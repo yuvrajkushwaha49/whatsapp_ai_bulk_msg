@@ -6,11 +6,11 @@ import '../../styles/adminDashboard.css';
 
 const PROVIDER_PRESETS = {
   gemini: {
-    lightModel: 'gemini-2.5-flash-lite',
-    toolModel: 'gemini-2.5-flash',
-    reasoningModel: 'gemini-2.5-pro',
+    lightModel: 'gemini-3.5-flash-lite',
+    toolModel: 'gemini-3.5-flash-lite',
+    reasoningModel: 'gemini-3.5-flash-lite',
     embeddingModel: 'text-embedding-004',
-    fallbackModel: 'gemini-1.5-flash'
+    fallbackModel: 'gemini-3.5-flash-lite'
   },
   openai: {
     lightModel: 'gpt-4o-mini',
@@ -58,11 +58,11 @@ export default function AdminAiSettings() {
           activeProvider: d.activeProvider || 'gemini',
           apiKey: '',
           clearApiKey: false,
-          lightModel: d.lightModel || 'gemini-2.5-flash-lite',
-          toolModel: d.toolModel || 'gemini-2.5-flash',
-          reasoningModel: d.reasoningModel || 'gemini-2.5-pro',
+          lightModel: d.lightModel || 'gemini-3.5-flash-lite',
+          toolModel: d.toolModel || 'gemini-3.5-flash-lite',
+          reasoningModel: d.reasoningModel || 'gemini-3.5-flash-lite',
           embeddingModel: d.embeddingModel || 'text-embedding-004',
-          fallbackModel: d.fallbackModel || 'gemini-1.5-flash',
+          fallbackModel: d.fallbackModel || 'gemini-3.5-flash-lite',
           temperature: Number(d.temperature ?? 0.2),
           maxOutputTokens: Number(d.maxOutputTokens ?? 900)
         });

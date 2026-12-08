@@ -5,11 +5,11 @@ import { encryptToken, decryptToken } from '../../utils/crypto.js';
 const DEFAULT_CONFIG = {
   active_provider: 'gemini',
   encrypted_api_key: null,
-  light_model: process.env.GEMINI_LIGHT_MODEL || 'gemini-2.5-flash-lite',
-  tool_model: process.env.GEMINI_TOOL_MODEL || 'gemini-2.5-flash',
-  reasoning_model: process.env.GEMINI_REASONING_MODEL || 'gemini-2.5-pro',
+  light_model: process.env.GEMINI_LIGHT_MODEL || 'gemini-3.5-flash-lite',
+  tool_model: process.env.GEMINI_TOOL_MODEL || 'gemini-3.5-flash-lite',
+  reasoning_model: process.env.GEMINI_REASONING_MODEL || 'gemini-3.5-flash-lite',
   embedding_model: process.env.GEMINI_EMBED_MODEL || 'text-embedding-004',
-  fallback_model: 'gemini-1.5-flash',
+  fallback_model: 'gemini-3.5-flash-lite',
   temperature: 0.2,
   max_output_tokens: 900
 };
@@ -160,7 +160,7 @@ export async function verifyAiProviderConnection({ provider, apiKey, model }) {
     // Default: Google Gemini (@google/genai)
     const ai = new GoogleGenAI({ apiKey: cleanKey });
     const resp = await ai.models.generateContent({
-      model: model || 'gemini-2.5-flash',
+      model: model || 'gemini-3.5-flash-lite',
       contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }],
       config: { maxOutputTokens: 10, temperature: 0 }
     });
