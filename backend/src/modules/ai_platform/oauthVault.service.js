@@ -203,11 +203,19 @@ export async function listUserOAuthConnections({ tenantId, userId }) {
       }));
   }
 
-  const rows = await executeQuery(
-    `SELECT id, provider, scopes, expires_at, revoked_at FROM user_oauth_tokens
-     WHERE business_id = ? AND user_id = ?`,
-    [Number(tenantId), Number(userId)]
-  );
+  let rows = [];
+  try {
+    rows = await executeQuery(
+      `SELECT id, provider, scopes, expires_at, revoked_at FROM user_oauth_tokens
+       WHERE business_id = ? AND user_id = ?`,
+      [Number(tenantId), Number(userId)]
+    );
+  } catch (err) {
+    if (err?.code === 'ER_NO_SUCH_TABLE') {
+      return [];
+    }
+    throw err;
+  }
   return (rows || []).map((t) => ({
     id: t.id,
     provider: t.provider,

@@ -78,6 +78,7 @@ export default function AiAgentBuilder() {
   // Evaluations & Observability state
   const [evalReports, setEvalReports] = useState([]);
   const [observability, setObservability] = useState(null);
+  const [aiConfig, setAiConfig] = useState(null);
 
   const showAlert = (type, text) => {
     setBanner({ type, text });
@@ -87,13 +88,15 @@ export default function AiAgentBuilder() {
   const loadInitial = async () => {
     setLoading(true);
     try {
-      const [agentsRes, toolsRes] = await Promise.all([
+      const [agentsRes, toolsRes, aiCfgRes] = await Promise.all([
         api.get('/ai-gateway/agents'),
-        api.get('/ai-gateway/tools')
+        api.get('/ai-gateway/tools'),
+        api.get('/ai-gateway/ai-config').catch(() => ({ data: { data: null } }))
       ]);
       const list = agentsRes.data?.data || [];
       setAgents(list);
       setTools(toolsRes.data?.data || []);
+      setAiConfig(aiCfgRes.data?.data || null);
       if (list.length > 0 && !selectedId) {
         setSelectedId(list[0].id);
       }
@@ -441,6 +444,18 @@ export default function AiAgentBuilder() {
         {/* 1-Click Website-to-Chatbot Builder */}
         <div className="cf-card mb-4 border-success">
           <div className="cf-card-body">
+            {aiConfig && (
+              <div className="d-flex flex-wrap justify-content-between align-items-center mb-2 pb-2 border-bottom small">
+                <span>
+                  <i className="bi bi-cpu text-success me-1"></i>
+                  Active AI Engine: <strong className="text-capitalize">{aiConfig.activeProvider}</strong>{' '}
+                  (<code>{aiConfig.toolModel}</code> / <code>{aiConfig.lightModel}</code>)
+                </span>
+                <span className={`badge ${aiConfig.mode === 'live' ? 'bg-success' : 'bg-warning text-dark'}`}>
+                  {aiConfig.mode === 'live' ? 'LIVE API' : 'OFFLINE GROUNDED (Set Key in Super Admin)'}
+                </span>
+              </div>
+            )}
             <form onSubmit={handleCreateFromWebsite} className="row g-2 align-items-end">
               <div className="col-12 col-md-6">
                 <label className="form-label fw-bold small mb-1">

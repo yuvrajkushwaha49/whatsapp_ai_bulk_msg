@@ -59,6 +59,7 @@ import AdminAiSupport from './pages/admin/AdminAiSupport';
 import AdminPlatformUsers from './pages/admin/AdminPlatformUsers';
 import AdminContactRequests from './pages/admin/AdminContactRequests';
 import AdminConfigurations from './pages/admin/AdminConfigurations';
+import AdminAiSettings from './pages/admin/AdminAiSettings';
 import AdminAddCompany from './pages/admin/AdminAddCompany';
 
 import WhatsAppOAuthCallback from './pages/WhatsAppOAuthCallback';
@@ -447,6 +448,7 @@ export default function App() {
         <Route path="platform-users" element={<AdminPlatformUsers />} />
         <Route path="contact-requests" element={<AdminContactRequests />} />
         <Route path="settings" element={<AdminConfigurations />} />
+        <Route path="settings/ai" element={<AdminAiSettings />} />
         <Route path="settings/:section" element={<AdminConfigurations />} />
       </Route>
 

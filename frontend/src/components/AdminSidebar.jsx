@@ -41,6 +41,7 @@ const ADMIN_NAV_SECTIONS = [
     title: 'CONFIGURATIONS',
     items: [
       { to: '/admin/settings', icon: 'bi-grid', name: 'Overview', key: 'config-overview' },
+      { to: '/admin/settings/ai', icon: 'bi-cpu', name: 'AI Models & Keys', key: 'config-ai' },
       { to: '/admin/settings/general', icon: 'bi-sliders', name: 'General', key: 'config-general' },
       { to: '/admin/meta', icon: 'bi-facebook', name: 'Meta Platform', key: 'meta-platform' },
       { to: '/admin/meta-monitoring', icon: 'bi-activity', name: 'Meta Monitoring', key: 'meta-monitoring' },

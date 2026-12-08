@@ -488,3 +488,26 @@ test('16. 1-Click Website Chatbot Builder creates agent, indexes RAG & blocks SS
   assert.ok(built.chunksIndexed >= 1);
   assert.equal(built.published, true);
 });
+
+test('17. Super Admin AI Config enforces superadmin RBAC and never exposes raw API keys', async () => {
+  const nonAdminPut = await request()
+    .put('/api/ai-gateway/admin/ai-config')
+    .set('Authorization', `Bearer ${tenantAOwnerToken}`)
+    .send({
+      activeProvider: 'openai',
+      apiKey: 'sk-super-secret-test-key-12345',
+      lightModel: 'gpt-4o-mini',
+      toolModel: 'gpt-4o',
+      reasoningModel: 'gpt-4o',
+      embeddingModel: 'text-embedding-3-small',
+      fallbackModel: 'gpt-4o-mini'
+    });
+  assert.equal(nonAdminPut.status, 403);
+
+  const cfgRes = await request()
+    .get('/api/ai-gateway/ai-config')
+    .set('Authorization', `Bearer ${tenantAOwnerToken}`);
+  assert.equal(cfgRes.status, 200);
+  assert.ok(cfgRes.body.data.activeProvider);
+  assert.equal(cfgRes.body.data.apiKey, undefined);
+});

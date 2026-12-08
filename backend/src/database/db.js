@@ -799,6 +799,116 @@ export async function checkConnection() {
       if (prodCount[0]?.count === 0) {
         await seedMySqlProducts(p);
       }
+
+      // Enterprise 8-Layer AI Agent Platform tables (auto-healed on startup)
+      await p.execute(`CREATE TABLE IF NOT EXISTS ai_agents (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        business_id BIGINT UNSIGNED NOT NULL,
+        name VARCHAR(120) NOT NULL,
+        channel ENUM('whatsapp', 'web_widget', 'dashboard') NOT NULL DEFAULT 'whatsapp',
+        status ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'draft',
+        active_prompt_version INT UNSIGNED NOT NULL DEFAULT 1,
+        knowledge_version INT UNSIGNED NOT NULL DEFAULT 1,
+        allowed_tools JSON NULL,
+        guardrail_policy JSON NULL,
+        created_by BIGINT UNSIGNED NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_ai_agents_tenant (business_id, status)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+
+      await p.execute(`CREATE TABLE IF NOT EXISTS ai_prompt_versions (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        business_id BIGINT UNSIGNED NOT NULL,
+        agent_id BIGINT UNSIGNED NOT NULL,
+        version INT UNSIGNED NOT NULL,
+        instructions JSON NOT NULL,
+        published_by BIGINT UNSIGNED NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_agent_prompt_version (agent_id, version),
+        INDEX idx_prompt_tenant (business_id, agent_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+
+      await p.execute(`CREATE TABLE IF NOT EXISTS ai_knowledge_sources (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        business_id BIGINT UNSIGNED NOT NULL,
+        agent_id BIGINT UNSIGNED NOT NULL,
+        title VARCHAR(200) NOT NULL,
+        source_type ENUM('document', 'website', 'faq', 'product') NOT NULL DEFAULT 'document',
+        source_url VARCHAR(500) NULL,
+        is_private BOOLEAN NOT NULL DEFAULT FALSE,
+        knowledge_version INT UNSIGNED NOT NULL DEFAULT 1,
+        chunk_count INT UNSIGNED NOT NULL DEFAULT 0,
+        status ENUM('active', 'deleted') NOT NULL DEFAULT 'active',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_knowledge_tenant_agent (business_id, agent_id, status)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+
+      await p.execute(`CREATE TABLE IF NOT EXISTS user_oauth_tokens (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        business_id BIGINT UNSIGNED NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        provider VARCHAR(60) NOT NULL,
+        encrypted_access_token TEXT NOT NULL,
+        encrypted_refresh_token TEXT NULL,
+        scopes VARCHAR(500) NULL,
+        expires_at DATETIME NULL,
+        revoked_at DATETIME NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_user_oauth_provider (business_id, user_id, provider)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+
+      await p.execute(`CREATE TABLE IF NOT EXISTS ai_execution_traces (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        request_id VARCHAR(80) NOT NULL,
+        business_id BIGINT UNSIGNED NOT NULL,
+        agent_id BIGINT UNSIGNED NULL,
+        conversation_id BIGINT UNSIGNED NULL,
+        agent_version INT UNSIGNED NULL,
+        prompt_version INT UNSIGNED NULL,
+        model VARCHAR(80) NULL,
+        input_tokens INT UNSIGNED DEFAULT 0,
+        output_tokens INT UNSIGNED DEFAULT 0,
+        latency_ms INT UNSIGNED DEFAULT 0,
+        cache_hit BOOLEAN DEFAULT FALSE,
+        guardrail_decision VARCHAR(40) NULL,
+        retrieved_source_ids JSON NULL,
+        tool_calls JSON NULL,
+        status VARCHAR(40) NOT NULL DEFAULT 'success',
+        error_code VARCHAR(80) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_traces_tenant_time (business_id, created_at),
+        INDEX idx_traces_request (request_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+
+      await p.execute(`CREATE TABLE IF NOT EXISTS ai_evaluation_reports (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        business_id BIGINT UNSIGNED NOT NULL,
+        agent_id BIGINT UNSIGNED NOT NULL,
+        trigger_reason VARCHAR(80) NOT NULL,
+        score DECIMAL(5, 2) NOT NULL DEFAULT 0.00,
+        passed BOOLEAN NOT NULL DEFAULT FALSE,
+        results JSON NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_eval_tenant_agent (business_id, agent_id, created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+
+      await p.execute(`CREATE TABLE IF NOT EXISTS ai_platform_settings (
+        id INT UNSIGNED PRIMARY KEY DEFAULT 1,
+        active_provider VARCHAR(40) NOT NULL DEFAULT 'gemini',
+        encrypted_api_key TEXT NULL,
+        light_model VARCHAR(100) NOT NULL DEFAULT 'gemini-2.5-flash-lite',
+        tool_model VARCHAR(100) NOT NULL DEFAULT 'gemini-2.5-flash',
+        reasoning_model VARCHAR(100) NOT NULL DEFAULT 'gemini-2.5-pro',
+        embedding_model VARCHAR(100) NOT NULL DEFAULT 'text-embedding-004',
+        fallback_model VARCHAR(100) NOT NULL DEFAULT 'gemini-1.5-flash',
+        temperature DECIMAL(3, 2) NOT NULL DEFAULT 0.20,
+        max_output_tokens INT UNSIGNED NOT NULL DEFAULT 900,
+        updated_by BIGINT UNSIGNED NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
     } catch (_) { }
 
     // Ensure live Indian WhatsApp account has active encrypted access token matching its real WABA & Phone ID

@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../middleware/auth.js';
-import { requireTenant, requireRole } from '../../middleware/tenant.js';
+import { requireTenant, requireRole, requireSuperAdmin } from '../../middleware/tenant.js';
 import { validate } from '../../middleware/validate.js';
 import { attachRequestContext, aiGatewayErrorHandler } from './requestContext.js';
 import { aiTenantRateLimitMiddleware } from './rateLimiter.js';
@@ -25,6 +25,7 @@ import {
 import { getObservabilityDashboard } from './observability.service.js';
 import { runEvaluationSuite, publishAgentWithEvalGate, listEvaluationReports } from './evaluations.service.js';
 import { createAgentFromWebsite } from './websiteBuilder.service.js';
+import { getPublicAiConfigSummary, updateSuperAdminAiConfig } from './aiConfig.service.js';
 
 const router = Router();
 
@@ -107,6 +108,44 @@ const oauthStoreSchema = {
     expiresAt: z.string().optional()
   })
 };
+
+const aiConfigSchema = {
+  body: z.object({
+    activeProvider: z.enum(['gemini', 'openai', 'anthropic']),
+    apiKey: z.string().max(500).optional(),
+    clearApiKey: z.boolean().optional(),
+    lightModel: z.string().min(2).max(100),
+    toolModel: z.string().min(2).max(100),
+    reasoningModel: z.string().min(2).max(100),
+    embeddingModel: z.string().min(2).max(100),
+    fallbackModel: z.string().min(2).max(100),
+    temperature: z.number().min(0).max(2).optional(),
+    maxOutputTokens: z.number().int().min(64).max(8192).optional()
+  })
+};
+
+// Public (authenticated) safe AI runtime status — never exposes API keys
+router.get('/ai-config', async (req, res, next) => {
+  try {
+    const data = await getPublicAiConfigSummary();
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Super Admin only: configure platform AI provider, models & encrypted API key
+router.put('/admin/ai-config', requireSuperAdmin, validate(aiConfigSchema), async (req, res, next) => {
+  try {
+    const data = await updateSuperAdminAiConfig({
+      ...req.body,
+      updatedBy: req.user.id
+    });
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Agent Management & Prompt Versioning (Layer 2)
 router.get('/agents', (req, res) => {
