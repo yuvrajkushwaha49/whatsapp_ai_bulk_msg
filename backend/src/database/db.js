@@ -914,6 +914,7 @@ export async function checkConnection() {
 
       await p.execute(`CREATE TABLE IF NOT EXISTS ai_platform_settings (
         id INT UNSIGNED PRIMARY KEY DEFAULT 1,
+        ai_enabled BOOLEAN NOT NULL DEFAULT TRUE,
         active_provider VARCHAR(40) NOT NULL DEFAULT 'gemini',
         encrypted_api_key TEXT NULL,
         light_model VARCHAR(100) NOT NULL DEFAULT 'gemini-3.5-flash-lite',
@@ -923,9 +924,12 @@ export async function checkConnection() {
         fallback_model VARCHAR(100) NOT NULL DEFAULT 'gemini-3.5-flash-lite',
         temperature DECIMAL(3, 2) NOT NULL DEFAULT 0.20,
         max_output_tokens INT UNSIGNED NOT NULL DEFAULT 900,
+        models_json LONGTEXT NULL,
         updated_by BIGINT UNSIGNED NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+      try { await p.execute(`ALTER TABLE ai_platform_settings ADD COLUMN ai_enabled BOOLEAN NOT NULL DEFAULT TRUE`); } catch (_) {}
+      try { await p.execute(`ALTER TABLE ai_platform_settings ADD COLUMN models_json LONGTEXT NULL`); } catch (_) {}
     } catch (_) { }
 
     // Ensure live Indian WhatsApp account has active encrypted access token matching its real WABA & Phone ID

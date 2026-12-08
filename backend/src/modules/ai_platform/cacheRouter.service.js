@@ -173,6 +173,95 @@ export function selectModelRoute({ query, requiresTools = false, forceReasoning 
 /**
  * Provider-independent LLM execution adapter (uses Super Admin AI config: Gemini / OpenAI / Anthropic + fallback)
  */
+async function callSingleProvider({ provider, model, apiKey, systemInstruction, combinedPrompt, temperature, maxOutputTokens, start }) {
+  if (!apiKey || apiKey === 'placeholder_gemini_key' || String(apiKey).startsWith('placeholder')) {
+    return null;
+  }
+
+  if (provider === 'openai') {
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        temperature,
+        max_tokens: maxOutputTokens,
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: combinedPrompt }
+        ]
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const text = data?.choices?.[0]?.message?.content || '';
+    const inputTokens = data?.usage?.prompt_tokens || Math.ceil(combinedPrompt.length / 4);
+    const outputTokens = data?.usage?.completion_tokens || Math.ceil(text.length / 4);
+    return {
+      text,
+      modelUsed: model,
+      provider: 'openai',
+      inputTokens,
+      outputTokens,
+      estimatedCostUsd: Number(((inputTokens * 0.0000005) + (outputTokens * 0.0000015)).toFixed(6)),
+      latencyMs: Date.now() - start
+    };
+  }
+
+  if (provider === 'anthropic') {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: maxOutputTokens,
+        temperature,
+        system: systemInstruction,
+        messages: [{ role: 'user', content: combinedPrompt }]
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const text = data?.content?.[0]?.text || '';
+    const inputTokens = data?.usage?.input_tokens || Math.ceil(combinedPrompt.length / 4);
+    const outputTokens = data?.usage?.output_tokens || Math.ceil(text.length / 4);
+    return {
+      text,
+      modelUsed: model,
+      provider: 'anthropic',
+      inputTokens,
+      outputTokens,
+      estimatedCostUsd: Number(((inputTokens * 0.0000008) + (outputTokens * 0.0000024)).toFixed(6)),
+      latencyMs: Date.now() - start
+    };
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const response = await ai.models.generateContent({
+    model,
+    contents: [{ role: 'user', parts: [{ text: combinedPrompt }] }],
+    config: { systemInstruction, temperature, maxOutputTokens }
+  });
+  const text = response?.text || '';
+  const inputTokens = response?.usageMetadata?.promptTokenCount || Math.ceil(combinedPrompt.length / 4);
+  const outputTokens = response?.usageMetadata?.candidatesTokenCount || Math.ceil(text.length / 4);
+  return {
+    text,
+    modelUsed: model,
+    provider: 'gemini',
+    inputTokens,
+    outputTokens,
+    estimatedCostUsd: Number(((inputTokens * 0.0000001) + (outputTokens * 0.0000004)).toFixed(6)),
+    latencyMs: Date.now() - start
+  };
+}
+
 export async function invokeModelAdapter({
   route,
   systemInstruction,
@@ -182,6 +271,7 @@ export async function invokeModelAdapter({
 }) {
   const start = Date.now();
   const runtimeCfg = await getRuntimeAiConfig().catch(() => ({
+    aiEnabled: true,
     activeProvider: 'gemini',
     apiKey: process.env.GEMINI_API_KEY || '',
     lightModel: 'gemini-3.5-flash-lite',
@@ -189,14 +279,23 @@ export async function invokeModelAdapter({
     reasoningModel: 'gemini-3.5-flash-lite',
     fallbackModel: 'gemini-3.5-flash-lite',
     temperature: 0.2,
-    maxOutputTokens: 900
+    maxOutputTokens: 900,
+    fallbackProfiles: []
   }));
 
   const provider = runtimeCfg.activeProvider || route.provider || 'gemini';
-  const apiKey = runtimeCfg.apiKey || '';
-  const isMock = !apiKey || apiKey === 'placeholder_gemini_key' || apiKey.startsWith('placeholder') || process.env.NODE_ENV === 'test';
+  if (runtimeCfg.aiEnabled === false) {
+    return {
+      text: 'AI Assistant is currently disabled by the platform administrator.',
+      modelUsed: 'ai-disabled-by-admin',
+      provider,
+      inputTokens: 0,
+      outputTokens: 0,
+      estimatedCostUsd: 0,
+      latencyMs: Date.now() - start
+    };
+  }
 
-  // Map tier to Super Admin configured model
   const configuredModel =
     route.tier === 'tool_calling'
       ? runtimeCfg.toolModel
@@ -210,101 +309,30 @@ export async function invokeModelAdapter({
     ? `${contextBlock}\n\nUser Question: ${userMessage}`
     : `User Question: ${userMessage}`;
 
-  if (!isMock) {
-    if (provider === 'openai') {
-      try {
-        const resp = await fetch('https://api.openai.com/v1/chat/completions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({
-            model: primaryModel,
-            temperature: runtimeCfg.temperature,
-            max_tokens: runtimeCfg.maxOutputTokens,
-            messages: [
-              { role: 'system', content: systemInstruction },
-              { role: 'user', content: combinedPrompt }
-            ]
-          }),
-          signal: AbortSignal.timeout(20000)
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          const text = data?.choices?.[0]?.message?.content || '';
-          const inputTokens = data?.usage?.prompt_tokens || Math.ceil(combinedPrompt.length / 4);
-          const outputTokens = data?.usage?.completion_tokens || Math.ceil(text.length / 4);
-          return {
-            text,
-            modelUsed: primaryModel,
-            provider: 'openai',
-            inputTokens,
-            outputTokens,
-            estimatedCostUsd: Number(((inputTokens * 0.0000005) + (outputTokens * 0.0000015)).toFixed(6)),
-            latencyMs: Date.now() - start
-          };
-        }
-      } catch (_) {}
-    } else if (provider === 'anthropic') {
-      try {
-        const resp = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01'
-          },
-          body: JSON.stringify({
-            model: primaryModel,
-            max_tokens: runtimeCfg.maxOutputTokens,
-            temperature: runtimeCfg.temperature,
-            system: systemInstruction,
-            messages: [{ role: 'user', content: combinedPrompt }]
-          }),
-          signal: AbortSignal.timeout(20000)
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          const text = data?.content?.[0]?.text || '';
-          const inputTokens = data?.usage?.input_tokens || Math.ceil(combinedPrompt.length / 4);
-          const outputTokens = data?.usage?.output_tokens || Math.ceil(text.length / 4);
-          return {
-            text,
-            modelUsed: primaryModel,
-            provider: 'anthropic',
-            inputTokens,
-            outputTokens,
-            estimatedCostUsd: Number(((inputTokens * 0.0000008) + (outputTokens * 0.0000024)).toFixed(6)),
-            latencyMs: Date.now() - start
-          };
-        }
-      } catch (_) {}
-    } else {
-      const modelsToTry = [primaryModel, fallbackModel].filter(Boolean);
-      for (const modelName of modelsToTry) {
-        try {
-          const ai = new GoogleGenAI({ apiKey });
-          const response = await ai.models.generateContent({
-            model: modelName,
-            contents: [{ role: 'user', parts: [{ text: combinedPrompt }] }],
-            config: {
-              systemInstruction,
-              temperature: runtimeCfg.temperature,
-              maxOutputTokens: runtimeCfg.maxOutputTokens
-            }
-          });
-          const text = response?.text || '';
-          const inputTokens = response?.usageMetadata?.promptTokenCount || Math.ceil(combinedPrompt.length / 4);
-          const outputTokens = response?.usageMetadata?.candidatesTokenCount || Math.ceil(text.length / 4);
-          return {
-            text,
-            modelUsed: modelName,
-            provider: 'gemini',
-            inputTokens,
-            outputTokens,
-            estimatedCostUsd: Number(((inputTokens * 0.0000001) + (outputTokens * 0.0000004)).toFixed(6)),
-            latencyMs: Date.now() - start
-          };
-        } catch (_) {}
+  if (process.env.NODE_ENV !== 'test') {
+    const candidates = [];
+    if (runtimeCfg.apiKey) {
+      candidates.push({ provider, model: primaryModel, apiKey: runtimeCfg.apiKey });
+      if (fallbackModel && fallbackModel !== primaryModel) {
+        candidates.push({ provider, model: fallbackModel, apiKey: runtimeCfg.apiKey });
       }
+    }
+    for (const prof of runtimeCfg.fallbackProfiles || []) {
+      candidates.push({ provider: prof.provider, model: prof.model, apiKey: prof.apiKey });
+    }
+
+    for (const cand of candidates) {
+      try {
+        const result = await callSingleProvider({
+          ...cand,
+          systemInstruction,
+          combinedPrompt,
+          temperature: runtimeCfg.temperature,
+          maxOutputTokens: runtimeCfg.maxOutputTokens,
+          start
+        });
+        if (result && result.text) return result;
+      } catch (_) {}
     }
   }
 

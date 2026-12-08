@@ -62,6 +62,14 @@ import { processEnterpriseAgentRequest } from '../src/modules/ai_platform/aiGate
 import { publishAgentWithEvalGate } from '../src/modules/ai_platform/evaluations.service.js';
 import { getObservabilityDashboard } from '../src/modules/ai_platform/observability.service.js';
 import { createAgentFromWebsite } from '../src/modules/ai_platform/websiteBuilder.service.js';
+import {
+  togglePlatformAi,
+  addAiModelProfile,
+  updateAiModelProfile,
+  deleteAiModelProfile,
+  getPublicAiConfigSummary
+} from '../src/modules/ai_platform/aiConfig.service.js';
+import { invokeModelAdapter } from '../src/modules/ai_platform/cacheRouter.service.js';
 
 let tenantAOwnerToken;
 let tenantBOwnerToken;
@@ -510,4 +518,46 @@ test('17. Super Admin AI Config enforces superadmin RBAC and never exposes raw A
   assert.equal(cfgRes.status, 200);
   assert.ok(cfgRes.body.data.activeProvider);
   assert.equal(cfgRes.body.data.apiKey, undefined);
+});
+
+test('18. Super Admin AI ON/OFF toggle and multiple AI model profiles work securely', async () => {
+  const added1 = await addAiModelProfile({
+    name: 'Gemini Prod',
+    provider: 'gemini',
+    model: 'gemini-3.5-flash-lite',
+    apiKey: 'AIzaTestSecretKey1234567890',
+    enabled: true,
+    isDefault: true,
+    skipVerification: true
+  });
+  const added2 = await addAiModelProfile({
+    name: 'OpenAI Backup',
+    provider: 'openai',
+    model: 'gpt-4o-mini',
+    apiKey: 'sk-test-openai-key-9876543210',
+    enabled: true,
+    isDefault: false,
+    skipVerification: true
+  });
+  assert.equal(added2.models.length, 2);
+  assert.equal(added2.models[0].apiKey, undefined);
+  assert.ok(added2.models[0].apiKeyMasked);
+
+  await updateAiModelProfile({ profileId: added2.models[1].id, enabled: false });
+  const offRes = await togglePlatformAi({ enabled: false });
+  assert.equal(offRes.aiEnabled, false);
+  assert.equal(offRes.mode, 'disabled');
+
+  const disabledReply = await invokeModelAdapter({
+    route: { provider: 'gemini', tier: 'lightweight', model: 'gemini-3.5-flash-lite' },
+    systemInstruction: 'sys',
+    userMessage: 'hello'
+  });
+  assert.equal(disabledReply.modelUsed, 'ai-disabled-by-admin');
+
+  await togglePlatformAi({ enabled: true });
+  await deleteAiModelProfile({ profileId: added2.models[1].id });
+  await deleteAiModelProfile({ profileId: added1.models[0].id });
+  const finalCfg = await getPublicAiConfigSummary();
+  assert.equal(finalCfg.aiEnabled, true);
 });

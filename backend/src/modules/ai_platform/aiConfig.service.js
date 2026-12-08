@@ -1,8 +1,10 @@
+import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { encryptToken, decryptToken } from '../../utils/crypto.js';
 
 const DEFAULT_CONFIG = {
+  ai_enabled: true,
   active_provider: 'gemini',
   encrypted_api_key: null,
   light_model: process.env.GEMINI_LIGHT_MODEL || 'gemini-3.5-flash-lite',
@@ -11,7 +13,8 @@ const DEFAULT_CONFIG = {
   embedding_model: process.env.GEMINI_EMBED_MODEL || 'text-embedding-004',
   fallback_model: 'gemini-3.5-flash-lite',
   temperature: 0.2,
-  max_output_tokens: 900
+  max_output_tokens: 900,
+  models_json: '[]'
 };
 
 function maskApiKey(rawKey) {
@@ -29,6 +32,17 @@ function getEnvApiKey(provider) {
   return process.env.GEMINI_API_KEY || '';
 }
 
+function parseModelsList(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 async function readRawRow() {
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -43,6 +57,47 @@ async function readRawRow() {
   }
 }
 
+async function persistRow(next) {
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    store.ai_platform_settings = { ...next, updated_at: new Date().toISOString() };
+    saveMemoryStore();
+    return;
+  }
+  await executeQuery(
+    `INSERT INTO ai_platform_settings
+       (id, ai_enabled, active_provider, encrypted_api_key, light_model, tool_model, reasoning_model, embedding_model, fallback_model, temperature, max_output_tokens, models_json, updated_by)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       ai_enabled = VALUES(ai_enabled),
+       active_provider = VALUES(active_provider),
+       encrypted_api_key = VALUES(encrypted_api_key),
+       light_model = VALUES(light_model),
+       tool_model = VALUES(tool_model),
+       reasoning_model = VALUES(reasoning_model),
+       embedding_model = VALUES(embedding_model),
+       fallback_model = VALUES(fallback_model),
+       temperature = VALUES(temperature),
+       max_output_tokens = VALUES(max_output_tokens),
+       models_json = VALUES(models_json),
+       updated_by = VALUES(updated_by)`,
+    [
+      next.ai_enabled ? 1 : 0,
+      next.active_provider,
+      next.encrypted_api_key,
+      next.light_model,
+      next.tool_model,
+      next.reasoning_model,
+      next.embedding_model,
+      next.fallback_model,
+      next.temperature,
+      next.max_output_tokens,
+      typeof next.models_json === 'string' ? next.models_json : JSON.stringify(next.models_json || []),
+      next.updated_by || null
+    ]
+  );
+}
+
 function normalizeModelName(provider, model) {
   const m = String(model || '').trim();
   if (!m) return 'gemini-3.5-flash-lite';
@@ -52,35 +107,58 @@ function normalizeModelName(provider, model) {
   return m;
 }
 
+function safeDecrypt(enc) {
+  if (!enc) return '';
+  try {
+    return decryptToken(enc) || '';
+  } catch {
+    return '';
+  }
+}
+
 /**
- * Backend-only runtime config including decrypted API key (never send to frontend)
+ * Backend-only runtime config including decrypted API keys (never send to frontend)
  */
 export async function getRuntimeAiConfig() {
   const row = await readRawRow();
-  const provider = row.active_provider || 'gemini';
-  let dbKey = '';
-  if (row.encrypted_api_key) {
-    try {
-      dbKey = decryptToken(row.encrypted_api_key) || '';
-    } catch (_) {
-      dbKey = '';
-    }
-  }
+  const aiEnabled = row.ai_enabled === undefined ? true : Boolean(Number(row.ai_enabled));
+  const rawModels = parseModelsList(row.models_json);
+
+  // Decrypt enabled model profiles (default first)
+  const enabledProfiles = rawModels
+    .filter((m) => m && m.enabled !== false)
+    .sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0))
+    .map((m) => ({
+      id: m.id,
+      name: m.name,
+      provider: m.provider || 'gemini',
+      model: normalizeModelName(m.provider, m.model),
+      apiKey: safeDecrypt(m.encryptedApiKey) || getEnvApiKey(m.provider || 'gemini'),
+      isDefault: Boolean(m.isDefault)
+    }))
+    .filter((m) => !isPlaceholderKey(m.apiKey));
+
+  const primaryProfile = enabledProfiles.find((p) => p.isDefault) || enabledProfiles[0] || null;
+  const provider = primaryProfile?.provider || row.active_provider || 'gemini';
+  const dbKey = primaryProfile ? primaryProfile.apiKey : safeDecrypt(row.encrypted_api_key);
   const envKey = getEnvApiKey(provider);
   const effectiveKey = !isPlaceholderKey(dbKey) ? dbKey : (!isPlaceholderKey(envKey) ? envKey : '');
   const keySource = !isPlaceholderKey(dbKey) ? 'superadmin_db' : (!isPlaceholderKey(envKey) ? 'env' : 'none');
 
   return {
+    aiEnabled,
     activeProvider: provider,
     apiKey: effectiveKey,
     keySource,
-    lightModel: normalizeModelName(provider, row.light_model || DEFAULT_CONFIG.light_model),
-    toolModel: normalizeModelName(provider, row.tool_model || DEFAULT_CONFIG.tool_model),
-    reasoningModel: normalizeModelName(provider, row.reasoning_model || DEFAULT_CONFIG.reasoning_model),
+    lightModel: primaryProfile?.model || normalizeModelName(provider, row.light_model || DEFAULT_CONFIG.light_model),
+    toolModel: primaryProfile?.model || normalizeModelName(provider, row.tool_model || DEFAULT_CONFIG.tool_model),
+    reasoningModel: primaryProfile?.model || normalizeModelName(provider, row.reasoning_model || DEFAULT_CONFIG.reasoning_model),
     embeddingModel: row.embedding_model || DEFAULT_CONFIG.embedding_model,
     fallbackModel: normalizeModelName(provider, row.fallback_model || DEFAULT_CONFIG.fallback_model),
     temperature: Number(row.temperature ?? 0.2),
-    maxOutputTokens: Number(row.max_output_tokens ?? 900)
+    maxOutputTokens: Number(row.max_output_tokens ?? 900),
+    fallbackProfiles: enabledProfiles,
+    rawModels
   };
 }
 
@@ -89,7 +167,23 @@ export async function getRuntimeAiConfig() {
  */
 export async function getPublicAiConfigSummary() {
   const rt = await getRuntimeAiConfig();
+  const safeModels = (rt.rawModels || []).map((m) => {
+    const dec = safeDecrypt(m.encryptedApiKey);
+    return {
+      id: m.id,
+      name: m.name,
+      provider: m.provider,
+      model: normalizeModelName(m.provider, m.model),
+      enabled: m.enabled !== false,
+      isDefault: Boolean(m.isDefault),
+      hasApiKey: Boolean(dec && !isPlaceholderKey(dec)),
+      apiKeyMasked: dec ? maskApiKey(dec) : null,
+      createdAt: m.createdAt || null
+    };
+  });
+
   return {
+    aiEnabled: rt.aiEnabled,
     activeProvider: rt.activeProvider,
     lightModel: rt.lightModel,
     toolModel: rt.toolModel,
@@ -101,7 +195,8 @@ export async function getPublicAiConfigSummary() {
     hasApiKey: Boolean(rt.apiKey),
     apiKeyMasked: rt.apiKey ? maskApiKey(rt.apiKey) : null,
     keySource: rt.keySource,
-    mode: rt.apiKey ? 'live' : 'offline_grounded'
+    mode: !rt.aiEnabled ? 'disabled' : (rt.apiKey ? 'live' : 'offline_grounded'),
+    models: safeModels
   };
 }
 
@@ -189,9 +284,144 @@ export async function verifyAiProviderConnection({ provider, apiKey, model }) {
 }
 
 /**
+ * Super Admin only: Toggle global AI Platform ON/OFF
+ */
+export async function togglePlatformAi({ enabled, updatedBy = null }) {
+  const existing = await readRawRow();
+  const next = {
+    ...DEFAULT_CONFIG,
+    ...existing,
+    id: 1,
+    ai_enabled: Boolean(enabled),
+    updated_by: updatedBy
+  };
+  await persistRow(next);
+  return getPublicAiConfigSummary();
+}
+
+/**
+ * Super Admin only: Add a new AI Model Profile (with live verification)
+ */
+export async function addAiModelProfile({
+  name,
+  provider = 'gemini',
+  model,
+  apiKey,
+  enabled = true,
+  isDefault = false,
+  skipVerification = false,
+  updatedBy = null
+}) {
+  const cleanModel = normalizeModelName(provider, model);
+  const cleanKey = String(apiKey || '').trim();
+  if (!cleanKey || isPlaceholderKey(cleanKey)) {
+    const err = new Error('Valid API Key is required to add an AI model.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let verification = { skipped: true, ok: true };
+  if (!skipVerification) {
+    verification = await verifyAiProviderConnection({
+      provider,
+      apiKey: cleanKey,
+      model: cleanModel
+    });
+    if (!verification.ok) {
+      const err = new Error(`AI API Verification Failed (${provider} / ${cleanModel}): ${verification.error}`);
+      err.statusCode = 422;
+      err.code = 'AI_API_VERIFICATION_FAILED';
+      throw err;
+    }
+  }
+
+  const existing = await readRawRow();
+  const models = parseModelsList(existing.models_json);
+  const makeDefault = Boolean(isDefault) || models.length === 0;
+  if (makeDefault) {
+    for (const m of models) m.isDefault = false;
+  }
+
+  models.push({
+    id: `mdl_${crypto.randomBytes(6).toString('hex')}`,
+    name: String(name || `${provider} (${cleanModel})`).trim(),
+    provider,
+    model: cleanModel,
+    encryptedApiKey: encryptToken(cleanKey),
+    enabled: Boolean(enabled),
+    isDefault: makeDefault,
+    createdAt: new Date().toISOString()
+  });
+
+  const next = {
+    ...DEFAULT_CONFIG,
+    ...existing,
+    id: 1,
+    models_json: JSON.stringify(models),
+    updated_by: updatedBy
+  };
+  await persistRow(next);
+
+  const summary = await getPublicAiConfigSummary();
+  return { ...summary, verification };
+}
+
+/**
+ * Super Admin only: Toggle or set default for an existing AI Model Profile
+ */
+export async function updateAiModelProfile({ profileId, enabled, isDefault, updatedBy = null }) {
+  const existing = await readRawRow();
+  const models = parseModelsList(existing.models_json);
+  const target = models.find((m) => m.id === profileId);
+  if (!target) {
+    const err = new Error('AI model profile not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (typeof enabled === 'boolean') target.enabled = enabled;
+  if (isDefault === true) {
+    for (const m of models) m.isDefault = false;
+    target.isDefault = true;
+    target.enabled = true;
+  }
+
+  const next = {
+    ...DEFAULT_CONFIG,
+    ...existing,
+    id: 1,
+    models_json: JSON.stringify(models),
+    updated_by: updatedBy
+  };
+  await persistRow(next);
+  return getPublicAiConfigSummary();
+}
+
+/**
+ * Super Admin only: Delete an AI Model Profile
+ */
+export async function deleteAiModelProfile({ profileId, updatedBy = null }) {
+  const existing = await readRawRow();
+  const models = parseModelsList(existing.models_json).filter((m) => m.id !== profileId);
+  if (models.length > 0 && !models.some((m) => m.isDefault)) {
+    models[0].isDefault = true;
+  }
+  const next = {
+    ...DEFAULT_CONFIG,
+    ...existing,
+    id: 1,
+    models_json: JSON.stringify(models),
+    updated_by: updatedBy
+  };
+  await persistRow(next);
+  return getPublicAiConfigSummary();
+}
+
+/**
  * Super Admin only: Update platform AI provider, models, and encrypted API key (with live verification)
  */
 export async function updateSuperAdminAiConfig({
+  aiEnabled,
   activeProvider,
   apiKey,
   clearApiKey = false,
@@ -243,6 +473,7 @@ export async function updateSuperAdminAiConfig({
 
   const next = {
     id: 1,
+    ai_enabled: aiEnabled !== undefined ? Boolean(aiEnabled) : (existing.ai_enabled === undefined ? true : Boolean(Number(existing.ai_enabled))),
     active_provider: targetProvider,
     encrypted_api_key: encryptedApiKey,
     light_model: targetLightModel,
@@ -252,44 +483,11 @@ export async function updateSuperAdminAiConfig({
     fallback_model: targetFallbackModel,
     temperature: temperature !== undefined ? Number(temperature) : Number(existing.temperature ?? 0.2),
     max_output_tokens: maxOutputTokens !== undefined ? Number(maxOutputTokens) : Number(existing.max_output_tokens ?? 900),
+    models_json: existing.models_json || '[]',
     updated_by: updatedBy
   };
 
-  if (isUsingFallback()) {
-    const store = getMemoryStore();
-    store.ai_platform_settings = { ...next, updated_at: new Date().toISOString() };
-    saveMemoryStore();
-  } else {
-    await executeQuery(
-      `INSERT INTO ai_platform_settings
-         (id, active_provider, encrypted_api_key, light_model, tool_model, reasoning_model, embedding_model, fallback_model, temperature, max_output_tokens, updated_by)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE
-         active_provider = VALUES(active_provider),
-         encrypted_api_key = VALUES(encrypted_api_key),
-         light_model = VALUES(light_model),
-         tool_model = VALUES(tool_model),
-         reasoning_model = VALUES(reasoning_model),
-         embedding_model = VALUES(embedding_model),
-         fallback_model = VALUES(fallback_model),
-         temperature = VALUES(temperature),
-         max_output_tokens = VALUES(max_output_tokens),
-         updated_by = VALUES(updated_by)`,
-      [
-        next.active_provider,
-        next.encrypted_api_key,
-        next.light_model,
-        next.tool_model,
-        next.reasoning_model,
-        next.embedding_model,
-        next.fallback_model,
-        next.temperature,
-        next.max_output_tokens,
-        next.updated_by
-      ]
-    );
-  }
-
+  await persistRow(next);
   const summary = await getPublicAiConfigSummary();
   return { ...summary, verification };
 }
@@ -298,5 +496,9 @@ export default {
   getRuntimeAiConfig,
   getPublicAiConfigSummary,
   verifyAiProviderConnection,
+  togglePlatformAi,
+  addAiModelProfile,
+  updateAiModelProfile,
+  deleteAiModelProfile,
   updateSuperAdminAiConfig
 };

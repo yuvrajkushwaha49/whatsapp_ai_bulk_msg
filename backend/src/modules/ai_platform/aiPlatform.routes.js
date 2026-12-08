@@ -25,7 +25,16 @@ import {
 import { getObservabilityDashboard } from './observability.service.js';
 import { runEvaluationSuite, publishAgentWithEvalGate, listEvaluationReports } from './evaluations.service.js';
 import { createAgentFromWebsite } from './websiteBuilder.service.js';
-import { getPublicAiConfigSummary, updateSuperAdminAiConfig, getRuntimeAiConfig, verifyAiProviderConnection } from './aiConfig.service.js';
+import {
+  getPublicAiConfigSummary,
+  updateSuperAdminAiConfig,
+  getRuntimeAiConfig,
+  verifyAiProviderConnection,
+  togglePlatformAi,
+  addAiModelProfile,
+  updateAiModelProfile,
+  deleteAiModelProfile
+} from './aiConfig.service.js';
 
 const router = Router();
 
@@ -111,6 +120,7 @@ const oauthStoreSchema = {
 
 const aiConfigSchema = {
   body: z.object({
+    aiEnabled: z.boolean().optional(),
     activeProvider: z.enum(['gemini', 'openai', 'anthropic']),
     apiKey: z.string().max(500).optional(),
     clearApiKey: z.boolean().optional(),
@@ -121,6 +131,17 @@ const aiConfigSchema = {
     fallbackModel: z.string().min(2).max(100),
     temperature: z.number().min(0).max(2).optional(),
     maxOutputTokens: z.number().int().min(64).max(8192).optional()
+  })
+};
+
+const addModelProfileSchema = {
+  body: z.object({
+    name: z.string().min(2).max(100),
+    provider: z.enum(['gemini', 'openai', 'anthropic']),
+    model: z.string().min(2).max(100),
+    apiKey: z.string().min(4).max(500),
+    enabled: z.boolean().optional(),
+    isDefault: z.boolean().optional()
   })
 };
 
@@ -160,6 +181,50 @@ router.post('/admin/ai-config/test', requireSuperAdmin, async (req, res, next) =
       data: result,
       ...(result.ok ? {} : { error: { code: 'AI_API_VERIFICATION_FAILED', message: result.error } })
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/admin/ai-config/toggle', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const data = await togglePlatformAi({ enabled: Boolean(req.body?.enabled), updatedBy: req.user.id });
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/admin/ai-config/models', requireSuperAdmin, validate(addModelProfileSchema), async (req, res, next) => {
+  try {
+    const data = await addAiModelProfile({ ...req.body, updatedBy: req.user.id });
+    res.status(201).json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/admin/ai-config/models/:profileId', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const data = await updateAiModelProfile({
+      profileId: req.params.profileId,
+      enabled: req.body?.enabled,
+      isDefault: req.body?.isDefault,
+      updatedBy: req.user.id
+    });
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/admin/ai-config/models/:profileId', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const data = await deleteAiModelProfile({
+      profileId: req.params.profileId,
+      updatedBy: req.user.id
+    });
+    res.json({ success: true, requestId: req.requestId, data });
   } catch (err) {
     next(err);
   }

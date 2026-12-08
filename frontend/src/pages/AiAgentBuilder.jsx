@@ -455,8 +455,20 @@ export default function AiAgentBuilder() {
                   Active AI Engine: <strong className="text-capitalize">{aiConfig.activeProvider}</strong>{' '}
                   (<code>{aiConfig.toolModel}</code> / <code>{aiConfig.lightModel}</code>)
                 </span>
-                <span className={`badge ${aiConfig.mode === 'live' ? 'bg-success' : 'bg-warning text-dark'}`}>
-                  {aiConfig.mode === 'live' ? 'LIVE API' : 'OFFLINE GROUNDED (Set Key in Super Admin)'}
+                <span
+                  className={`badge ${
+                    aiConfig.aiEnabled === false
+                      ? 'bg-danger'
+                      : aiConfig.mode === 'live'
+                      ? 'bg-success'
+                      : 'bg-warning text-dark'
+                  }`}
+                >
+                  {aiConfig.aiEnabled === false
+                    ? 'AI DISABLED BY SUPER ADMIN'
+                    : aiConfig.mode === 'live'
+                    ? 'LIVE API'
+                    : 'OFFLINE GROUNDED (Set Key in Super Admin)'}
                 </span>
               </div>
             )}
