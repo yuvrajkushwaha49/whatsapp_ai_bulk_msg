@@ -31,6 +31,9 @@ export default function AiAgentBuilder() {
 
   // Create Agent modal/panel state
   const [showCreate, setShowCreate] = useState(false);
+  const [websiteUrlInput, setWebsiteUrlInput] = useState('');
+  const [websiteChannel, setWebsiteChannel] = useState('web_widget');
+  const [creatingFromSite, setCreatingFromSite] = useState(false);
   const [createForm, setCreateForm] = useState({
     name: '',
     channel: 'whatsapp',
@@ -152,6 +155,35 @@ export default function AiAgentBuilder() {
       loadOAuthAndObs(selectedId);
     }
   }, [selectedId]);
+
+  const handleCreateFromWebsite = async (e) => {
+    e.preventDefault();
+    const raw = websiteUrlInput.trim();
+    if (!raw) return;
+    const normalizedUrl = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    setCreatingFromSite(true);
+    try {
+      const res = await api.post('/ai-gateway/agents/from-website', {
+        websiteUrl: normalizedUrl,
+        channel: websiteChannel
+      });
+      const data = res.data?.data;
+      showAlert(
+        'success',
+        `Chatbot "${data?.agent?.name}" created & ${data?.chunksIndexed || 0} knowledge chunks indexed! Ready to chat.`
+      );
+      setWebsiteUrlInput('');
+      await loadInitial();
+      if (data?.agent?.id) {
+        setSelectedId(data.agent.id);
+        setActiveTab('chat');
+      }
+    } catch (err) {
+      showAlert('danger', err.response?.data?.error?.message || 'Could not create chatbot from website URL.');
+    } finally {
+      setCreatingFromSite(false);
+    }
+  };
 
   const handleCreateAgent = async (e) => {
     e.preventDefault();
@@ -405,6 +437,48 @@ export default function AiAgentBuilder() {
             <button type="button" className="btn-close" onClick={() => setBanner(null)}></button>
           </div>
         )}
+
+        {/* 1-Click Website-to-Chatbot Builder */}
+        <div className="cf-card mb-4 border-success">
+          <div className="cf-card-body">
+            <form onSubmit={handleCreateFromWebsite} className="row g-2 align-items-end">
+              <div className="col-12 col-md-6">
+                <label className="form-label fw-bold small mb-1">
+                  <i className="bi bi-globe2 text-success me-1"></i>
+                  1-Click Website Chatbot Builder — Bas Website URL Dalein
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="https://yourwebsite.com"
+                  value={websiteUrlInput}
+                  onChange={(e) => setWebsiteUrlInput(e.target.value)}
+                  disabled={creatingFromSite}
+                  required
+                />
+              </div>
+              <div className="col-6 col-md-3">
+                <label className="form-label small fw-semibold mb-1">Channel</label>
+                <select
+                  className="form-select"
+                  value={websiteChannel}
+                  onChange={(e) => setWebsiteChannel(e.target.value)}
+                  disabled={creatingFromSite}
+                >
+                  <option value="web_widget">Website Widget</option>
+                  <option value="whatsapp">WhatsApp</option>
+                  <option value="dashboard">Dashboard</option>
+                </select>
+              </div>
+              <div className="col-6 col-md-3">
+                <button type="submit" className="btn btn-success w-100" disabled={creatingFromSite}>
+                  <i className="bi bi-magic me-1"></i>
+                  {creatingFromSite ? 'Creating Chatbot...' : 'Create Chatbot'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
 
         <div className="row g-4">
           {/* Left Column: Agents List & Create */}

@@ -61,6 +61,7 @@ import { sanitizeRetrievedContext, evaluateOutputSecurity } from '../src/modules
 import { processEnterpriseAgentRequest } from '../src/modules/ai_platform/aiGateway.service.js';
 import { publishAgentWithEvalGate } from '../src/modules/ai_platform/evaluations.service.js';
 import { getObservabilityDashboard } from '../src/modules/ai_platform/observability.service.js';
+import { createAgentFromWebsite } from '../src/modules/ai_platform/websiteBuilder.service.js';
 
 let tenantAOwnerToken;
 let tenantBOwnerToken;
@@ -462,4 +463,28 @@ test('15. Deleted knowledge sources are removed from vector search + Prompt vers
 
   const obs = getObservabilityDashboard({ tenantId: 101 });
   assert.ok(obs.summary.totalRequests >= 1);
+});
+
+test('16. 1-Click Website Chatbot Builder creates agent, indexes RAG & blocks SSRF', async () => {
+  await assert.rejects(
+    () => createAgentFromWebsite({ tenantId: 101, userId: tenantAUser.id, websiteUrl: 'http://127.0.0.1:8080/admin' }),
+    (err) => err.statusCode === 403
+  );
+
+  const mockFetcher = async () => ({
+    ok: true,
+    status: 200,
+    headers: new Map(),
+    text: async () => '<html><head><title>Acme Cloud</title><meta name="description" content="Enterprise WhatsApp CRM"/></head><body><h1>Acme Cloud</h1><p>Pricing starts at $49 per month with 24/7 WhatsApp support.</p></body></html>'
+  });
+
+  const built = await createAgentFromWebsite({
+    tenantId: 101,
+    userId: tenantAUser.id,
+    websiteUrl: 'https://example.com',
+    fetcher: mockFetcher
+  });
+  assert.ok(built.agent?.id);
+  assert.ok(built.chunksIndexed >= 1);
+  assert.equal(built.published, true);
 });

@@ -24,6 +24,7 @@ import {
 } from './oauthVault.service.js';
 import { getObservabilityDashboard } from './observability.service.js';
 import { runEvaluationSuite, publishAgentWithEvalGate, listEvaluationReports } from './evaluations.service.js';
+import { createAgentFromWebsite } from './websiteBuilder.service.js';
 
 const router = Router();
 
@@ -51,6 +52,14 @@ const createAgentSchema = {
       fallbackBehavior: z.string().max(500).optional(),
       handoffInstructions: z.string().max(500).optional()
     }).optional()
+  })
+};
+
+const websiteAgentSchema = {
+  body: z.object({
+    websiteUrl: z.string().url().max(1000),
+    name: z.string().min(2).max(120).optional(),
+    channel: z.enum(['whatsapp', 'web_widget', 'dashboard']).optional()
   })
 };
 
@@ -107,6 +116,21 @@ router.get('/agents', (req, res) => {
 router.post('/agents', requireRole(['owner', 'admin']), validate(createAgentSchema), async (req, res, next) => {
   try {
     const result = await createAgent({ tenantId: req.businessId, userId: req.user.id, ...req.body });
+    res.status(201).json({ success: true, requestId: req.requestId, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/agents/from-website', requireRole(['owner', 'admin', 'marketer']), validate(websiteAgentSchema), async (req, res, next) => {
+  try {
+    const result = await createAgentFromWebsite({
+      tenantId: req.businessId,
+      userId: req.user.id,
+      websiteUrl: req.body.websiteUrl,
+      name: req.body.name,
+      channel: req.body.channel || 'web_widget'
+    });
     res.status(201).json({ success: true, requestId: req.requestId, data: result });
   } catch (err) {
     next(err);
