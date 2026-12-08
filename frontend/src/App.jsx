@@ -38,6 +38,7 @@ import MessageReports from './pages/MessageReports';
 import ContactReports from './pages/ContactReports';
 import Analytics from './pages/Analytics/Analytics';
 import AiAssistant from './pages/AiAssistant';
+import AiAgentBuilder from './pages/AiAgentBuilder';
 import TeamManagement from './pages/TeamManagement';
 import Billing from './pages/Billing';
 import ActivityLogs from './pages/ActivityLogs';
@@ -225,6 +226,14 @@ export default function App() {
         <Route
           path="/whatsapp/interactive-buttons"
           element={<Navigate to="/interactive-buttons" replace />}
+        />
+        <Route
+          path="/ai-agents"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+              <AiAgentBuilder />
+            </ProtectedRoute>
+          }
         />
         <Route
           path="/automations"

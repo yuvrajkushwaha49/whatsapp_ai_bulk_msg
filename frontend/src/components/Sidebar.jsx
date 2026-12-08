@@ -98,6 +98,7 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
     {
       heading: 'AUTOMATION',
       items: [
+        { to: '/ai-agents', label: 'AI Agent Builder', icon: 'bi-robot' },
         { to: '/automations', label: 'Automations', icon: 'bi-diagram-3' },
         { to: '/products', label: 'Product library', icon: 'bi-bag' }
       ]
