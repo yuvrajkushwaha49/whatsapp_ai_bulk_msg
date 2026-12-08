@@ -43,6 +43,15 @@ async function readRawRow() {
   }
 }
 
+function normalizeModelName(provider, model) {
+  const m = String(model || '').trim();
+  if (!m) return 'gemini-3.5-flash-lite';
+  if ((provider || 'gemini') === 'gemini' && /^gemini-(1\.5|2\.5)-/i.test(m)) {
+    return 'gemini-3.5-flash-lite';
+  }
+  return m;
+}
+
 /**
  * Backend-only runtime config including decrypted API key (never send to frontend)
  */
@@ -65,11 +74,11 @@ export async function getRuntimeAiConfig() {
     activeProvider: provider,
     apiKey: effectiveKey,
     keySource,
-    lightModel: row.light_model || DEFAULT_CONFIG.light_model,
-    toolModel: row.tool_model || DEFAULT_CONFIG.tool_model,
-    reasoningModel: row.reasoning_model || DEFAULT_CONFIG.reasoning_model,
+    lightModel: normalizeModelName(provider, row.light_model || DEFAULT_CONFIG.light_model),
+    toolModel: normalizeModelName(provider, row.tool_model || DEFAULT_CONFIG.tool_model),
+    reasoningModel: normalizeModelName(provider, row.reasoning_model || DEFAULT_CONFIG.reasoning_model),
     embeddingModel: row.embedding_model || DEFAULT_CONFIG.embedding_model,
-    fallbackModel: row.fallback_model || DEFAULT_CONFIG.fallback_model,
+    fallbackModel: normalizeModelName(provider, row.fallback_model || DEFAULT_CONFIG.fallback_model),
     temperature: Number(row.temperature ?? 0.2),
     maxOutputTokens: Number(row.max_output_tokens ?? 900)
   };
@@ -158,16 +167,17 @@ export async function verifyAiProviderConnection({ provider, apiKey, model }) {
     }
 
     // Default: Google Gemini (@google/genai)
+    const targetGeminiModel = normalizeModelName('gemini', model || 'gemini-3.5-flash-lite');
     const ai = new GoogleGenAI({ apiKey: cleanKey });
     const resp = await ai.models.generateContent({
-      model: model || 'gemini-3.5-flash-lite',
+      model: targetGeminiModel,
       contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }],
       config: { maxOutputTokens: 10, temperature: 0 }
     });
     if (!resp || typeof resp.text !== 'string') {
-      return { ok: false, provider, model, error: 'Empty response from Gemini API.' };
+      return { ok: false, provider, model: targetGeminiModel, error: 'Empty response from Gemini API.' };
     }
-    return { ok: true, provider, model, latencyMs: Date.now() - start };
+    return { ok: true, provider, model: targetGeminiModel, latencyMs: Date.now() - start };
   } catch (err) {
     return {
       ok: false,
@@ -198,7 +208,10 @@ export async function updateSuperAdminAiConfig({
   const existing = await readRawRow();
   let encryptedApiKey = existing.encrypted_api_key || null;
   const targetProvider = activeProvider || existing.active_provider || 'gemini';
-  const targetToolModel = toolModel || existing.tool_model || DEFAULT_CONFIG.tool_model;
+  const targetToolModel = normalizeModelName(targetProvider, toolModel || existing.tool_model || DEFAULT_CONFIG.tool_model);
+  const targetLightModel = normalizeModelName(targetProvider, lightModel || existing.light_model || DEFAULT_CONFIG.light_model);
+  const targetReasoningModel = normalizeModelName(targetProvider, reasoningModel || existing.reasoning_model || DEFAULT_CONFIG.reasoning_model);
+  const targetFallbackModel = normalizeModelName(targetProvider, fallbackModel || existing.fallback_model || DEFAULT_CONFIG.fallback_model);
 
   let keyToVerify = '';
   if (clearApiKey) {
@@ -232,11 +245,11 @@ export async function updateSuperAdminAiConfig({
     id: 1,
     active_provider: targetProvider,
     encrypted_api_key: encryptedApiKey,
-    light_model: lightModel || existing.light_model || DEFAULT_CONFIG.light_model,
+    light_model: targetLightModel,
     tool_model: targetToolModel,
-    reasoning_model: reasoningModel || existing.reasoning_model || DEFAULT_CONFIG.reasoning_model,
+    reasoning_model: targetReasoningModel,
     embedding_model: embeddingModel || existing.embedding_model || DEFAULT_CONFIG.embedding_model,
-    fallback_model: fallbackModel || existing.fallback_model || DEFAULT_CONFIG.fallback_model,
+    fallback_model: targetFallbackModel,
     temperature: temperature !== undefined ? Number(temperature) : Number(existing.temperature ?? 0.2),
     max_output_tokens: maxOutputTokens !== undefined ? Number(maxOutputTokens) : Number(existing.max_output_tokens ?? 900),
     updated_by: updatedBy
