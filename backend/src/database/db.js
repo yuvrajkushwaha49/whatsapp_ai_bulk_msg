@@ -845,6 +845,23 @@ export async function checkConnection() {
         INDEX idx_knowledge_tenant_agent (business_id, agent_id, status)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
 
+      await p.execute(`CREATE TABLE IF NOT EXISTS ai_knowledge_vectors (
+        id VARCHAR(80) PRIMARY KEY,
+        business_id BIGINT UNSIGNED NOT NULL,
+        agent_id BIGINT UNSIGNED NOT NULL,
+        source_id BIGINT UNSIGNED NOT NULL,
+        source_title VARCHAR(200) NOT NULL,
+        source_type VARCHAR(40) NOT NULL DEFAULT 'document',
+        is_private BOOLEAN NOT NULL DEFAULT FALSE,
+        knowledge_version INT UNSIGNED NOT NULL DEFAULT 1,
+        embedding_model VARCHAR(80) NULL,
+        content LONGTEXT NOT NULL,
+        vector_json LONGTEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_vec_tenant_agent (business_id, agent_id),
+        INDEX idx_vec_source (source_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+
       await p.execute(`CREATE TABLE IF NOT EXISTS user_oauth_tokens (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         business_id BIGINT UNSIGNED NOT NULL,

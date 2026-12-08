@@ -36,7 +36,7 @@ export async function processEnterpriseAgentRequest({
   const principal = resolveExecutionPrincipal({ user, channel, tenantId });
 
   // Layer 2: Load Tenant Agent & Published System Prompt
-  const bundle = getAgentById({ tenantId, agentId });
+  const bundle = await getAgentById({ tenantId, agentId });
   if (!bundle) {
     const err = new Error('AI Agent not found in this tenant workspace.');
     err.statusCode = 404;

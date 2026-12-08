@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
-import { getMemoryStore, saveMemoryStore } from '../../database/db.js';
+import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { assertSafeExternalUrl } from './ssrfGuard.js';
 
 const QDRANT_URL = (process.env.QDRANT_URL || '').replace(/\/+$/, '');
@@ -172,57 +172,126 @@ export async function ingestKnowledgeSource({
     throw err;
   }
 
-  const store = ensureRagStores();
+  const chunks = semanticChunkText(finalContent);
   const nowIso = new Date().toISOString();
-  const sourceId = store.ai_knowledge_sources.length + 1;
+  const cleanTitle = String(title || 'Untitled Source').trim();
+  const qdrantPoints = [];
 
-  // Increment agent's knowledge_version to invalidate stale caches
-  const agent = (store.ai_agents || []).find(
-    (a) => Number(a.id) === Number(agentId) && Number(a.business_id) === Number(tenantId)
-  );
-  const nextKnowledgeVersion = agent ? Number(agent.knowledge_version || 1) + 1 : 1;
-  if (agent) {
-    agent.knowledge_version = nextKnowledgeVersion;
-    agent.updated_at = nowIso;
+  if (isUsingFallback()) {
+    const store = ensureRagStores();
+    const sourceId = store.ai_knowledge_sources.length + 1;
+
+    const agent = (store.ai_agents || []).find(
+      (a) => Number(a.id) === Number(agentId) && Number(a.business_id) === Number(tenantId)
+    );
+    const nextKnowledgeVersion = agent ? Number(agent.knowledge_version || 1) + 1 : 1;
+    if (agent) {
+      agent.knowledge_version = nextKnowledgeVersion;
+      agent.updated_at = nowIso;
+    }
+
+    const sourceRecord = {
+      id: sourceId,
+      business_id: Number(tenantId),
+      agent_id: Number(agentId),
+      title: cleanTitle,
+      source_type: sourceType,
+      source_url: sourceUrl,
+      is_private: Boolean(isPrivate),
+      knowledge_version: nextKnowledgeVersion,
+      chunk_count: chunks.length,
+      status: 'active',
+      created_at: nowIso
+    };
+    store.ai_knowledge_sources.push(sourceRecord);
+
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunkText = chunks[idx];
+      const { vector, model } = await generateEmbedding(chunkText);
+      const pointId = `${tenantId}_${agentId}_${sourceId}_${idx}`;
+
+      store.ai_knowledge_vectors.push({
+        id: pointId,
+        tenant_id: Number(tenantId),
+        agent_id: Number(agentId),
+        source_id: sourceId,
+        source_title: sourceRecord.title,
+        source_type: sourceType,
+        is_private: Boolean(isPrivate),
+        knowledge_version: nextKnowledgeVersion,
+        embedding_model: model,
+        content: chunkText,
+        vector,
+        created_at: nowIso
+      });
+      qdrantPoints.push({
+        id: pointId,
+        vector,
+        payload: {
+          tenant_id: Number(tenantId),
+          agent_id: Number(agentId),
+          source_id: sourceId,
+          source_title: sourceRecord.title,
+          source_type: sourceType,
+          knowledge_version: nextKnowledgeVersion,
+          content: chunkText
+        }
+      });
+    }
+
+    await upsertToQdrant(qdrantPoints);
+    saveMemoryStore();
+
+    if (typeof onKnowledgeChanged === 'function') {
+      await onKnowledgeChanged({ tenantId, agentId, knowledgeVersion: nextKnowledgeVersion });
+    }
+    return { source: sourceRecord, chunkCount: chunks.length, knowledgeVersion: nextKnowledgeVersion };
   }
 
+  // MySQL persistence mode
+  const agentRows = await executeQuery(
+    `SELECT knowledge_version FROM ai_agents WHERE id = ? AND business_id = ? LIMIT 1`,
+    [Number(agentId), Number(tenantId)]
+  );
+  const nextKnowledgeVersion = agentRows?.[0] ? Number(agentRows[0].knowledge_version || 1) + 1 : 1;
+  await executeQuery(
+    `UPDATE ai_agents SET knowledge_version = ?, updated_at = NOW() WHERE id = ? AND business_id = ?`,
+    [nextKnowledgeVersion, Number(agentId), Number(tenantId)]
+  );
+
+  const srcIns = await executeQuery(
+    `INSERT INTO ai_knowledge_sources (business_id, agent_id, title, source_type, source_url, is_private, knowledge_version, chunk_count, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
+    [Number(tenantId), Number(agentId), cleanTitle, sourceType, sourceUrl, Boolean(isPrivate), nextKnowledgeVersion, chunks.length]
+  );
+  const sourceId = srcIns.insertId;
   const sourceRecord = {
     id: sourceId,
     business_id: Number(tenantId),
     agent_id: Number(agentId),
-    title: String(title || 'Untitled Source').trim(),
+    title: cleanTitle,
     source_type: sourceType,
     source_url: sourceUrl,
     is_private: Boolean(isPrivate),
     knowledge_version: nextKnowledgeVersion,
-    status: 'indexed',
+    chunk_count: chunks.length,
+    status: 'active',
     created_at: nowIso
   };
-  store.ai_knowledge_sources.push(sourceRecord);
-
-  const chunks = semanticChunkText(finalContent);
-  const qdrantPoints = [];
 
   for (let idx = 0; idx < chunks.length; idx++) {
     const chunkText = chunks[idx];
     const { vector, model } = await generateEmbedding(chunkText);
     const pointId = `${tenantId}_${agentId}_${sourceId}_${idx}`;
 
-    const vectorEntry = {
-      id: pointId,
-      tenant_id: Number(tenantId),
-      agent_id: Number(agentId),
-      source_id: sourceId,
-      source_title: sourceRecord.title,
-      source_type: sourceType,
-      is_private: Boolean(isPrivate),
-      knowledge_version: nextKnowledgeVersion,
-      embedding_model: model,
-      content: chunkText,
-      vector,
-      created_at: nowIso
-    };
-    store.ai_knowledge_vectors.push(vectorEntry);
+    await executeQuery(
+      `INSERT INTO ai_knowledge_vectors
+         (id, business_id, agent_id, source_id, source_title, source_type, is_private, knowledge_version, embedding_model, content, vector_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE content = VALUES(content), vector_json = VALUES(vector_json)`,
+      [pointId, Number(tenantId), Number(agentId), sourceId, cleanTitle, sourceType, Boolean(isPrivate), nextKnowledgeVersion, model, chunkText, JSON.stringify(vector)]
+    );
+
     qdrantPoints.push({
       id: pointId,
       vector,
@@ -230,7 +299,7 @@ export async function ingestKnowledgeSource({
         tenant_id: Number(tenantId),
         agent_id: Number(agentId),
         source_id: sourceId,
-        source_title: sourceRecord.title,
+        source_title: cleanTitle,
         source_type: sourceType,
         knowledge_version: nextKnowledgeVersion,
         content: chunkText
@@ -239,7 +308,6 @@ export async function ingestKnowledgeSource({
   }
 
   await upsertToQdrant(qdrantPoints);
-  saveMemoryStore();
 
   if (typeof onKnowledgeChanged === 'function') {
     await onKnowledgeChanged({ tenantId, agentId, knowledgeVersion: nextKnowledgeVersion });
@@ -252,34 +320,73 @@ export async function ingestKnowledgeSource({
  * Delete a knowledge source and immediately remove its vectors from Qdrant & vector store
  */
 export async function deleteKnowledgeSource({ tenantId, agentId, sourceId, onKnowledgeChanged = null }) {
-  const store = ensureRagStores();
-  const srcIdx = store.ai_knowledge_sources.findIndex(
-    (s) => Number(s.id) === Number(sourceId) && Number(s.business_id) === Number(tenantId) && Number(s.agent_id) === Number(agentId)
+  if (isUsingFallback()) {
+    const store = ensureRagStores();
+    const srcIdx = store.ai_knowledge_sources.findIndex(
+      (s) => Number(s.id) === Number(sourceId) && Number(s.business_id) === Number(tenantId) && Number(s.agent_id) === Number(agentId)
+    );
+    if (srcIdx === -1) {
+      const err = new Error('Knowledge source not found for this tenant and agent.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    store.ai_knowledge_sources.splice(srcIdx, 1);
+    store.ai_knowledge_vectors = store.ai_knowledge_vectors.filter(
+      (v) => !(Number(v.source_id) === Number(sourceId) && Number(v.tenant_id) === Number(tenantId) && Number(v.agent_id) === Number(agentId))
+    );
+
+    const agent = (store.ai_agents || []).find(
+      (a) => Number(a.id) === Number(agentId) && Number(a.business_id) === Number(tenantId)
+    );
+    if (agent) {
+      agent.knowledge_version = Number(agent.knowledge_version || 1) + 1;
+      agent.updated_at = new Date().toISOString();
+    }
+
+    await deleteFromQdrantBySource({ tenantId, agentId, sourceId });
+    saveMemoryStore();
+
+    if (typeof onKnowledgeChanged === 'function') {
+      await onKnowledgeChanged({ tenantId, agentId, knowledgeVersion: agent?.knowledge_version || 1 });
+    }
+
+    return { success: true, deletedSourceId: Number(sourceId) };
+  }
+
+  const existing = await executeQuery(
+    `SELECT id FROM ai_knowledge_sources WHERE id = ? AND business_id = ? AND agent_id = ? AND status = 'active' LIMIT 1`,
+    [Number(sourceId), Number(tenantId), Number(agentId)]
   );
-  if (srcIdx === -1) {
+  if (!existing || existing.length === 0) {
     const err = new Error('Knowledge source not found for this tenant and agent.');
     err.statusCode = 404;
     throw err;
   }
 
-  store.ai_knowledge_sources.splice(srcIdx, 1);
-  store.ai_knowledge_vectors = store.ai_knowledge_vectors.filter(
-    (v) => !(Number(v.source_id) === Number(sourceId) && Number(v.tenant_id) === Number(tenantId) && Number(v.agent_id) === Number(agentId))
-  );
-
-  const agent = (store.ai_agents || []).find(
-    (a) => Number(a.id) === Number(agentId) && Number(a.business_id) === Number(tenantId)
-  );
-  if (agent) {
-    agent.knowledge_version = Number(agent.knowledge_version || 1) + 1;
-    agent.updated_at = new Date().toISOString();
-  }
+  await executeQuery(`DELETE FROM ai_knowledge_vectors WHERE source_id = ? AND business_id = ? AND agent_id = ?`, [
+    Number(sourceId),
+    Number(tenantId),
+    Number(agentId)
+  ]);
+  await executeQuery(`UPDATE ai_knowledge_sources SET status = 'deleted', updated_at = NOW() WHERE id = ? AND business_id = ? AND agent_id = ?`, [
+    Number(sourceId),
+    Number(tenantId),
+    Number(agentId)
+  ]);
+  await executeQuery(`UPDATE ai_agents SET knowledge_version = knowledge_version + 1, updated_at = NOW() WHERE id = ? AND business_id = ?`, [
+    Number(agentId),
+    Number(tenantId)
+  ]);
+  const kvRows = await executeQuery(`SELECT knowledge_version FROM ai_agents WHERE id = ? AND business_id = ? LIMIT 1`, [
+    Number(agentId),
+    Number(tenantId)
+  ]);
 
   await deleteFromQdrantBySource({ tenantId, agentId, sourceId });
-  saveMemoryStore();
 
   if (typeof onKnowledgeChanged === 'function') {
-    await onKnowledgeChanged({ tenantId, agentId, knowledgeVersion: agent?.knowledge_version || 1 });
+    await onKnowledgeChanged({ tenantId, agentId, knowledgeVersion: kvRows?.[0]?.knowledge_version || 1 });
   }
 
   return { success: true, deletedSourceId: Number(sourceId) };
@@ -303,12 +410,25 @@ export async function retrieveKnowledge({
 
   const { vector: queryVec } = await generateEmbedding(query);
   const queryTerms = String(query || '').toLowerCase().replace(/[^\w\s]/g, ' ').split(/\s+/).filter((t) => t.length > 2);
-  const store = ensureRagStores();
 
-  // Mandatory tenant_id AND agent_id isolation filter
-  const candidateVectors = store.ai_knowledge_vectors.filter(
-    (v) => Number(v.tenant_id) === Number(tenantId) && Number(v.agent_id) === Number(agentId)
-  );
+  let candidateVectors = [];
+  if (isUsingFallback()) {
+    const store = ensureRagStores();
+    candidateVectors = store.ai_knowledge_vectors.filter(
+      (v) => Number(v.tenant_id) === Number(tenantId) && Number(v.agent_id) === Number(agentId)
+    );
+  } else {
+    const rows = await executeQuery(
+      `SELECT id, business_id AS tenant_id, agent_id, source_id, source_title, source_type, is_private, knowledge_version, content, vector_json
+       FROM ai_knowledge_vectors WHERE business_id = ? AND agent_id = ?`,
+      [Number(tenantId), Number(agentId)]
+    );
+    candidateVectors = (rows || []).map((r) => {
+      let vec = [];
+      try { vec = JSON.parse(r.vector_json || '[]'); } catch {}
+      return { ...r, vector: vec };
+    });
+  }
 
   const scored = candidateVectors.map((v) => {
     const vecScore = cosineSimilarity(queryVec, v.vector);

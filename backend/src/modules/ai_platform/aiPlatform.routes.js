@@ -166,8 +166,13 @@ router.post('/admin/ai-config/test', requireSuperAdmin, async (req, res, next) =
 });
 
 // Agent Management & Prompt Versioning (Layer 2)
-router.get('/agents', (req, res) => {
-  res.json({ success: true, requestId: req.requestId, data: listAgents({ tenantId: req.businessId }) });
+router.get('/agents', async (req, res, next) => {
+  try {
+    const data = await listAgents({ tenantId: req.businessId });
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
 });
 
 router.post('/agents', requireRole(['owner', 'admin']), validate(createAgentSchema), async (req, res, next) => {
@@ -194,17 +199,21 @@ router.post('/agents/from-website', requireRole(['owner', 'admin', 'marketer']),
   }
 });
 
-router.get('/agents/:agentId', (req, res) => {
-  const bundle = getAgentById({ tenantId: req.businessId, agentId: req.params.agentId });
-  if (!bundle) {
-    return res.status(404).json({ success: false, requestId: req.requestId, error: { code: 'AGENT_NOT_FOUND', message: 'Agent not found' } });
+router.get('/agents/:agentId', async (req, res, next) => {
+  try {
+    const bundle = await getAgentById({ tenantId: req.businessId, agentId: req.params.agentId });
+    if (!bundle) {
+      return res.status(404).json({ success: false, requestId: req.requestId, error: { code: 'AGENT_NOT_FOUND', message: 'Agent not found' } });
+    }
+    res.json({ success: true, requestId: req.requestId, data: bundle });
+  } catch (err) {
+    next(err);
   }
-  res.json({ success: true, requestId: req.requestId, data: bundle });
 });
 
 router.post('/agents/:agentId/prompts', requireRole(['owner', 'admin']), async (req, res, next) => {
   try {
-    const prompt = publishPromptVersion({
+    const prompt = await publishPromptVersion({
       tenantId: req.businessId,
       agentId: req.params.agentId,
       userId: req.user.id,
@@ -216,12 +225,17 @@ router.post('/agents/:agentId/prompts', requireRole(['owner', 'admin']), async (
   }
 });
 
-router.get('/agents/:agentId/prompts', (req, res) => {
-  res.json({
-    success: true,
-    requestId: req.requestId,
-    data: getPromptHistory({ tenantId: req.businessId, agentId: req.params.agentId })
-  });
+router.get('/agents/:agentId/prompts', async (req, res, next) => {
+  try {
+    const data = await getPromptHistory({ tenantId: req.businessId, agentId: req.params.agentId });
+    res.json({
+      success: true,
+      requestId: req.requestId,
+      data
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Production Publish with Automated Security Evaluation Gate (Layer 8)
@@ -290,7 +304,7 @@ router.get('/tools', (req, res) => {
 
 router.post('/agents/:agentId/tools/execute', validate(toolExecSchema), async (req, res, next) => {
   try {
-    const bundle = getAgentById({ tenantId: req.businessId, agentId: req.params.agentId });
+    const bundle = await getAgentById({ tenantId: req.businessId, agentId: req.params.agentId });
     if (!bundle) {
       return res.status(404).json({ success: false, requestId: req.requestId, error: { code: 'AGENT_NOT_FOUND', message: 'Agent not found' } });
     }

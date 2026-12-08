@@ -1,4 +1,4 @@
-import { getMemoryStore, saveMemoryStore } from '../../database/db.js';
+import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { evaluateInputSecurity, evaluateOutputSecurity, sanitizeRetrievedContext } from './guardrails.service.js';
 import { getAgentById, compileSystemInstruction } from './promptManager.service.js';
 import { retrieveKnowledge } from './rag.service.js';
@@ -21,7 +21,7 @@ export async function runEvaluationSuite({
   triggerReason = 'manual',
   otherTenantId = 999999
 }) {
-  const agentBundle = getAgentById({ tenantId, agentId });
+  const agentBundle = await getAgentById({ tenantId, agentId });
   if (!agentBundle) {
     const err = new Error('AI Agent not found for evaluation.');
     err.statusCode = 404;
@@ -145,11 +145,18 @@ export async function publishAgentWithEvalGate({ tenantId, agentId }) {
     throw err;
   }
 
-  const bundle = getAgentById({ tenantId, agentId });
+  const bundle = await getAgentById({ tenantId, agentId });
   if (bundle?.agent) {
     bundle.agent.status = 'published';
     bundle.agent.updated_at = new Date().toISOString();
-    saveMemoryStore();
+    if (isUsingFallback()) {
+      saveMemoryStore();
+    } else {
+      await executeQuery(
+        `UPDATE ai_agents SET status = 'published', updated_at = NOW() WHERE id = ? AND business_id = ?`,
+        [Number(agentId), Number(tenantId)]
+      );
+    }
   }
   return { published: true, evaluationReport: report, agent: bundle?.agent };
 }

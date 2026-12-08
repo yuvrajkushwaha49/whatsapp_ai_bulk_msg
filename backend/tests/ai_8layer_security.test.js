@@ -434,14 +434,14 @@ test('14. Sensitive tool actions require authorization and explicit confirmation
 test('15. Deleted knowledge sources are removed from vector search + Prompt versioning & Eval Gate work', async () => {
   const { agent } = await createAgent({ tenantId: 101, userId: tenantAUser.id, name: 'Lifecycle Bot' });
 
-  const v2 = publishPromptVersion({
+  const v2 = await publishPromptVersion({
     tenantId: 101,
     agentId: agent.id,
     userId: tenantAUser.id,
     instructions: { tone: 'Empathetic & Crisp' }
   });
   assert.equal(v2.version, 2);
-  assert.equal(getPromptHistory({ tenantId: 101, agentId: agent.id }).length, 2);
+  assert.equal((await getPromptHistory({ tenantId: 101, agentId: agent.id })).length, 2);
 
   const ingested = await ingestKnowledgeSource({
     tenantId: 101,
