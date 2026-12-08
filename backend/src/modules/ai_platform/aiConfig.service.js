@@ -1,3 +1,4 @@
+import { GoogleGenAI } from '@google/genai';
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { encryptToken, decryptToken } from '../../utils/crypto.js';
 
@@ -96,7 +97,89 @@ export async function getPublicAiConfigSummary() {
 }
 
 /**
- * Super Admin only: Update platform AI provider, models, and encrypted API key
+ * Verify live connectivity with the selected AI provider, model, and API key
+ */
+export async function verifyAiProviderConnection({ provider, apiKey, model }) {
+  const start = Date.now();
+  const cleanKey = String(apiKey || '').trim();
+  if (!cleanKey || isPlaceholderKey(cleanKey)) {
+    return { ok: false, provider, model, error: 'No valid API key provided or configured.' };
+  }
+
+  try {
+    if (provider === 'openai') {
+      const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cleanKey}` },
+        body: JSON.stringify({
+          model: model || 'gpt-4o-mini',
+          max_tokens: 10,
+          messages: [{ role: 'user', content: 'Reply with OK' }]
+        }),
+        signal: AbortSignal.timeout(10000)
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        return {
+          ok: false,
+          provider,
+          model,
+          error: data?.error?.message || `OpenAI HTTP ${resp.status}`
+        };
+      }
+      return { ok: true, provider, model, latencyMs: Date.now() - start };
+    }
+
+    if (provider === 'anthropic') {
+      const resp = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': cleanKey,
+          'anthropic-version': '2023-06-01'
+        },
+        body: JSON.stringify({
+          model: model || 'claude-3-5-haiku-latest',
+          max_tokens: 10,
+          messages: [{ role: 'user', content: 'Reply with OK' }]
+        }),
+        signal: AbortSignal.timeout(10000)
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        return {
+          ok: false,
+          provider,
+          model,
+          error: data?.error?.message || `Anthropic HTTP ${resp.status}`
+        };
+      }
+      return { ok: true, provider, model, latencyMs: Date.now() - start };
+    }
+
+    // Default: Google Gemini (@google/genai)
+    const ai = new GoogleGenAI({ apiKey: cleanKey });
+    const resp = await ai.models.generateContent({
+      model: model || 'gemini-2.5-flash',
+      contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }],
+      config: { maxOutputTokens: 10, temperature: 0 }
+    });
+    if (!resp || typeof resp.text !== 'string') {
+      return { ok: false, provider, model, error: 'Empty response from Gemini API.' };
+    }
+    return { ok: true, provider, model, latencyMs: Date.now() - start };
+  } catch (err) {
+    return {
+      ok: false,
+      provider,
+      model,
+      error: err?.message || 'AI API connection failed.'
+    };
+  }
+}
+
+/**
+ * Super Admin only: Update platform AI provider, models, and encrypted API key (with live verification)
  */
 export async function updateSuperAdminAiConfig({
   activeProvider,
@@ -109,23 +192,48 @@ export async function updateSuperAdminAiConfig({
   fallbackModel,
   temperature,
   maxOutputTokens,
-  updatedBy = null
+  updatedBy = null,
+  skipVerification = false
 }) {
   const existing = await readRawRow();
   let encryptedApiKey = existing.encrypted_api_key || null;
+  const targetProvider = activeProvider || existing.active_provider || 'gemini';
+  const targetToolModel = toolModel || existing.tool_model || DEFAULT_CONFIG.tool_model;
 
+  let keyToVerify = '';
   if (clearApiKey) {
     encryptedApiKey = null;
   } else if (apiKey && String(apiKey).trim()) {
-    encryptedApiKey = encryptToken(String(apiKey).trim());
+    keyToVerify = String(apiKey).trim();
+    encryptedApiKey = encryptToken(keyToVerify);
+  } else {
+    const currentRt = await getRuntimeAiConfig();
+    if (currentRt.activeProvider === targetProvider || !apiKey) {
+      keyToVerify = currentRt.apiKey || getEnvApiKey(targetProvider);
+    }
+  }
+
+  let verification = { skipped: true, ok: true };
+  if (!clearApiKey && !skipVerification && keyToVerify && !isPlaceholderKey(keyToVerify)) {
+    verification = await verifyAiProviderConnection({
+      provider: targetProvider,
+      apiKey: keyToVerify,
+      model: targetToolModel
+    });
+    if (!verification.ok) {
+      const err = new Error(`AI API Verification Failed (${targetProvider} / ${targetToolModel}): ${verification.error}`);
+      err.statusCode = 422;
+      err.code = 'AI_API_VERIFICATION_FAILED';
+      throw err;
+    }
   }
 
   const next = {
     id: 1,
-    active_provider: activeProvider || existing.active_provider || 'gemini',
+    active_provider: targetProvider,
     encrypted_api_key: encryptedApiKey,
     light_model: lightModel || existing.light_model || DEFAULT_CONFIG.light_model,
-    tool_model: toolModel || existing.tool_model || DEFAULT_CONFIG.tool_model,
+    tool_model: targetToolModel,
     reasoning_model: reasoningModel || existing.reasoning_model || DEFAULT_CONFIG.reasoning_model,
     embedding_model: embeddingModel || existing.embedding_model || DEFAULT_CONFIG.embedding_model,
     fallback_model: fallbackModel || existing.fallback_model || DEFAULT_CONFIG.fallback_model,
@@ -169,11 +277,13 @@ export async function updateSuperAdminAiConfig({
     );
   }
 
-  return getPublicAiConfigSummary();
+  const summary = await getPublicAiConfigSummary();
+  return { ...summary, verification };
 }
 
 export default {
   getRuntimeAiConfig,
   getPublicAiConfigSummary,
+  verifyAiProviderConnection,
   updateSuperAdminAiConfig
 };

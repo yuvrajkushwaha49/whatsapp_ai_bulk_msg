@@ -25,7 +25,7 @@ import {
 import { getObservabilityDashboard } from './observability.service.js';
 import { runEvaluationSuite, publishAgentWithEvalGate, listEvaluationReports } from './evaluations.service.js';
 import { createAgentFromWebsite } from './websiteBuilder.service.js';
-import { getPublicAiConfigSummary, updateSuperAdminAiConfig } from './aiConfig.service.js';
+import { getPublicAiConfigSummary, updateSuperAdminAiConfig, getRuntimeAiConfig, verifyAiProviderConnection } from './aiConfig.service.js';
 
 const router = Router();
 
@@ -142,6 +142,24 @@ router.put('/admin/ai-config', requireSuperAdmin, validate(aiConfigSchema), asyn
       updatedBy: req.user.id
     });
     res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/admin/ai-config/test', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const rt = await getRuntimeAiConfig();
+    const provider = req.body?.activeProvider || rt.activeProvider;
+    const model = req.body?.toolModel || rt.toolModel;
+    const apiKey = (req.body?.apiKey && String(req.body.apiKey).trim()) || rt.apiKey;
+    const result = await verifyAiProviderConnection({ provider, apiKey, model });
+    res.status(result.ok ? 200 : 422).json({
+      success: result.ok,
+      requestId: req.requestId,
+      data: result,
+      ...(result.ok ? {} : { error: { code: 'AI_API_VERIFICATION_FAILED', message: result.error } })
+    });
   } catch (err) {
     next(err);
   }

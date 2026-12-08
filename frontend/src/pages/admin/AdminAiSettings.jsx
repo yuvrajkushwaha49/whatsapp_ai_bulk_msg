@@ -34,6 +34,7 @@ export default function AdminAiSettings() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [alert, setAlert] = useState(null);
   const [currentMeta, setCurrentMeta] = useState(null);
 
@@ -106,13 +107,46 @@ export default function AdminAiSettings() {
         payload.apiKey = form.apiKey.trim();
       }
       const res = await api.put('/ai-gateway/admin/ai-config', payload);
-      setCurrentMeta(res.data?.data);
+      const saved = res.data?.data;
+      setCurrentMeta(saved);
       setForm((prev) => ({ ...prev, apiKey: '', clearApiKey: false }));
-      setAlert({ type: 'success', text: 'Platform AI Provider, Models & Encrypted API Key saved!' });
+      const ver = saved?.verification;
+      if (ver && !ver.skipped && ver.ok) {
+        setAlert({
+          type: 'success',
+          text: `API Verified & Saved! ${ver.provider} (${ver.model}) responded in ${ver.latencyMs}ms.`
+        });
+      } else {
+        setAlert({ type: 'success', text: 'Platform AI Provider & Models saved!' });
+      }
     } catch (err) {
       setAlert({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to save AI configuration.' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setTesting(true);
+    setAlert(null);
+    try {
+      const res = await api.post('/ai-gateway/admin/ai-config/test', {
+        activeProvider: form.activeProvider,
+        toolModel: form.toolModel,
+        ...(form.apiKey.trim() ? { apiKey: form.apiKey.trim() } : {})
+      });
+      const d = res.data?.data;
+      setAlert({
+        type: 'success',
+        text: `API Working! ${d?.provider} (${d?.model}) responded in ${d?.latencyMs}ms.`
+      });
+    } catch (err) {
+      setAlert({
+        type: 'danger',
+        text: err.response?.data?.error?.message || 'API connection test failed.'
+      });
+    } finally {
+      setTesting(false);
     }
   };
 
@@ -276,10 +310,19 @@ export default function AdminAiSettings() {
                   </div>
                 </div>
 
-                <div className="mt-4 d-flex justify-content-end">
-                  <button type="submit" className="btn btn-success" disabled={saving}>
+                <div className="mt-4 d-flex justify-content-end gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-outline-success"
+                    onClick={handleTestConnection}
+                    disabled={testing || saving}
+                  >
+                    <i className="bi bi-plug me-1"></i>
+                    {testing ? 'Testing API...' : 'Test Connection'}
+                  </button>
+                  <button type="submit" className="btn btn-success" disabled={saving || testing}>
                     <i className="bi bi-check2-circle me-1"></i>
-                    {saving ? 'Saving...' : 'Save AI Settings'}
+                    {saving ? 'Verifying & Saving...' : 'Verify & Save AI Settings'}
                   </button>
                 </div>
               </form>
