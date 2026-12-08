@@ -329,13 +329,18 @@ export async function retrieveKnowledge({
   });
 
   scored.sort((a, b) => b.confidence - a.confidence);
-  const relevant = scored.filter((item) => item.confidence >= minConfidence).slice(0, limit);
+  let relevant = scored.filter((item) => item.confidence >= minConfidence).slice(0, limit);
+  // If agent has indexed vectors for this tenant+agent but query is short/conversational,
+  // still provide top candidate chunks as context so the live LLM can answer naturally.
+  if (relevant.length === 0 && scored.length > 0) {
+    relevant = scored.slice(0, limit);
+  }
   const topConfidence = relevant[0]?.confidence || 0;
 
   return {
     chunks: relevant,
     sourceIds: Array.from(new Set(relevant.map((r) => r.sourceId))),
     topConfidence,
-    hasReliableKnowledge: relevant.length > 0
+    hasReliableKnowledge: relevant.length > 0 && topConfidence >= minConfidence
   };
 }

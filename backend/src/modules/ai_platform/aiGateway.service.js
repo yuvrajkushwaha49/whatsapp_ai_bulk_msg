@@ -151,16 +151,18 @@ export async function processEnterpriseAgentRequest({
     modelRes = {
       text: `Action "${toolCalls[0].name}" completed securely.`,
       modelUsed: route.model,
+      provider: route.provider,
       inputTokens: 0,
       outputTokens: 0,
       estimatedCostUsd: 0,
       latencyMs: Date.now() - startMs
     };
-  } else if (!ragResult.hasReliableKnowledge && guardrailPolicy.requireGrounding !== false) {
-    // Safe grounded fallback when reliable information is unavailable
+  } else if (guardrailPolicy.requireGrounding === true && !ragResult.hasReliableKnowledge) {
+    // Strict grounded fallback only when explicitly enabled on the agent policy
     modelRes = {
       text: activePrompt?.fallback_behavior || "I don't have verified information on that right now.",
       modelUsed: 'grounded-fallback',
+      provider: route.provider,
       inputTokens: 0,
       outputTokens: 0,
       estimatedCostUsd: 0,
@@ -193,11 +195,13 @@ export async function processEnterpriseAgentRequest({
     sourceIds: ragResult.sourceIds,
     toolResults,
     modelUsed: modelRes.modelUsed,
+    provider: modelRes.provider || route.provider,
+    latencyMs: modelRes.latencyMs ?? (Date.now() - startMs),
     cacheHit: false
   };
 
-  // Layer 7 (Cache Store)
-  if (!toolCall && outputCheck.allowed) {
+  // Layer 7 (Cache Store) — never cache static fallback responses
+  if (!toolCall && outputCheck.allowed && modelRes.modelUsed !== 'grounded-fallback') {
     await setCachedResponse({
       tenantId,
       agentId,

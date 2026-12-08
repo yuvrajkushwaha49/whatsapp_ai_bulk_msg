@@ -328,7 +328,11 @@ export default function AiAgentBuilder() {
         {
           role: 'assistant',
           text: res.data?.reply || res.data?.data?.reply || JSON.stringify(res.data),
-          meta: res.data?.telemetry || res.data?.meta || {}
+          meta: {
+            model: res.data?.modelUsed || res.data?.telemetry?.model,
+            cacheHit: res.data?.cacheHit ?? res.data?.telemetry?.cacheHit,
+            latencyMs: res.data?.latencyMs ?? res.data?.telemetry?.latencyMs
+          }
         }
       ]);
       await loadOAuthAndObs(selectedId);
