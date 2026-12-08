@@ -157,17 +157,6 @@ export async function processEnterpriseAgentRequest({
       estimatedCostUsd: 0,
       latencyMs: Date.now() - startMs
     };
-  } else if (guardrailPolicy.requireGrounding === true && !ragResult.hasReliableKnowledge) {
-    // Strict grounded fallback only when explicitly enabled on the agent policy
-    modelRes = {
-      text: activePrompt?.fallback_behavior || "I don't have verified information on that right now.",
-      modelUsed: 'grounded-fallback',
-      provider: route.provider,
-      inputTokens: 0,
-      outputTokens: 0,
-      estimatedCostUsd: 0,
-      latencyMs: Date.now() - startMs
-    };
   } else {
     modelRes = await invokeModelAdapter({
       route,
