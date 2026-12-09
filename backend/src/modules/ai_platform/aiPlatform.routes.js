@@ -35,12 +35,90 @@ import {
   updateAiModelProfile,
   deleteAiModelProfile
 } from './aiConfig.service.js';
+import {
+  ensureAgentEmbedConfig,
+  removeEmbedDomain,
+  resolveAgentByEmbedToken,
+  validateAndTrackEmbedDomain,
+  buildWidgetScript,
+  getSuperAdminEmbedLimitsSummary,
+  setSuperAdminEmbedLimits
+} from './widgetEmbed.service.js';
 
 const router = Router();
 
 // Layer 1: Tight payload limit (512kb) & Request ID correlation
 router.use(express.json({ limit: '512kb' }));
 router.use(attachRequestContext);
+
+// Public Website Embed Widget Routes (authenticated by agent embed_token + Super Admin site count limit)
+router.get('/widget/:embedToken.js', async (req, res, next) => {
+  try {
+    const agent = await resolveAgentByEmbedToken(req.params.embedToken);
+    if (!agent) {
+      return res.status(404).type('application/javascript').send('/* Invalid AI Widget Token */');
+    }
+    await validateAndTrackEmbedDomain({
+      agent,
+      originHeader: req.headers.origin,
+      refererHeader: req.headers.referer
+    });
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const host = req.headers['x-forwarded-host'] || req.get('host');
+    const apiBaseUrl = `${proto}://${host}`;
+    const js = buildWidgetScript({
+      embedToken: agent.embed_token,
+      apiBaseUrl,
+      agentName: agent.name
+    });
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('application/javascript').send(js);
+  } catch (err) {
+    if (err.code === 'EMBED_SITE_LIMIT_REACHED') {
+      return res.status(403).type('application/javascript').send(`console.warn(${JSON.stringify(err.message)});`);
+    }
+    next(err);
+  }
+});
+
+router.options('/widget/:embedToken/chat', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.status(204).end();
+});
+
+router.post('/widget/:embedToken/chat', async (req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try {
+    const agent = await resolveAgentByEmbedToken(req.params.embedToken);
+    if (!agent) {
+      return res.status(404).json({ success: false, error: { code: 'INVALID_EMBED_TOKEN', message: 'Invalid widget token.' } });
+    }
+    await validateAndTrackEmbedDomain({
+      agent,
+      originHeader: req.headers.origin,
+      refererHeader: req.headers.referer
+    });
+    const message = String(req.body?.message || '').trim();
+    if (!message || message.length > 4000) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_MESSAGE', message: 'Message is required (max 4000 chars).' } });
+    }
+    const result = await processEnterpriseAgentRequest({
+      requestId: req.requestId,
+      tenantId: Number(agent.business_id),
+      user: null,
+      agentId: Number(agent.id),
+      channel: 'web_widget',
+      message
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.use(authenticate, requireTenant);
 router.use(aiTenantRateLimitMiddleware(60));
 
@@ -223,6 +301,66 @@ router.delete('/admin/ai-config/models/:profileId', requireSuperAdmin, async (re
     const data = await deleteAiModelProfile({
       profileId: req.params.profileId,
       updatedBy: req.user.id
+    });
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Super Admin: Website Embed Site Limits (how many websites an agent embed code can run on)
+router.get('/admin/embed-limits', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const data = await getSuperAdminEmbedLimitsSummary();
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/admin/embed-limits', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const data = await setSuperAdminEmbedLimits({
+      globalMaxEmbedSites: req.body?.globalMaxEmbedSites,
+      tenantId: req.body?.tenantId || null,
+      tenantMaxEmbedSites: req.body?.tenantMaxEmbedSites,
+      updatedBy: req.user.id
+    });
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Agent Website Embed Code & Registered Domains
+router.get('/agents/:agentId/embed', async (req, res, next) => {
+  try {
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const host = req.headers['x-forwarded-host'] || req.get('host');
+    const data = await ensureAgentEmbedConfig({
+      tenantId: req.businessId,
+      agentId: req.params.agentId,
+      publicApiBase: `${proto}://${host}`
+    });
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/agents/:agentId/embed/domains', requireRole(['owner', 'admin']), async (req, res, next) => {
+  try {
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const host = req.headers['x-forwarded-host'] || req.get('host');
+    await removeEmbedDomain({
+      tenantId: req.businessId,
+      agentId: req.params.agentId,
+      domain: req.body?.domain || req.query?.domain
+    });
+    const data = await ensureAgentEmbedConfig({
+      tenantId: req.businessId,
+      agentId: req.params.agentId,
+      publicApiBase: `${proto}://${host}`
     });
     res.json({ success: true, requestId: req.requestId, data });
   } catch (err) {

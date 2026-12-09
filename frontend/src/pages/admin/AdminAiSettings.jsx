@@ -36,6 +36,14 @@ export default function AdminAiSettings() {
     maxOutputTokens: 900
   });
 
+  const [embedLimits, setEmbedLimits] = useState({
+    globalMaxEmbedSites: 1,
+    companies: [],
+    selectedCompanyId: '',
+    companyMaxEmbedSites: ''
+  });
+  const [savingLimits, setSavingLimits] = useState(false);
+
   const syncFromMeta = (d) => {
     if (!d) return;
     setCurrentMeta(d);
@@ -49,8 +57,19 @@ export default function AdminAiSettings() {
   const loadConfig = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/ai-gateway/ai-config');
-      syncFromMeta(res.data?.data);
+      const [cfgRes, limRes] = await Promise.all([
+        api.get('/ai-gateway/ai-config'),
+        api.get('/ai-gateway/admin/embed-limits').catch(() => ({ data: { data: null } }))
+      ]);
+      syncFromMeta(cfgRes.data?.data);
+      const lim = limRes.data?.data;
+      if (lim) {
+        setEmbedLimits((prev) => ({
+          ...prev,
+          globalMaxEmbedSites: lim.globalMaxEmbedSites || 1,
+          companies: lim.companies || []
+        }));
+      }
     } catch (err) {
       setAlert({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to load AI configuration.' });
     } finally {
@@ -187,6 +206,36 @@ export default function AdminAiSettings() {
       setAlert({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to save tuning parameters.' });
     } finally {
       setSavingTuning(false);
+    }
+  };
+
+  const handleSaveEmbedLimits = async (e) => {
+    e.preventDefault();
+    setSavingLimits(true);
+    setAlert(null);
+    try {
+      const res = await api.put('/ai-gateway/admin/embed-limits', {
+        globalMaxEmbedSites: Number(embedLimits.globalMaxEmbedSites || 1),
+        ...(embedLimits.selectedCompanyId
+          ? {
+              tenantId: Number(embedLimits.selectedCompanyId),
+              tenantMaxEmbedSites: embedLimits.companyMaxEmbedSites === '' ? null : Number(embedLimits.companyMaxEmbedSites)
+            }
+          : {})
+      });
+      const lim = res.data?.data;
+      if (lim) {
+        setEmbedLimits((prev) => ({
+          ...prev,
+          globalMaxEmbedSites: lim.globalMaxEmbedSites,
+          companies: lim.companies || []
+        }));
+      }
+      setAlert({ type: 'success', text: 'Website embed site count limits saved!' });
+    } catch (err) {
+      setAlert({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to save embed site limits.' });
+    } finally {
+      setSavingLimits(false);
     }
   };
 
@@ -439,7 +488,7 @@ export default function AdminAiSettings() {
         </div>
 
         {/* 3. Compact Advanced Tuning (No duplicate Provider/Key fields) */}
-        <div className="cf-card">
+        <div className="cf-card mb-4">
           <div className="cf-card-header">
             <h6 className="mb-0 fw-bold">Advanced Tuning (Optional)</h6>
           </div>
@@ -480,6 +529,73 @@ export default function AdminAiSettings() {
               <div className="col-md-2">
                 <button type="submit" className="btn btn-sm btn-success w-100" disabled={savingTuning}>
                   {savingTuning ? 'Saving...' : 'Save Tuning'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        {/* 4. Super Admin Website Embed Site Limits */}
+        <div className="cf-card">
+          <div className="cf-card-header">
+            <h6 className="mb-0 fw-bold">
+              <i className="bi bi-globe2 text-success me-2"></i>
+              Website Embed Site Limits (Kitni Websites Par Code Use Ho Sakta Hai)
+            </h6>
+          </div>
+          <div className="cf-card-body">
+            <form onSubmit={handleSaveEmbedLimits} className="row g-3 align-items-end">
+              <div className="col-md-3">
+                <label className="form-label small fw-semibold mb-1">Default Max Sites / Agent</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="1000"
+                  className="form-control form-control-sm"
+                  value={embedLimits.globalMaxEmbedSites}
+                  onChange={(e) => setEmbedLimits({ ...embedLimits, globalMaxEmbedSites: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="col-md-4">
+                <label className="form-label small fw-semibold mb-1">Company Override (Optional)</label>
+                <select
+                  className="form-select form-select-sm"
+                  value={embedLimits.selectedCompanyId}
+                  onChange={(e) => {
+                    const cid = e.target.value;
+                    const comp = embedLimits.companies.find((c) => String(c.id) === String(cid));
+                    setEmbedLimits({
+                      ...embedLimits,
+                      selectedCompanyId: cid,
+                      companyMaxEmbedSites: comp?.maxEmbedSites ?? ''
+                    });
+                  }}
+                >
+                  <option value="">-- Global Default Only --</option>
+                  {embedLimits.companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.maxEmbedSites ? `${c.maxEmbedSites} sites` : 'default'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-md-3">
+                <label className="form-label small fw-semibold mb-1">Company Max Sites</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="1000"
+                  placeholder="Blank = Default"
+                  className="form-control form-control-sm"
+                  value={embedLimits.companyMaxEmbedSites}
+                  disabled={!embedLimits.selectedCompanyId}
+                  onChange={(e) => setEmbedLimits({ ...embedLimits, companyMaxEmbedSites: e.target.value })}
+                />
+              </div>
+              <div className="col-md-2">
+                <button type="submit" className="btn btn-sm btn-success w-100" disabled={savingLimits}>
+                  {savingLimits ? 'Saving...' : 'Save Limits'}
                 </button>
               </div>
             </form>

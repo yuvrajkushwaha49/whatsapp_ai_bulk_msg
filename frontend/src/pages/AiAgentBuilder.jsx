@@ -98,10 +98,12 @@ export default function AiAgentBuilder() {
   const [oauthTokens, setOauthTokens] = useState([]);
   const [oauthForm, setOauthForm] = useState({ provider: 'google_calendar', accessToken: '' });
 
-  // Test Numbers & Evals
+  // Test Numbers & Evals & Embed
   const [testNumbers, setTestNumbers] = useState(['', '', '']);
   const [evalReports, setEvalReports] = useState([]);
   const [observability, setObservability] = useState(null);
+  const [embedConfig, setEmbedConfig] = useState(null);
+  const [copiedEmbed, setCopiedEmbed] = useState(false);
 
   // Right Sticky "Train your agent" Chat State
   const [sandboxMode, setSandboxMode] = useState('train'); // 'train' | 'live'
@@ -136,11 +138,12 @@ export default function AiAgentBuilder() {
   const loadAgentDetail = async (agentId) => {
     if (!agentId) return;
     try {
-      const [detailRes, oauthRes, obsRes, evalRes] = await Promise.allSettled([
+      const [detailRes, oauthRes, obsRes, evalRes, embedRes] = await Promise.allSettled([
         api.get(`/ai-gateway/agents/${agentId}`),
         api.get('/ai-gateway/oauth/tokens'),
         api.get('/ai-gateway/observability'),
-        api.get(`/ai-gateway/agents/${agentId}/evaluations`)
+        api.get(`/ai-gateway/agents/${agentId}/evaluations`),
+        api.get(`/ai-gateway/agents/${agentId}/embed`)
       ]);
 
       if (detailRes.status === 'fulfilled') {
@@ -166,6 +169,7 @@ export default function AiAgentBuilder() {
       if (oauthRes.status === 'fulfilled') setOauthTokens(oauthRes.value.data?.data || []);
       if (obsRes.status === 'fulfilled') setObservability(obsRes.value.data?.data || null);
       if (evalRes.status === 'fulfilled') setEvalReports(evalRes.value.data?.data || []);
+      if (embedRes.status === 'fulfilled') setEmbedConfig(embedRes.value.data?.data || null);
     } catch (err) {
       showAlert('danger', 'Failed to load agent details.');
     }
@@ -1024,6 +1028,67 @@ export default function AiAgentBuilder() {
                     </button>
                   </div>
                 </div>
+
+                {/* 7. Website Embed Code & Domain Limit */}
+                {embedConfig && (
+                  <div className="aisensy-card">
+                    <div className="d-flex justify-content-between align-items-center mb-3">
+                      <div className="d-flex align-items-center gap-2">
+                        <div className="aisensy-icon-box"><i className="bi bi-code-slash"></i></div>
+                        <div>
+                          <div className="fw-bold">Website Embed Code</div>
+                          <div className="small text-muted">Paste this script before &lt;/body&gt; on your website.</div>
+                        </div>
+                      </div>
+                      <span className="aisensy-mint-badge">
+                        Sites Used: {embedConfig.usedCount} / {embedConfig.maxEmbedSites}
+                      </span>
+                    </div>
+
+                    <div className="d-flex gap-2 mb-3">
+                      <input
+                        readOnly
+                        className="form-control form-control-sm font-monospace bg-light"
+                        value={embedConfig.scriptSnippet}
+                      />
+                      <button
+                        type="button"
+                        className="aisensy-teal-btn btn-sm text-nowrap"
+                        onClick={() => {
+                          navigator.clipboard.writeText(embedConfig.scriptSnippet);
+                          setCopiedEmbed(true);
+                          setTimeout(() => setCopiedEmbed(false), 2000);
+                        }}
+                      >
+                        <i className={`bi ${copiedEmbed ? 'bi-check2' : 'bi-clipboard'} me-1`}></i>
+                        {copiedEmbed ? 'Copied!' : 'Copy Code'}
+                      </button>
+                    </div>
+
+                    <div className="small fw-semibold text-muted mb-2">
+                      ACTIVE WEBSITES ({embedConfig.usedDomains?.length || 0})
+                    </div>
+                    {(!embedConfig.usedDomains || embedConfig.usedDomains.length === 0) ? (
+                      <div className="small text-muted">No websites connected yet. Paste the code on your website to auto-register (up to {embedConfig.maxEmbedSites} sites).</div>
+                    ) : (
+                      embedConfig.usedDomains.map((dom) => (
+                        <div key={dom} className="d-flex justify-content-between align-items-center border rounded p-2 mb-1 small">
+                          <span><i className="bi bi-globe2 me-1 text-success"></i>{dom}</span>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-link text-danger p-0"
+                            onClick={async () => {
+                              const res = await api.delete(`/ai-gateway/agents/${selectedId}/embed/domains?domain=${encodeURIComponent(dom)}`);
+                              setEmbedConfig(res.data?.data || null);
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* RIGHT STICKY: TRAIN YOUR AGENT CHAT PANEL */}

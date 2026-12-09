@@ -70,6 +70,7 @@ import {
   getPublicAiConfigSummary
 } from '../src/modules/ai_platform/aiConfig.service.js';
 import { invokeModelAdapter } from '../src/modules/ai_platform/cacheRouter.service.js';
+import { setSuperAdminEmbedLimits } from '../src/modules/ai_platform/widgetEmbed.service.js';
 
 let tenantAOwnerToken;
 let tenantBOwnerToken;
@@ -560,4 +561,40 @@ test('18. Super Admin AI ON/OFF toggle and multiple AI model profiles work secur
   await deleteAiModelProfile({ profileId: added1.models[0].id });
   const finalCfg = await getPublicAiConfigSummary();
   assert.equal(finalCfg.aiEnabled, true);
+});
+
+test('19. Website Embed Code works publicly and enforces Super Admin max_embed_sites count', async () => {
+  const { agent } = await createAgent({ tenantId: 101, userId: tenantAUser.id, name: 'Widget Bot' });
+  await setSuperAdminEmbedLimits({ tenantId: 101, tenantMaxEmbedSites: 2 });
+
+  const embedRes = await request()
+    .get(`/api/ai-gateway/agents/${agent.id}/embed`)
+    .set('Authorization', `Bearer ${tenantAOwnerToken}`);
+  assert.equal(embedRes.status, 200);
+  const { embedToken, scriptSnippet, maxEmbedSites } = embedRes.body.data;
+  assert.ok(embedToken.startsWith('emb_'));
+  assert.ok(scriptSnippet.includes('<script'));
+  assert.equal(maxEmbedSites, 2);
+
+  // Site 1 allowed
+  const s1 = await request()
+    .post(`/api/ai-gateway/widget/${embedToken}/chat`)
+    .set('Origin', 'https://siteone.com')
+    .send({ message: 'Hello from site 1' });
+  assert.equal(s1.status, 200);
+
+  // Site 2 allowed
+  const s2 = await request()
+    .post(`/api/ai-gateway/widget/${embedToken}/chat`)
+    .set('Origin', 'https://sitetwo.com')
+    .send({ message: 'Hello from site 2' });
+  assert.equal(s2.status, 200);
+
+  // Site 3 blocked (limit = 2)
+  const s3 = await request()
+    .post(`/api/ai-gateway/widget/${embedToken}/chat`)
+    .set('Origin', 'https://sitethree.com')
+    .send({ message: 'Hello from site 3' });
+  assert.equal(s3.status, 403);
+  assert.equal(s3.body.error.code, 'EMBED_SITE_LIMIT_REACHED');
 });

@@ -811,11 +811,16 @@ export async function checkConnection() {
         knowledge_version INT UNSIGNED NOT NULL DEFAULT 1,
         allowed_tools JSON NULL,
         guardrail_policy JSON NULL,
+        embed_token VARCHAR(80) NULL,
+        embed_domains_json LONGTEXT NULL,
         created_by BIGINT UNSIGNED NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        INDEX idx_ai_agents_tenant (business_id, status)
+        INDEX idx_ai_agents_tenant (business_id, status),
+        INDEX idx_ai_agents_embed (embed_token)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+      try { await p.execute(`ALTER TABLE ai_agents ADD COLUMN embed_token VARCHAR(80) NULL`); } catch (_) {}
+      try { await p.execute(`ALTER TABLE ai_agents ADD COLUMN embed_domains_json LONGTEXT NULL`); } catch (_) {}
 
       await p.execute(`CREATE TABLE IF NOT EXISTS ai_prompt_versions (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -930,6 +935,8 @@ export async function checkConnection() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
       try { await p.execute(`ALTER TABLE ai_platform_settings ADD COLUMN ai_enabled BOOLEAN NOT NULL DEFAULT TRUE`); } catch (_) {}
       try { await p.execute(`ALTER TABLE ai_platform_settings ADD COLUMN models_json LONGTEXT NULL`); } catch (_) {}
+      try { await p.execute(`ALTER TABLE ai_platform_settings ADD COLUMN max_embed_sites INT UNSIGNED NOT NULL DEFAULT 1`); } catch (_) {}
+      try { await p.execute(`ALTER TABLE businesses ADD COLUMN max_embed_sites INT UNSIGNED NULL`); } catch (_) {}
     } catch (_) { }
 
     // Ensure live Indian WhatsApp account has active encrypted access token matching its real WABA & Phone ID

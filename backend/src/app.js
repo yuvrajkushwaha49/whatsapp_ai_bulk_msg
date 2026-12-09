@@ -72,7 +72,7 @@ const app = express();
 
 // Security and utility middleware
 app.use(helmet());
-app.use(cors({
+const strictCors = cors({
   origin: (origin, callback) => {
     if (isCorsOriginAllowed(origin)) {
       callback(null, true);
@@ -83,7 +83,18 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-tenant-id', 'x-hub-signature-256']
-}));
+});
+
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/ai-gateway/widget/')) {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    return next();
+  }
+  return strictCors(req, res, next);
+});
 
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
