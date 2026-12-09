@@ -1391,17 +1391,45 @@ export default function AdminBusinessDetail() {
 
       {/* Per-User Navbar & Feature Access Modal */}
       {navModalUser && (
-        <div className="tenant-modal-backdrop" onClick={() => !savingNavAccess && setNavModalUser(null)}>
-          <div className="tenant-modal" style={{ maxWidth: '820px', width: '95%' }} onClick={(e) => e.stopPropagation()}>
-            <div className="tenant-modal-header">
-              <div>
-                <h6 className="mb-0 fw-bold">
-                  <i className="bi bi-sliders text-success me-2"></i>
-                  Navbar & Feature Access — {navModalUser.name}
-                </h6>
-                <small className="text-muted">
-                  {navModalUser.email} · Toggle OFF to hide items from this user's sidebar
-                </small>
+        <div
+          className="tenant-modal-backdrop"
+          style={{ background: 'rgba(15, 23, 42, 0.55)', backdropFilter: 'blur(3px)', zIndex: 1060 }}
+          onClick={() => !savingNavAccess && setNavModalUser(null)}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '16px',
+              maxWidth: '860px',
+              width: '95%',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
+              border: '1px solid #e2e8f0',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              maxHeight: '88vh'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className="d-flex justify-content-between align-items-center px-4 py-3 border-bottom"
+              style={{ background: '#ffffff' }}
+            >
+              <div className="d-flex align-items-center gap-2">
+                <span
+                  className="d-inline-flex align-items-center justify-content-center rounded-3"
+                  style={{ width: 38, height: 38, background: '#dcfce7', color: '#16a34a', fontSize: '1.1rem' }}
+                >
+                  <i className="bi bi-sliders"></i>
+                </span>
+                <div>
+                  <h6 className="mb-0 fw-bold text-dark">
+                    Navbar & Feature Access — {navModalUser.name}
+                  </h6>
+                  <small className="text-muted">
+                    {navModalUser.email} · Toggle OFF to hide items from this user's sidebar
+                  </small>
+                </div>
               </div>
               <button
                 type="button"
@@ -1411,22 +1439,24 @@ export default function AdminBusinessDetail() {
               />
             </div>
 
-            <div className="p-3" style={{ maxHeight: '65vh', overflowY: 'auto' }}>
+            <div className="px-4 py-3" style={{ background: '#f8fafc', overflowY: 'auto', flex: 1 }}>
               {loadingNavAccess ? (
-                <div className="text-center py-4 text-muted small">Loading user permissions...</div>
+                <div className="text-center py-5 text-muted small">Loading user permissions...</div>
               ) : (
                 <>
-                  <div className="d-flex justify-content-between align-items-center mb-3">
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 bg-white border rounded-3 px-3 py-2">
                     <span className="small text-muted">
-                      Visible: <strong>{ALL_NAV_FEATURE_KEYS.length - navHiddenItems.length}</strong> / {ALL_NAV_FEATURE_KEYS.length}
+                      Visible Features:{' '}
+                      <strong className="text-success">{ALL_NAV_FEATURE_KEYS.length - navHiddenItems.length}</strong> /{' '}
+                      {ALL_NAV_FEATURE_KEYS.length}
                     </span>
                     <div className="d-flex gap-2">
-                      <button type="button" className="btn btn-sm btn-outline-success" onClick={() => setNavHiddenItems([])}>
+                      <button type="button" className="btn btn-sm btn-outline-success rounded-pill px-3" onClick={() => setNavHiddenItems([])}>
                         Show All
                       </button>
                       <button
                         type="button"
-                        className="btn btn-sm btn-outline-danger"
+                        className="btn btn-sm btn-outline-danger rounded-pill px-3"
                         onClick={() => setNavHiddenItems(ALL_NAV_FEATURE_KEYS.filter((k) => k !== 'dashboard'))}
                       >
                         Hide All (Except Dashboard)
@@ -1434,41 +1464,52 @@ export default function AdminBusinessDetail() {
                     </div>
                   </div>
 
-                  <div className="row g-3">
+                  <div style={{ columnCount: 2, columnGap: '1rem' }}>
                     {NAV_FEATURE_SECTIONS.map((sec) => (
-                      <div key={sec.heading} className="col-12 col-md-6">
-                        <div className="border rounded-3 p-2 bg-light h-100">
-                          <div className="small fw-bold text-muted mb-1 px-1">{sec.heading}</div>
-                          {sec.items.map((item) => {
-                            const isShown = !navHiddenItems.includes(item.key);
-                            return (
-                              <div
-                                key={item.key}
-                                className="d-flex justify-content-between align-items-center py-1 px-1 border-bottom border-white"
-                              >
-                                <span className="small">
-                                  <i className={`bi ${item.icon} me-2 text-success`}></i>
-                                  {item.label}
-                                </span>
-                                <div className="form-check form-switch mb-0">
-                                  <input
-                                    className="form-check-input"
-                                    type="checkbox"
-                                    checked={isShown}
-                                    onChange={() =>
-                                      setNavHiddenItems((prev) =>
-                                        prev.includes(item.key)
-                                          ? prev.filter((k) => k !== item.key)
-                                          : [...prev, item.key]
-                                      )
-                                    }
-                                    style={{ cursor: 'pointer' }}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
+                      <div
+                        key={sec.heading}
+                        className="bg-white border rounded-3 p-3 mb-3"
+                        style={{ breakInside: 'avoid', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.03)' }}
+                      >
+                        <div className="small fw-bold text-uppercase text-muted mb-2 pb-1 border-bottom" style={{ letterSpacing: '0.04em', fontSize: '0.72rem' }}>
+                          {sec.heading}
                         </div>
+                        {sec.items.map((item, idx) => {
+                          const isShown = !navHiddenItems.includes(item.key);
+                          return (
+                            <div
+                              key={item.key}
+                              className={`d-flex justify-content-between align-items-center py-2 ${idx < sec.items.length - 1 ? 'border-bottom' : ''}`}
+                              style={{ borderColor: '#f1f5f9' }}
+                            >
+                              <span className="small fw-medium text-dark">
+                                <i className={`bi ${item.icon} me-2 text-success`}></i>
+                                {item.label}
+                              </span>
+                              <div className="form-check form-switch mb-0">
+                                <input
+                                  className="form-check-input"
+                                  type="checkbox"
+                                  checked={isShown}
+                                  onChange={() =>
+                                    setNavHiddenItems((prev) =>
+                                      prev.includes(item.key)
+                                        ? prev.filter((k) => k !== item.key)
+                                        : [...prev, item.key]
+                                    )
+                                  }
+                                  style={{
+                                    cursor: 'pointer',
+                                    width: '2.4em',
+                                    height: '1.25em',
+                                    backgroundColor: isShown ? '#16a34a' : '#cbd5e1',
+                                    borderColor: isShown ? '#16a34a' : '#cbd5e1'
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     ))}
                   </div>
@@ -1476,10 +1517,13 @@ export default function AdminBusinessDetail() {
               )}
             </div>
 
-            <div className="tenant-modal-footer">
+            <div
+              className="d-flex justify-content-end gap-2 px-4 py-3 border-top"
+              style={{ background: '#ffffff' }}
+            >
               <button
                 type="button"
-                className="btn btn-outline-secondary btn-sm"
+                className="btn btn-outline-secondary btn-sm px-3"
                 disabled={savingNavAccess}
                 onClick={() => setNavModalUser(null)}
               >
@@ -1487,10 +1531,11 @@ export default function AdminBusinessDetail() {
               </button>
               <button
                 type="button"
-                className="btn btn-success btn-sm"
+                className="btn btn-success btn-sm px-4 fw-semibold"
                 disabled={savingNavAccess || loadingNavAccess}
                 onClick={handleSaveUserNavAccess}
               >
+                <i className="bi bi-check2-circle me-1"></i>
                 {savingNavAccess ? 'Saving...' : 'Save Access'}
               </button>
             </div>
