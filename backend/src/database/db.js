@@ -949,6 +949,12 @@ export async function checkConnection() {
       await ensureCol('ai_platform_settings', 'max_embed_sites', 'INT UNSIGNED NOT NULL DEFAULT 1');
       await ensureCol('businesses', 'max_embed_sites', 'INT UNSIGNED NULL');
       await ensureCol('users', 'hidden_nav_items', 'LONGTEXT NULL');
+      await p.execute(`CREATE TABLE IF NOT EXISTS ai_settings (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        setting_key VARCHAR(128) NOT NULL UNIQUE,
+        setting_value LONGTEXT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
     } catch (_) { }
     });
 

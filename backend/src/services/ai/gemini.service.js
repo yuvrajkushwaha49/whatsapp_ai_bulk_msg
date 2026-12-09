@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import logger from '../../utils/logger.js';
-import { executeQuery } from '../../database/db.js';
+import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { decryptToken } from '../../utils/crypto.js';
 
 /**
@@ -18,6 +18,13 @@ export async function getAiSettings() {
   if (cachedSettings && now - lastSettingsFetch < 30000) {
     return cachedSettings;
   }
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const settings = { ...(store.ai_settings || {}) };
+    cachedSettings = settings;
+    lastSettingsFetch = now;
+    return settings;
+  }
   try {
     const rows = await executeQuery('SELECT setting_key, setting_value FROM ai_settings');
     const settings = {};
@@ -33,6 +40,40 @@ export async function getAiSettings() {
     logger.warn('[Gemini] Could not fetch ai_settings from DB, using env defaults:', err.message);
     return {};
   }
+}
+
+export async function setAiSetting(key, value) {
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (!store.ai_settings || typeof store.ai_settings !== 'object') {
+      store.ai_settings = {};
+    }
+    store.ai_settings[key] = String(value);
+    saveMemoryStore();
+    clearSettingsCache();
+    return;
+  }
+  await executeQuery(
+    `INSERT INTO ai_settings (setting_key, setting_value)
+     VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = NOW()`,
+    [key, String(value)]
+  );
+  clearSettingsCache();
+}
+
+export async function deleteAiSetting(key) {
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (store.ai_settings && typeof store.ai_settings === 'object') {
+      delete store.ai_settings[key];
+      saveMemoryStore();
+    }
+    clearSettingsCache();
+    return;
+  }
+  await executeQuery('DELETE FROM ai_settings WHERE setting_key = ?', [key]);
+  clearSettingsCache();
 }
 
 export function clearSettingsCache() {
@@ -390,6 +431,8 @@ function formatGroundedAnswer(query, docSnippet) {
 
 export default {
   getAiSettings,
+  setAiSetting,
+  deleteAiSetting,
   clearSettingsCache,
   getModelConfig,
   getSupportModelProfiles,

@@ -200,13 +200,7 @@ router.post('/admin/knowledge-base/reindex', requireSuperAdmin, async (req, res,
 router.get('/admin/settings', requireSuperAdmin, async (req, res, next) => {
   try {
     const config = await geminiService.getModelConfig();
-    const rows = await executeQuery('SELECT setting_key, setting_value, updated_at FROM ai_settings');
-    const settingsMap = {};
-    if (Array.isArray(rows)) {
-      rows.forEach(r => {
-        settingsMap[r.setting_key] = r.setting_value;
-      });
-    }
+    const settingsMap = await geminiService.getAiSettings();
 
     const effectiveKey = config.apiKey || '';
     const hasKey = Boolean(effectiveKey && effectiveKey !== 'placeholder_gemini_key' && !String(effectiveKey).startsWith('placeholder'));
@@ -252,7 +246,7 @@ router.post('/admin/settings', requireSuperAdmin, async (req, res, next) => {
 
     // Verify & encrypt dedicated AI Support Gemini API key if provided
     if (updates.clear_gemini_key) {
-      await executeQuery(`DELETE FROM ai_settings WHERE setting_key = 'gemini_api_key_encrypted'`);
+      await geminiService.deleteAiSetting('gemini_api_key_encrypted');
     } else if (updates.gemini_api_key && String(updates.gemini_api_key).trim()) {
       const cleanKey = String(updates.gemini_api_key).trim();
       const targetModel = /^gemini-(1\.5|2\.5)-/i.test(String(updates.gemini_model || ''))
@@ -272,22 +266,12 @@ router.post('/admin/settings', requireSuperAdmin, async (req, res, next) => {
         });
       }
       const encKey = encryptToken(cleanKey);
-      await executeQuery(
-        `INSERT INTO ai_settings (setting_key, setting_value)
-         VALUES ('gemini_api_key_encrypted', ?)
-         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = NOW()`,
-        [encKey]
-      );
+      await geminiService.setAiSetting('gemini_api_key_encrypted', encKey);
     }
 
     for (const key of Object.keys(updates)) {
       if (allowedKeys.includes(key)) {
-        await executeQuery(
-          `INSERT INTO ai_settings (setting_key, setting_value)
-           VALUES (?, ?)
-           ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = NOW()`,
-          [key, String(updates[key])]
-        );
+        await geminiService.setAiSetting(key, String(updates[key]));
       }
     }
 
@@ -299,13 +283,7 @@ router.post('/admin/settings', requireSuperAdmin, async (req, res, next) => {
 });
 
 async function saveSupportModelsList(models) {
-  await executeQuery(
-    `INSERT INTO ai_settings (setting_key, setting_value)
-     VALUES ('support_models_json', ?)
-     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = NOW()`,
-    [JSON.stringify(models)]
-  );
-  geminiService.clearSettingsCache();
+  await geminiService.setAiSetting('support_models_json', JSON.stringify(models));
 }
 
 /**
