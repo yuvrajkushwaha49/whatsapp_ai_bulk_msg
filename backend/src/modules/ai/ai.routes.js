@@ -137,11 +137,7 @@ router.post('/feedback', requireTenant, async (req, res, next) => {
   }
 });
 
-import { GoogleGenAI } from '@google/genai';
-import { encryptToken, decryptToken } from '../../utils/crypto.js';
 // 2. Super Admin Suite Endpoints
-import { GoogleGenAI } from '@google/genai';
-import { encryptToken, decryptToken } from '../../utils/crypto.js';
 
 /**
  * GET /api/ai/admin/analytics
