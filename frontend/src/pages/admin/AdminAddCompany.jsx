@@ -121,7 +121,16 @@ export default function AdminAddCompany() {
 
       <div className="p-4">
         <div className="add-company-card">
-          <h2 className="add-company-title">Add Company</h2>
+          <div className="d-flex justify-content-between align-items-center mb-3">
+            <h2 className="add-company-title mb-0">Add Company</h2>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary"
+              onClick={() => navigate('/admin/tenants')}
+            >
+              <i className="bi bi-arrow-left me-1"></i> Back to Companies
+            </button>
+          </div>
 
           {error && (
             <div className="alert alert-danger py-2 px-3 small mb-3" role="alert">
