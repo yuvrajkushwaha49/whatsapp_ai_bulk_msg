@@ -4,6 +4,12 @@ import api from '../../services/api';
 import AiwavoHeader from '../../components/AiwavoHeader';
 import '../../styles/adminDashboard.css';
 
+const SUPPORT_PROVIDER_MODELS = {
+  gemini: 'gemini-3.5-flash-lite',
+  openai: 'gpt-4o-mini',
+  anthropic: 'claude-3-5-haiku-latest'
+};
+
 export default function AdminAiSupport() {
   const { onToggleSidebar } = useOutletContext() || {};
   const [activeTab, setActiveTab] = useState('overview');
@@ -14,12 +20,24 @@ export default function AdminAiSupport() {
   const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
   const [settings, setSettings] = useState({
     ai_chat_enabled: 'true',
+    active_provider: 'gemini',
     gemini_model: 'gemini-3.5-flash-lite',
     ai_temperature: '0.3',
     ai_max_tokens: '1000',
     rate_limit_per_minute: '20',
-    has_gemini_key: false
+    has_gemini_key: false,
+    models: []
   });
+  const [modelForm, setModelForm] = useState({
+    name: '',
+    provider: 'gemini',
+    model: 'gemini-3.5-flash-lite',
+    apiKey: '',
+    enabled: true,
+    isDefault: true
+  });
+  const [addingModel, setAddingModel] = useState(false);
+  const [testingModel, setTestingModel] = useState(false);
   const [reindexing, setReindexing] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
@@ -80,6 +98,92 @@ export default function AdminAiSupport() {
       setStatusMessage({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to save settings.' });
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleTestSupportModel = async (customProfile = null) => {
+    setTestingModel(true);
+    setStatusMessage(null);
+    try {
+      const payload = customProfile
+        ? { provider: customProfile.provider, model: customProfile.model }
+        : {
+            provider: modelForm.provider,
+            model: modelForm.model,
+            ...(modelForm.apiKey.trim() ? { apiKey: modelForm.apiKey.trim() } : {})
+          };
+      const res = await api.post('/ai/admin/settings/test', payload);
+      const d = res.data?.data;
+      setStatusMessage({
+        type: 'success',
+        text: `Support AI Key Working! ${d?.provider} (${d?.model}) responded in ${d?.latencyMs}ms.`
+      });
+    } catch (err) {
+      setStatusMessage({
+        type: 'danger',
+        text: err.response?.data?.error?.message || 'Support AI connection test failed.'
+      });
+    } finally {
+      setTestingModel(false);
+    }
+  };
+
+  const handleAddSupportModel = async (e) => {
+    e.preventDefault();
+    setAddingModel(true);
+    setStatusMessage(null);
+    try {
+      const res = await api.post('/ai/admin/settings/models', modelForm);
+      const ver = res.data?.verification;
+      setModelForm({
+        name: '',
+        provider: 'gemini',
+        model: 'gemini-3.5-flash-lite',
+        apiKey: '',
+        enabled: true,
+        isDefault: false
+      });
+      setStatusMessage({
+        type: 'success',
+        text: `Support AI Model Verified & Added! (${ver?.provider || modelForm.provider} / ${ver?.model || modelForm.model} · ${ver?.latencyMs ?? 0}ms)`
+      });
+      await fetchAllData();
+    } catch (err) {
+      setStatusMessage({
+        type: 'danger',
+        text: err.response?.data?.error?.message || 'Failed to verify & add Support AI model.'
+      });
+    } finally {
+      setAddingModel(false);
+    }
+  };
+
+  const handleToggleSupportProfile = async (profile) => {
+    try {
+      await api.patch(`/ai/admin/settings/models/${profile.id}`, { enabled: !profile.enabled });
+      await fetchAllData();
+    } catch (err) {
+      setStatusMessage({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to update model profile.' });
+    }
+  };
+
+  const handleSetDefaultSupportProfile = async (profile) => {
+    try {
+      await api.patch(`/ai/admin/settings/models/${profile.id}`, { isDefault: true });
+      setStatusMessage({ type: 'success', text: `"${profile.name}" set as Primary Default Support AI Model.` });
+      await fetchAllData();
+    } catch (err) {
+      setStatusMessage({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to set default model.' });
+    }
+  };
+
+  const handleDeleteSupportProfile = async (profileId) => {
+    try {
+      await api.delete(`/ai/admin/settings/models/${profileId}`);
+      setStatusMessage({ type: 'success', text: 'Support AI model profile removed.' });
+      await fetchAllData();
+    } catch (err) {
+      setStatusMessage({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to remove model profile.' });
     }
   };
 
@@ -152,14 +256,14 @@ export default function AdminAiSupport() {
               Support AI Key:{' '}
               {settings.has_gemini_key ? (
                 <span className="text-success">
-                  Connected ({settings.gemini_key_masked || 'Configured'} · {settings.gemini_model})
+                  Connected ({settings.active_provider || 'gemini'} · {settings.gemini_model} · {settings.gemini_key_masked || 'Configured'})
                 </span>
               ) : (
                 <span className="text-danger">API Key Not Configured (Offline Fallback)</span>
               )}
             </div>
             <div className="text-muted" style={{ fontSize: 12 }}>
-              Dedicated Gemini API key for AI Support Assistant (separate from AI Agent Builder)
+              Dedicated multi-model AI keys for AI Support Assistant (separate from AI Agent Builder)
             </div>
           </div>
         </div>
@@ -172,7 +276,7 @@ export default function AdminAiSupport() {
             onClick={() => setActiveTab('settings')}
           >
             <i className="bi bi-key me-1"></i>
-            {settings.has_gemini_key ? 'Update Support API Key' : 'Add Support API Key'}
+            {settings.has_gemini_key ? 'Manage Support Models' : 'Add Support AI Model'}
           </button>
           <div className="d-flex align-items-center gap-2 border-start ps-3">
             <span className={`badge ${settings.ai_chat_enabled === 'true' ? 'bg-success' : 'bg-secondary'}`}>
@@ -512,91 +616,254 @@ export default function AdminAiSupport() {
 
           {/* TAB 4: SETTINGS */}
           {activeTab === 'settings' && (
-            <div className="card border rounded-3 bg-white p-4" style={{ maxWidth: '820px' }}>
-              <div className="mb-3">
-                <h5 className="fw-bold mb-1">AI Support Assistant Configuration</h5>
-                <p className="text-muted small mb-0">
-                  Set a dedicated Gemini API key and model parameters for the Support Assistant (separate from AI Agent Builder).
-                </p>
+            <div className="d-flex flex-column gap-4" style={{ maxWidth: '960px' }}>
+              {/* Multiple AI Models & Auto Fallback (like AI Agent Builder) */}
+              <div className="card border rounded-3 bg-white p-4">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                  <div>
+                    <h5 className="fw-bold mb-1">AI Support Models & API Keys (Multi-Model + Auto Fallback)</h5>
+                    <p className="text-muted small mb-0">
+                      Connect multiple AI models (Google Gemini, OpenAI, Anthropic) dedicated to AI Support Assistant — separate from AI Agent Builder.
+                    </p>
+                  </div>
+                  {settings.has_gemini_key && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-success"
+                      onClick={() => handleTestSupportModel({ provider: settings.active_provider || 'gemini', model: settings.gemini_model })}
+                      disabled={testingModel}
+                    >
+                      <i className="bi bi-plug me-1"></i>
+                      {testingModel ? 'Testing...' : 'Test Active Key'}
+                    </button>
+                  )}
+                </div>
+
+                <form onSubmit={handleAddSupportModel} className="border rounded p-3 bg-light mb-3">
+                  <div className="small fw-bold mb-2">Add AI Model (Verified Live Before Saving)</div>
+                  <div className="row g-2 align-items-end">
+                    <div className="col-md-3">
+                      <label className="form-label small mb-1">Profile Name</label>
+                      <input
+                        className="form-control form-control-sm"
+                        placeholder="e.g. Gemini Primary"
+                        value={modelForm.name}
+                        onChange={(e) => setModelForm({ ...modelForm, name: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="col-md-2">
+                      <label className="form-label small mb-1">Provider</label>
+                      <select
+                        className="form-select form-select-sm"
+                        value={modelForm.provider}
+                        onChange={(e) => {
+                          const prov = e.target.value;
+                          setModelForm({
+                            ...modelForm,
+                            provider: prov,
+                            model: SUPPORT_PROVIDER_MODELS[prov] || 'gemini-3.5-flash-lite'
+                          });
+                        }}
+                      >
+                        <option value="gemini">Google Gemini</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="anthropic">Anthropic</option>
+                      </select>
+                    </div>
+                    <div className="col-md-3">
+                      <label className="form-label small mb-1">Model Name</label>
+                      <input
+                        className="form-control form-control-sm"
+                        value={modelForm.model}
+                        onChange={(e) => setModelForm({ ...modelForm, model: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small mb-1">API Key (AES-256-GCM Encrypted)</label>
+                      <input
+                        type="password"
+                        className="form-control form-control-sm"
+                        placeholder="Paste API key"
+                        value={modelForm.apiKey}
+                        onChange={(e) => setModelForm({ ...modelForm, apiKey: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+                      <div className="d-flex gap-3">
+                        <label className="form-check small mb-0">
+                          <input
+                            type="checkbox"
+                            className="form-check-input"
+                            checked={modelForm.enabled}
+                            onChange={(e) => setModelForm({ ...modelForm, enabled: e.target.checked })}
+                          />
+                          <span className="form-check-label">Enabled</span>
+                        </label>
+                        <label className="form-check small mb-0">
+                          <input
+                            type="checkbox"
+                            className="form-check-input"
+                            checked={modelForm.isDefault}
+                            onChange={(e) => setModelForm({ ...modelForm, isDefault: e.target.checked })}
+                          />
+                          <span className="form-check-label">Set as Primary Default</span>
+                        </label>
+                      </div>
+                      <div className="d-flex gap-2">
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-success"
+                          onClick={() => handleTestSupportModel(null)}
+                          disabled={testingModel || addingModel || !modelForm.apiKey.trim()}
+                        >
+                          <i className="bi bi-plug me-1"></i>
+                          {testingModel ? 'Testing...' : 'Test Key'}
+                        </button>
+                        <button type="submit" className="btn btn-sm btn-success" disabled={addingModel || testingModel}>
+                          <i className="bi bi-plus-circle me-1"></i>
+                          {addingModel ? 'Verifying & Adding...' : 'Verify & Add AI Model'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </form>
+
+                {(!settings.models || settings.models.length === 0) ? (
+                  <div className="text-muted small text-center py-2">
+                    {settings.has_gemini_key
+                      ? `Legacy key (${settings.gemini_key_masked}) is currently active. Add a model profile above to manage multiple models & automatic fallbacks.`
+                      : 'No AI models added yet. Add Gemini, OpenAI, or Anthropic above — primary Default model runs first, others act as automatic fallbacks.'}
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table className="table table-sm align-middle mb-0">
+                      <thead>
+                        <tr className="small text-muted">
+                          <th>Name</th>
+                          <th>Provider</th>
+                          <th>Model</th>
+                          <th>Key</th>
+                          <th>Use (ON/OFF)</th>
+                          <th className="text-end">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {settings.models.map((m) => (
+                          <tr key={m.id} className="small">
+                            <td className="fw-semibold">
+                              {m.name} {m.isDefault && <span className="badge bg-success ms-1">Default</span>}
+                            </td>
+                            <td className="text-capitalize">{m.provider}</td>
+                            <td><code>{m.model}</code></td>
+                            <td>{m.apiKeyMasked || '—'}</td>
+                            <td>
+                              <div className="form-check form-switch mb-0">
+                                <input
+                                  className="form-check-input"
+                                  type="checkbox"
+                                  checked={m.enabled}
+                                  onChange={() => handleToggleSupportProfile(m)}
+                                />
+                              </div>
+                            </td>
+                            <td className="text-end">
+                              {!m.isDefault && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-success me-1"
+                                  onClick={() => handleSetDefaultSupportProfile(m)}
+                                >
+                                  Set Default
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-danger"
+                                onClick={() => handleDeleteSupportProfile(m.id)}
+                              >
+                                Delete
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
 
-              <form onSubmit={handleSaveSettings}>
+              {/* Support Assistant Tuning & Rate Limits */}
+              <div className="card border rounded-3 bg-white p-4">
                 <div className="mb-3">
-                  <label className="form-label fw-semibold small">
-                    Gemini API Key (AI Support Assistant Only — Encrypted at Rest)
-                  </label>
-                  <input
-                    type="password"
-                    className="form-control"
-                    placeholder={
-                      settings.has_gemini_key
-                        ? `Current key: ${settings.gemini_key_masked || 'Configured'} (leave blank to keep unchanged)`
-                        : 'Paste dedicated Gemini API key (AIza...)'
-                    }
-                    value={geminiApiKeyInput}
-                    onChange={(e) => setGeminiApiKeyInput(e.target.value)}
-                  />
-                  <small className="text-muted">Verified live with Google Gemini before saving.</small>
-                </div>
-                <div className="mb-3">
-                  <label className="form-label fw-semibold small">Gemini Model</label>
-                  <select
-                    className="form-select"
-                    value={settings.gemini_model || 'gemini-3.5-flash-lite'}
-                    onChange={(e) => setSettings({ ...settings, gemini_model: e.target.value })}
-                  >
-                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Latest & Recommended)</option>
-                    <option value="gemini-2.0-flash-exp">gemini-2.0-flash-exp (Experimental)</option>
-                    <option value="gemini-1.5-flash">gemini-1.5-flash (Legacy)</option>
-                  </select>
-                  <small className="text-muted">The official model used for processing customer queries.</small>
+                  <h5 className="fw-bold mb-1">Support Assistant Tuning & Limits</h5>
+                  <p className="text-muted small mb-0">
+                    Configure response temperature, max output tokens, rate limits, or legacy Gemini fallback key.
+                  </p>
                 </div>
 
-                <div className="row g-3 mb-3">
-                  <div className="col-12 col-md-6">
-                    <label className="form-label fw-semibold small">Creativity Temperature (0.0 to 1.0)</label>
+                <form onSubmit={handleSaveSettings}>
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold small">
+                      Legacy Single Gemini Fallback Key (Optional — Encrypted at Rest)
+                    </label>
                     <input
-                      type="number"
-                      step="0.05"
-                      min="0.0"
-                      max="1.0"
+                      type="password"
                       className="form-control"
-                      value={settings.ai_temperature || '0.3'}
-                      onChange={(e) => setSettings({ ...settings, ai_temperature: e.target.value })}
-                    />
-                    <small className="text-muted">Lower values (0.2 - 0.4) ensure high factual precision.</small>
-                  </div>
-
-                  <div className="col-12 col-md-6">
-                    <label className="form-label fw-semibold small">Max Output Tokens</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      value={settings.ai_max_tokens || '1000'}
-                      onChange={(e) => setSettings({ ...settings, ai_max_tokens: e.target.value })}
-                    />
-                    <small className="text-muted">Maximum token length per response.</small>
-                  </div>
-                </div>
-
-                <div className="row g-3 mb-4">
-                  <div className="col-12 col-md-6">
-                    <label className="form-label fw-semibold small">Rate Limit (Requests per minute per user)</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      value={settings.rate_limit_per_minute || '20'}
-                      onChange={(e) => setSettings({ ...settings, rate_limit_per_minute: e.target.value })}
+                      placeholder={
+                        settings.has_gemini_key
+                          ? `Current active key: ${settings.gemini_key_masked || 'Configured'} (leave blank to keep unchanged)`
+                          : 'Paste dedicated Gemini API key (AIza...)'
+                      }
+                      value={geminiApiKeyInput}
+                      onChange={(e) => setGeminiApiKeyInput(e.target.value)}
                     />
                   </div>
-                </div>
 
-                <div className="d-flex align-items-center gap-2">
-                  <button type="submit" className="btn btn-success" disabled={savingSettings}>
-                    {savingSettings ? 'Saving...' : 'Save AI Settings'}
-                  </button>
-                </div>
-              </form>
+                  <div className="row g-3 mb-3">
+                    <div className="col-12 col-md-4">
+                      <label className="form-label fw-semibold small">Creativity Temperature (0.0 to 1.0)</label>
+                      <input
+                        type="number"
+                        step="0.05"
+                        min="0.0"
+                        max="1.0"
+                        className="form-control"
+                        value={settings.ai_temperature || '0.3'}
+                        onChange={(e) => setSettings({ ...settings, ai_temperature: e.target.value })}
+                      />
+                    </div>
+
+                    <div className="col-12 col-md-4">
+                      <label className="form-label fw-semibold small">Max Output Tokens</label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        value={settings.ai_max_tokens || '1000'}
+                        onChange={(e) => setSettings({ ...settings, ai_max_tokens: e.target.value })}
+                      />
+                    </div>
+
+                    <div className="col-12 col-md-4">
+                      <label className="form-label fw-semibold small">Rate Limit (Req/min/user)</label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        value={settings.rate_limit_per_minute || '20'}
+                        onChange={(e) => setSettings({ ...settings, rate_limit_per_minute: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="d-flex align-items-center gap-2">
+                    <button type="submit" className="btn btn-success" disabled={savingSettings}>
+                      {savingSettings ? 'Saving...' : 'Save Tuning & Limits'}
+                    </button>
+                  </div>
+                </form>
+              </div>
             </div>
           )}
         </>

@@ -40,30 +40,110 @@ export function clearSettingsCache() {
   lastSettingsFetch = 0;
 }
 
+function parseModelsList(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function normalizeSupportModel(provider, model) {
+  const m = String(model || '').trim();
+  if (!m) {
+    if (provider === 'openai') return 'gpt-4o-mini';
+    if (provider === 'anthropic') return 'claude-3-5-haiku-latest';
+    return 'gemini-3.5-flash-lite';
+  }
+  if ((provider || 'gemini') === 'gemini' && /^gemini-(1\.5|2\.5)-/i.test(m)) {
+    return 'gemini-3.5-flash-lite';
+  }
+  return m;
+}
+
+function isPlaceholderKey(key) {
+  return !key || key === 'placeholder_gemini_key' || String(key).startsWith('placeholder');
+}
+
+function safeDecrypt(enc) {
+  if (!enc) return '';
+  try {
+    return decryptToken(enc) || '';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Get effective model configuration from DB or process.env
  */
 export async function getModelConfig() {
   const dbSettings = await getAiSettings();
-  let dbKey = '';
-  if (dbSettings.gemini_api_key_encrypted) {
-    try {
-      dbKey = decryptToken(dbSettings.gemini_api_key_encrypted) || '';
-    } catch (_) {
-      dbKey = '';
-    }
-  }
-  const rawModel = dbSettings.gemini_model || process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
-  const normalizedModel = /^gemini-(1\.5|2\.5)-/i.test(rawModel) ? 'gemini-3.5-flash-lite' : rawModel;
+  const rawModels = parseModelsList(dbSettings.support_models_json);
+
+  const enabledProfiles = rawModels
+    .filter((m) => m && m.enabled !== false)
+    .sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0))
+    .map((m) => {
+      const provider = m.provider || 'gemini';
+      return {
+        id: m.id,
+        name: m.name,
+        provider,
+        model: normalizeSupportModel(provider, m.model),
+        apiKey: safeDecrypt(m.encryptedApiKey),
+        isDefault: Boolean(m.isDefault)
+      };
+    })
+    .filter((m) => !isPlaceholderKey(m.apiKey));
+
+  const primaryProfile = enabledProfiles.find((p) => p.isDefault) || enabledProfiles[0] || null;
+  const legacyDbKey = safeDecrypt(dbSettings.gemini_api_key_encrypted);
+  const envKey = process.env.GEMINI_API_KEY || '';
+  const fallbackGeminiKey = !isPlaceholderKey(legacyDbKey) ? legacyDbKey : (!isPlaceholderKey(envKey) ? envKey : '');
+
+  const normalizedModel = primaryProfile
+    ? primaryProfile.model
+    : normalizeSupportModel('gemini', dbSettings.gemini_model || process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
 
   return {
-    apiKey: dbKey || process.env.GEMINI_API_KEY || '',
+    provider: primaryProfile?.provider || 'gemini',
+    apiKey: primaryProfile?.apiKey || fallbackGeminiKey,
     model: normalizedModel,
+    profiles: enabledProfiles,
+    rawModels,
     temperature: parseFloat(dbSettings.ai_temperature || process.env.GEMINI_TEMPERATURE || '0.3'),
     maxTokens: parseInt(dbSettings.ai_max_tokens || process.env.AI_MAX_OUTPUT_TOKENS || '1000', 10),
     timeoutMs: parseInt(dbSettings.ai_request_timeout || process.env.AI_REQUEST_TIMEOUT || '30000', 10),
     chatEnabled: (dbSettings.ai_chat_enabled ?? process.env.AI_CHAT_ENABLED ?? 'true') === 'true'
   };
+}
+
+/**
+ * Safe non-secret list of Support AI model profiles for Admin UI
+ */
+export async function getSupportModelProfiles() {
+  const dbSettings = await getAiSettings();
+  const rawModels = parseModelsList(dbSettings.support_models_json);
+  return rawModels.map((m) => {
+    const dec = safeDecrypt(m.encryptedApiKey);
+    const masked = dec && dec.length >= 8 ? `${dec.slice(0, 4)}...${dec.slice(-4)}` : (dec ? '****' : null);
+    const provider = m.provider || 'gemini';
+    return {
+      id: m.id,
+      name: m.name,
+      provider,
+      model: normalizeSupportModel(provider, m.model),
+      enabled: m.enabled !== false,
+      isDefault: Boolean(m.isDefault),
+      hasApiKey: Boolean(dec && !isPlaceholderKey(dec)),
+      apiKeyMasked: masked,
+      createdAt: m.createdAt || null
+    };
+  });
 }
 
 /**
@@ -76,6 +156,114 @@ export async function getModelConfig() {
  * @param {number} [options.maxTokens]
  * @returns {Promise<{text: string, inputTokens: number, outputTokens: number, model: string, durationMs: number}>}
  */
+async function callSingleProvider({ provider, apiKey, modelName, systemInstruction, contents, temperature, maxTokens, timeoutMs }) {
+  const startTime = Date.now();
+  const normalizedMessages = typeof contents === 'string'
+    ? [{ role: 'user', content: contents }]
+    : (Array.isArray(contents)
+        ? contents.map((c) => ({
+            role: c.role === 'assistant' ? 'assistant' : 'user',
+            content: c.content || c.text || ''
+          }))
+        : []);
+
+  if (provider === 'openai') {
+    const messages = [
+      ...(systemInstruction ? [{ role: 'system', content: systemInstruction }] : []),
+      ...normalizedMessages
+    ];
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: modelName,
+        temperature,
+        max_tokens: maxTokens,
+        messages
+      }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data?.error?.message || `OpenAI HTTP ${resp.status}`);
+    }
+    const text = data?.choices?.[0]?.message?.content || '';
+    return {
+      text: String(text).trim(),
+      inputTokens: data?.usage?.prompt_tokens || 0,
+      outputTokens: data?.usage?.completion_tokens || 0,
+      model: modelName,
+      durationMs: Date.now() - startTime
+    };
+  }
+
+  if (provider === 'anthropic') {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model: modelName,
+        system: systemInstruction || undefined,
+        temperature,
+        max_tokens: maxTokens,
+        messages: normalizedMessages
+      }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data?.error?.message || `Anthropic HTTP ${resp.status}`);
+    }
+    const text = (data?.content || []).map((b) => b.text || '').join('');
+    return {
+      text: String(text).trim(),
+      inputTokens: data?.usage?.input_tokens || 0,
+      outputTokens: data?.usage?.output_tokens || 0,
+      model: modelName,
+      durationMs: Date.now() - startTime
+    };
+  }
+
+  // Default: Google Gemini
+  const ai = new GoogleGenAI({ apiKey });
+  const formattedContents = normalizedMessages.map((c) => ({
+    role: c.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: c.content }]
+  }));
+
+  const apiPromise = ai.models.generateContent({
+    model: modelName,
+    contents: formattedContents,
+    config: {
+      systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
+      temperature,
+      maxOutputTokens: maxTokens
+    }
+  });
+
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error('AI request timed out after ' + timeoutMs + 'ms')), timeoutMs)
+  );
+
+  const response = await Promise.race([apiPromise, timeoutPromise]);
+  const responseText = response.text || (response.candidates && response.candidates[0]?.content?.parts[0]?.text) || '';
+
+  return {
+    text: responseText.trim(),
+    inputTokens: response.usageMetadata?.promptTokenCount || 0,
+    outputTokens: response.usageMetadata?.candidatesTokenCount || 0,
+    model: modelName,
+    durationMs: Date.now() - startTime
+  };
+}
+
 export async function generateChatResponse({
   systemInstruction,
   contents,
@@ -92,85 +280,54 @@ export async function generateChatResponse({
   const selectedModel = model || config.model;
   const effectiveTemp = temperature !== undefined ? temperature : config.temperature;
   const effectiveMaxTokens = maxTokens !== undefined ? maxTokens : config.maxTokens;
-
-  // Masked check for API Key
-  const apiKey = config.apiKey;
-  const isMockOrMissingKey = !apiKey || apiKey === 'placeholder_gemini_key' || apiKey.startsWith('placeholder');
-
   const startTime = Date.now();
 
-  if (isMockOrMissingKey) {
+  const candidates = (config.profiles && config.profiles.length > 0)
+    ? config.profiles.map((p) => ({
+        provider: p.provider || 'gemini',
+        modelName: model || p.model,
+        apiKey: p.apiKey
+      }))
+    : (!isPlaceholderKey(config.apiKey)
+        ? [{ provider: config.provider || 'gemini', modelName: selectedModel, apiKey: config.apiKey }]
+        : []);
+
+  if (candidates.length === 0) {
     logger.warn('[Gemini] No valid GEMINI_API_KEY detected. Using grounded documentation fallback synthesizer.');
     return synthesizeMockResponse({ systemInstruction, contents, model: selectedModel, startTime });
   }
 
-  // Attempt GenAI with retry
-  let attempts = 0;
-  const maxRetries = 2;
   let lastError = null;
-
-  while (attempts <= maxRetries) {
-    attempts++;
-    try {
-      const ai = new GoogleGenAI({ apiKey });
-
-      // Format contents for GenAI SDK
-      let formattedContents = [];
-      if (typeof contents === 'string') {
-        formattedContents = [{ role: 'user', parts: [{ text: contents }] }];
-      } else if (Array.isArray(contents)) {
-        formattedContents = contents.map(c => ({
-          role: c.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: c.content || c.text || '' }]
-        }));
-      }
-
-      // Execute with timeout race
-      const apiPromise = ai.models.generateContent({
-        model: selectedModel,
-        contents: formattedContents,
-        config: {
-          systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
+  for (const cand of candidates) {
+    let attempts = 0;
+    const maxRetries = 1;
+    while (attempts <= maxRetries) {
+      attempts++;
+      try {
+        return await callSingleProvider({
+          provider: cand.provider,
+          apiKey: cand.apiKey,
+          modelName: cand.modelName,
+          systemInstruction,
+          contents,
           temperature: effectiveTemp,
-          maxOutputTokens: effectiveMaxTokens
+          maxTokens: effectiveMaxTokens,
+          timeoutMs: config.timeoutMs
+        });
+      } catch (err) {
+        lastError = err;
+        logger.error(`[SupportAI:${cand.provider}:${cand.modelName}] Attempt ${attempts} failed:`, err.message);
+        const isTransient = err.message?.includes('429') || err.message?.includes('503') || err.message?.includes('ResourceExhausted');
+        if (isTransient && attempts <= maxRetries) {
+          await new Promise(r => setTimeout(r, 800 * attempts));
+          continue;
         }
-      });
-
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('AI request timed out after ' + config.timeoutMs + 'ms')), config.timeoutMs)
-      );
-
-      const response = await Promise.race([apiPromise, timeoutPromise]);
-      const durationMs = Date.now() - startTime;
-
-      const responseText = response.text || (response.candidates && response.candidates[0]?.content?.parts[0]?.text) || '';
-
-      const inputTokens = response.usageMetadata?.promptTokenCount || 0;
-      const outputTokens = response.usageMetadata?.candidatesTokenCount || 0;
-
-      return {
-        text: responseText.trim(),
-        inputTokens,
-        outputTokens,
-        model: selectedModel,
-        durationMs
-      };
-    } catch (err) {
-      lastError = err;
-      logger.error(`[Gemini] Attempt ${attempts} failed:`, err.message);
-
-      // Check if temporary failure eligible for retry (rate limit 429 or 503)
-      const isTransient = err.message?.includes('429') || err.message?.includes('503') || err.message?.includes('ResourceExhausted');
-      if (isTransient && attempts <= maxRetries) {
-        await new Promise(r => setTimeout(r, 1000 * attempts));
-        continue;
+        break;
       }
-      break;
     }
   }
 
-  // If live call failed, check if we can synthesize a clean response from retrieved documentation
-  logger.warn('[Gemini] Live API call failed, falling back to grounded synthesizer:', lastError?.message);
+  logger.warn('[SupportAI] All live model candidates failed, falling back to grounded synthesizer:', lastError?.message);
   return synthesizeMockResponse({ systemInstruction, contents, model: selectedModel, startTime, error: lastError });
 }
 
@@ -235,5 +392,7 @@ export default {
   getAiSettings,
   clearSettingsCache,
   getModelConfig,
+  getSupportModelProfiles,
+  normalizeSupportModel,
   generateChatResponse
 };

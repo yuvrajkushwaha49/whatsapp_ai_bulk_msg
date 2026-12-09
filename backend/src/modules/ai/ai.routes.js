@@ -1,23 +1,23 @@
+import crypto from 'crypto';
 import { Router } from 'express';
+import { GoogleGenAI } from '@google/genai';
 import * as aiCopyService from './ai.service.js';
 import * as chatbotService from '../../services/ai/chatbot.service.js';
 import * as conversationService from '../../services/ai/conversation.service.js';
 import * as knowledgeBaseService from '../../services/ai/knowledgeBase.service.js';
 import * as geminiService from '../../services/ai/gemini.service.js';
+import { verifyAiProviderConnection } from '../ai_platform/aiConfig.service.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requireTenant, requireSuperAdmin } from '../../middleware/tenant.js';
 import { executeQuery } from '../../database/db.js';
+import { encryptToken } from '../../utils/crypto.js';
 
 const router = Router();
 
 // All AI routes require user authentication
 router.use(authenticate);
 
-import { GoogleGenAI } from '@google/genai';
-import { encryptToken, decryptToken } from '../../utils/crypto.js';
 // 1. Client & Common AI Chatbot Endpoints
-import { GoogleGenAI } from '@google/genai';
-import { encryptToken, decryptToken } from '../../utils/crypto.js';
 
 /**
  * POST /api/ai/chat
@@ -215,18 +215,21 @@ router.get('/admin/settings', requireSuperAdmin, async (req, res, next) => {
     const effectiveKey = config.apiKey || '';
     const hasKey = Boolean(effectiveKey && effectiveKey !== 'placeholder_gemini_key' && !String(effectiveKey).startsWith('placeholder'));
     const maskedKey = hasKey && effectiveKey.length >= 8 ? `${effectiveKey.slice(0, 4)}...${effectiveKey.slice(-4)}` : (hasKey ? '****' : null);
+    const models = await geminiService.getSupportModelProfiles();
 
     res.json({
       success: true,
       settings: {
         ai_chat_enabled: settingsMap.ai_chat_enabled ?? 'true',
+        active_provider: config.provider || 'gemini',
         gemini_model: config.model,
         ai_temperature: settingsMap.ai_temperature || String(config.temperature),
         ai_max_tokens: settingsMap.ai_max_tokens || String(config.maxTokens),
         ai_request_timeout: settingsMap.ai_request_timeout || String(config.timeoutMs),
         rate_limit_per_minute: settingsMap.rate_limit_per_minute || '20',
         has_gemini_key: hasKey,
-        gemini_key_masked: maskedKey
+        gemini_key_masked: maskedKey,
+        models
       }
     });
   } catch (err) {
@@ -299,11 +302,153 @@ router.post('/admin/settings', requireSuperAdmin, async (req, res, next) => {
   }
 });
 
-import { GoogleGenAI } from '@google/genai';
-import { encryptToken, decryptToken } from '../../utils/crypto.js';
+async function saveSupportModelsList(models) {
+  await executeQuery(
+    `INSERT INTO ai_settings (setting_key, setting_value)
+     VALUES ('support_models_json', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = NOW()`,
+    [JSON.stringify(models)]
+  );
+  geminiService.clearSettingsCache();
+}
+
+/**
+ * POST /api/ai/admin/settings/test
+ * Verify live connectivity for a Support AI provider/model/key
+ */
+router.post('/admin/settings/test', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const config = await geminiService.getModelConfig();
+    const provider = req.body?.provider || config.provider || 'gemini';
+    const model = geminiService.normalizeSupportModel(provider, req.body?.model || config.model);
+    const apiKey = req.body?.apiKey ? String(req.body.apiKey).trim() : config.apiKey;
+
+    const result = await verifyAiProviderConnection({ provider, apiKey, model });
+    if (!result.ok) {
+      return res.status(422).json({
+        success: false,
+        error: { code: 'AI_API_VERIFICATION_FAILED', message: result.error }
+      });
+    }
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/ai/admin/settings/models
+ * Add a new verified AI Model profile for AI Support Assistant
+ */
+router.post('/admin/settings/models', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const { name, provider = 'gemini', model, apiKey, enabled = true, isDefault = false } = req.body || {};
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Profile name is required.' } });
+    }
+    if (!['gemini', 'openai', 'anthropic'].includes(provider)) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid AI provider.' } });
+    }
+    const cleanKey = String(apiKey || '').trim();
+    if (!cleanKey) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Valid API Key is required.' } });
+    }
+
+    const cleanModel = geminiService.normalizeSupportModel(provider, model);
+    const verification = await verifyAiProviderConnection({ provider, apiKey: cleanKey, model: cleanModel });
+    if (!verification.ok) {
+      return res.status(422).json({
+        success: false,
+        error: { code: 'AI_API_VERIFICATION_FAILED', message: verification.error || 'AI API verification failed.' }
+      });
+    }
+
+    const config = await geminiService.getModelConfig();
+    const current = Array.isArray(config.rawModels) ? [...config.rawModels] : [];
+    const shouldBeDefault = Boolean(isDefault) || current.length === 0;
+    const updated = shouldBeDefault ? current.map((m) => ({ ...m, isDefault: false })) : current;
+
+    updated.push({
+      id: crypto.randomUUID(),
+      name: String(name).trim(),
+      provider,
+      model: cleanModel,
+      encryptedApiKey: encryptToken(cleanKey),
+      enabled: Boolean(enabled),
+      isDefault: shouldBeDefault,
+      createdAt: new Date().toISOString()
+    });
+
+    await saveSupportModelsList(updated);
+    const models = await geminiService.getSupportModelProfiles();
+    res.json({ success: true, models, verification });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * PATCH /api/ai/admin/settings/models/:profileId
+ * Toggle enabled or set as primary default for Support AI model profile
+ */
+router.patch('/admin/settings/models/:profileId', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const { profileId } = req.params;
+    const { enabled, isDefault } = req.body || {};
+    const config = await geminiService.getModelConfig();
+    const current = Array.isArray(config.rawModels) ? [...config.rawModels] : [];
+    const idx = current.findIndex((m) => m.id === profileId);
+    if (idx === -1) {
+      return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Model profile not found.' } });
+    }
+
+    let updated = current.map((m, i) => {
+      if (i !== idx) return isDefault === true ? { ...m, isDefault: false } : m;
+      return {
+        ...m,
+        ...(enabled !== undefined ? { enabled: Boolean(enabled) } : {}),
+        ...(isDefault !== undefined ? { isDefault: Boolean(isDefault), ...(isDefault ? { enabled: true } : {}) } : {})
+      };
+    });
+
+    await saveSupportModelsList(updated);
+    const models = await geminiService.getSupportModelProfiles();
+    res.json({ success: true, models });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * DELETE /api/ai/admin/settings/models/:profileId
+ * Remove a Support AI model profile
+ */
+router.delete('/admin/settings/models/:profileId', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const { profileId } = req.params;
+    const config = await geminiService.getModelConfig();
+    const current = Array.isArray(config.rawModels) ? [...config.rawModels] : [];
+    const target = current.find((m) => m.id === profileId);
+    if (!target) {
+      return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Model profile not found.' } });
+    }
+
+    let updated = current.filter((m) => m.id !== profileId);
+    if (target.isDefault && updated.length > 0) {
+      const firstEnabledIdx = updated.findIndex((m) => m.enabled !== false);
+      const promoteIdx = firstEnabledIdx >= 0 ? firstEnabledIdx : 0;
+      updated[promoteIdx] = { ...updated[promoteIdx], isDefault: true };
+    }
+
+    await saveSupportModelsList(updated);
+    const models = await geminiService.getSupportModelProfiles();
+    res.json({ success: true, models });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // 3. Existing Legacy Endpoint Preservation
-import { GoogleGenAI } from '@google/genai';
-import { encryptToken, decryptToken } from '../../utils/crypto.js';
 router.post('/generate-copy', requireTenant, async (req, res, next) => {
   try {
     const result = await aiCopyService.generateCopy(req.body);
