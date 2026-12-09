@@ -15,6 +15,7 @@ import {
   invokeModelAdapter
 } from './cacheRouter.service.js';
 import { recordExecutionTrace } from './observability.service.js';
+import { assertUserWithinTokenQuota, recordUserTokenUsage } from '../../services/ai/tokenQuota.service.js';
 
 /**
  * Unified 8-Layer Enterprise AI Gateway Execution Pipeline
@@ -146,6 +147,11 @@ export async function processEnterpriseAgentRequest({
   });
   const systemInstruction = compileSystemInstruction(activePrompt);
 
+  // Enforce per-user Daily & Weekly AI token quota for authenticated dashboard users
+  if (user?.id) {
+    await assertUserWithinTokenQuota(user.id);
+  }
+
   let modelRes;
   if (toolResults.length > 0) {
     modelRes = {
@@ -165,6 +171,15 @@ export async function processEnterpriseAgentRequest({
       contextBlock,
       retrievedChunks: sanitizedChunks
     });
+    if (user?.id) {
+      await recordUserTokenUsage({
+        userId: user.id,
+        businessId: tenantId,
+        source: 'ai_agent',
+        inputTokens: modelRes.inputTokens,
+        outputTokens: modelRes.outputTokens
+      });
+    }
   }
 
   // Layer 6 (Output): Guardrail Check

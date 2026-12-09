@@ -13,6 +13,11 @@ import { sendPlatformEmail } from '../../services/emailService.js';
 import { DEFAULT_SECURITY_SETTINGS, getSecurityPolicy } from './security.service.js';
 import { signAccessToken } from '../../utils/jwt.js';
 import * as authService from '../auth/auth.service.js';
+import {
+  getBulkUserTokenUsage,
+  getUserTokenQuotaStatus,
+  updateUserTokenLimits
+} from '../../services/ai/tokenQuota.service.js';
 
 export async function getSuperAdminDashboard() {
   // Ensure DB connection status is resolved & fallback initialized if MySQL unreachable
@@ -593,9 +598,20 @@ export async function getBusinessDetail(businessId) {
       err.statusCode = 404;
       throw err;
     }
-    const users = (store.users || []).filter(u => u.business_id === bId).map(u => {
+    const rawUsers = (store.users || []).filter(u => u.business_id === bId).map(u => {
       const { password_hash, ...safe } = u;
       return safe;
+    });
+    const tokenUsageMap = await getBulkUserTokenUsage(rawUsers.map(u => u.id));
+    const users = rawUsers.map(u => {
+      const usage = tokenUsageMap.get(Number(u.id)) || { dailyUsed: 0, weeklyUsed: 0 };
+      return {
+        ...u,
+        daily_token_limit: u.daily_token_limit ?? null,
+        weekly_token_limit: u.weekly_token_limit ?? null,
+        daily_tokens_used: usage.dailyUsed,
+        weekly_tokens_used: usage.weeklyUsed
+      };
     });
     const owner = users.find(u => u.role === 'owner') || users[0] || null;
     const sub = (store.subscriptions || []).find(s => s.business_id === bId);
@@ -725,10 +741,21 @@ export async function getBusinessDetail(businessId) {
   }
 
   // Fetch Users
-  const users = await executeQuery(
-    'SELECT id, name, email, role, status, updated_at, created_at FROM users WHERE business_id = ? ORDER BY CASE WHEN role = "owner" THEN 1 WHEN role = "admin" THEN 2 ELSE 3 END, id ASC',
+  const rawUsers = await executeQuery(
+    'SELECT id, name, email, role, status, daily_token_limit, weekly_token_limit, updated_at, created_at FROM users WHERE business_id = ? ORDER BY CASE WHEN role = "owner" THEN 1 WHEN role = "admin" THEN 2 ELSE 3 END, id ASC',
     [bId]
   );
+  const tokenUsageMap = await getBulkUserTokenUsage((rawUsers || []).map(u => u.id));
+  const users = (rawUsers || []).map(u => {
+    const usage = tokenUsageMap.get(Number(u.id)) || { dailyUsed: 0, weeklyUsed: 0 };
+    return {
+      ...u,
+      daily_token_limit: u.daily_token_limit !== null && u.daily_token_limit !== undefined ? Number(u.daily_token_limit) : null,
+      weekly_token_limit: u.weekly_token_limit !== null && u.weekly_token_limit !== undefined ? Number(u.weekly_token_limit) : null,
+      daily_tokens_used: usage.dailyUsed,
+      weekly_tokens_used: usage.weeklyUsed
+    };
+  });
   const owner = users.find(u => u.role === 'owner') || users[0] || null;
 
   // Fetch Subscription & Plan
@@ -2064,15 +2091,20 @@ export async function getPlatformUserDetail(userId) {
     }
     const { password_hash, ...safe } = u;
     const biz = (store.businesses || []).find(b => Number(b.id) === Number(u.business_id));
+    const quota = await getUserTokenQuotaStatus(u.id);
     return {
       ...safe,
       hidden_nav_items: parseHiddenNavItems(u.hidden_nav_items),
+      daily_token_limit: quota.dailyLimit,
+      weekly_token_limit: quota.weeklyLimit,
+      daily_tokens_used: quota.dailyUsed,
+      weekly_tokens_used: quota.weeklyUsed,
       company_name: biz?.name || (u.role === 'superadmin' ? 'Platform System' : 'Unassigned')
     };
   }
 
   const rows = await executeQuery(`
-    SELECT u.id, u.business_id, u.name, u.email, u.role, u.is_email_verified, u.status, u.hidden_nav_items, u.created_at, u.updated_at,
+    SELECT u.id, u.business_id, u.name, u.email, u.role, u.is_email_verified, u.status, u.hidden_nav_items, u.daily_token_limit, u.weekly_token_limit, u.created_at, u.updated_at,
            COALESCE(b.name, CASE WHEN u.role = 'superadmin' THEN 'Platform System' ELSE 'Unassigned' END) as company_name
     FROM users u
     LEFT JOIN businesses b ON u.business_id = b.id
@@ -2084,7 +2116,19 @@ export async function getPlatformUserDetail(userId) {
     err.statusCode = 404;
     throw err;
   }
-  return { ...rows[0], hidden_nav_items: parseHiddenNavItems(rows[0].hidden_nav_items) };
+  const quota = await getUserTokenQuotaStatus(rows[0].id);
+  return {
+    ...rows[0],
+    hidden_nav_items: parseHiddenNavItems(rows[0].hidden_nav_items),
+    daily_token_limit: quota.dailyLimit,
+    weekly_token_limit: quota.weeklyLimit,
+    daily_tokens_used: quota.dailyUsed,
+    weekly_tokens_used: quota.weeklyUsed
+  };
+}
+
+export async function updatePlatformUserTokenLimits(userId, payload) {
+  return updateUserTokenLimits(userId, payload);
 }
 
 export async function updatePlatformUserNavAccess(userId, hiddenNavItems = []) {

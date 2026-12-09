@@ -2,6 +2,7 @@ import * as geminiService from './gemini.service.js';
 import * as knowledgeBaseService from './knowledgeBase.service.js';
 import * as topicGuardService from './topicGuard.service.js';
 import * as conversationService from './conversation.service.js';
+import { assertUserWithinTokenQuota, recordUserTokenUsage } from './tokenQuota.service.js';
 import logger from '../../utils/logger.js';
 
 /**
@@ -204,7 +205,9 @@ export async function processChatMessage({
     { role: 'user', content: cleanMessage }
   ];
 
-  // STEP 10: Call Gemini
+  // STEP 10: Enforce user Daily/Weekly AI token quota & call AI model
+  await assertUserWithinTokenQuota(userId);
+
   let aiResult;
   try {
     aiResult = await geminiService.generateChatResponse({
@@ -279,7 +282,7 @@ export async function processChatMessage({
     sources
   });
 
-  // STEP 13: Record usage log
+  // STEP 13: Record usage log & user Daily/Weekly token quota
   await conversationService.recordUsageLog({
     tenantId,
     userId,
@@ -289,6 +292,13 @@ export async function processChatMessage({
     outputTokens: aiResult.outputTokens,
     responseTimeMs: aiResult.durationMs,
     requestStatus: 'success'
+  });
+  await recordUserTokenUsage({
+    userId,
+    businessId: tenantId,
+    source: 'ai_support',
+    inputTokens: aiResult.inputTokens,
+    outputTokens: aiResult.outputTokens
   });
 
   // STEP 14: Return structured response to React

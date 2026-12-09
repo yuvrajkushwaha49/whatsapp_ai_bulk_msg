@@ -56,6 +56,41 @@ export default function AdminBusinessDetail() {
   const [loadingNavAccess, setLoadingNavAccess] = useState(false);
   const [savingNavAccess, setSavingNavAccess] = useState(false);
 
+  // Per-User Daily & Weekly AI Token Limits Modal State
+  const [tokenModalUser, setTokenModalUser] = useState(null);
+  const [tokenForm, setTokenForm] = useState({ dailyTokenLimit: '', weeklyTokenLimit: '' });
+  const [savingTokenLimits, setSavingTokenLimits] = useState(false);
+
+  const openUserTokenModal = (u) => {
+    setTokenModalUser(u);
+    setTokenForm({
+      dailyTokenLimit: u.daily_token_limit !== null && u.daily_token_limit !== undefined ? String(u.daily_token_limit) : '',
+      weeklyTokenLimit: u.weekly_token_limit !== null && u.weekly_token_limit !== undefined ? String(u.weekly_token_limit) : ''
+    });
+  };
+
+  const handleSaveUserTokenLimits = async (e) => {
+    e.preventDefault();
+    if (!tokenModalUser) return;
+    setSavingTokenLimits(true);
+    try {
+      await api.patch(`/admin/platform-users/${tokenModalUser.id}/token-limits`, {
+        dailyTokenLimit: tokenForm.dailyTokenLimit.trim() === '' ? null : Number(tokenForm.dailyTokenLimit),
+        weeklyTokenLimit: tokenForm.weeklyTokenLimit.trim() === '' ? null : Number(tokenForm.weeklyTokenLimit)
+      });
+      setFeedback({
+        type: 'success',
+        text: `Daily & Weekly AI token limits updated for ${tokenModalUser.name}.`
+      });
+      setTokenModalUser(null);
+      await fetchBusinessDetail();
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to save AI token limits.' });
+    } finally {
+      setSavingTokenLimits(false);
+    }
+  };
+
   const openUserNavModal = async (u) => {
     setNavModalUser(u);
     setLoadingNavAccess(true);
@@ -876,14 +911,15 @@ export default function AdminBusinessDetail() {
                   <th>Member</th>
                   <th>Role</th>
                   <th>Status</th>
+                  <th>AI Token Quota</th>
                   <th>Last seen</th>
-                  <th className="text-end">Navbar / Features</th>
+                  <th className="text-end">Access & Limits</th>
                 </tr>
               </thead>
               <tbody>
                 {users.length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="text-center py-4 text-muted">
+                    <td colSpan="6" className="text-center py-4 text-muted">
                       No members registered for this company.
                     </td>
                   </tr>
@@ -891,6 +927,10 @@ export default function AdminBusinessDetail() {
                   users.map(u => {
                     const roleLabel = u.role === 'owner' ? 'Admin' : u.role.charAt(0).toUpperCase() + u.role.slice(1);
                     const uStatus = u.status || 'active';
+                    const dailyUsed = Number(u.daily_tokens_used || 0);
+                    const weeklyUsed = Number(u.weekly_tokens_used || 0);
+                    const dailyLimitText = u.daily_token_limit !== null && u.daily_token_limit !== undefined ? Number(u.daily_token_limit).toLocaleString() : '∞';
+                    const weeklyLimitText = u.weekly_token_limit !== null && u.weekly_token_limit !== undefined ? Number(u.weekly_token_limit).toLocaleString() : '∞';
                     return (
                       <tr key={u.id}>
                         <td>
@@ -922,18 +962,36 @@ export default function AdminBusinessDetail() {
                             {uStatus.charAt(0).toUpperCase() + uStatus.slice(1)}
                           </span>
                         </td>
+                        <td className="small">
+                          <div className="text-dark">
+                            Daily: <strong>{dailyUsed.toLocaleString()}</strong> / {dailyLimitText}
+                          </div>
+                          <div className="text-muted">
+                            Weekly: <strong>{weeklyUsed.toLocaleString()}</strong> / {weeklyLimitText}
+                          </div>
+                        </td>
                         <td className="small text-muted">
                           {formatRelativeTime(u.updated_at || u.created_at)}
                         </td>
                         <td className="text-end">
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-success"
-                            onClick={() => openUserNavModal(u)}
-                          >
-                            <i className="bi bi-sliders me-1"></i>
-                            Navbar Access
-                          </button>
+                          <div className="d-inline-flex gap-2">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-primary"
+                              onClick={() => openUserTokenModal(u)}
+                            >
+                              <i className="bi bi-cpu me-1"></i>
+                              AI Tokens
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-success"
+                              onClick={() => openUserNavModal(u)}
+                            >
+                              <i className="bi bi-sliders me-1"></i>
+                              Navbar Access
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1590,6 +1648,158 @@ export default function AdminBusinessDetail() {
                 {savingNavAccess ? 'Saving...' : 'Save Access'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Per-User Daily & Weekly AI Token Limits Modal */}
+      {tokenModalUser && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(3px)',
+            zIndex: 1055,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+          onClick={() => !savingTokenLimits && setTokenModalUser(null)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '520px',
+              background: '#ffffff',
+              borderRadius: '14px',
+              boxShadow: '0 24px 48px rgba(15, 23, 42, 0.22)',
+              overflow: 'hidden'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="d-flex justify-content-between align-items-center px-4 py-3 border-bottom">
+              <div>
+                <h5 className="fw-bold mb-0 text-dark" style={{ fontSize: '1.05rem' }}>
+                  <i className="bi bi-cpu text-primary me-2"></i>
+                  AI Token Limits — {tokenModalUser.name}
+                </h5>
+                <div className="small text-muted">{tokenModalUser.email}</div>
+              </div>
+              <button
+                type="button"
+                className="btn-close"
+                disabled={savingTokenLimits}
+                onClick={() => setTokenModalUser(null)}
+              />
+            </div>
+
+            <form onSubmit={handleSaveUserTokenLimits}>
+              <div className="p-4">
+                <div className="row g-2 mb-3">
+                  <div className="col-6">
+                    <div className="p-2 rounded border bg-light small">
+                      <div className="text-muted">Today Used</div>
+                      <div className="fw-bold text-dark fs-6">
+                        {Number(tokenModalUser.daily_tokens_used || 0).toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="col-6">
+                    <div className="p-2 rounded border bg-light small">
+                      <div className="text-muted">7-Day Used</div>
+                      <div className="fw-bold text-dark fs-6">
+                        {Number(tokenModalUser.weekly_tokens_used || 0).toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mb-3">
+                  <label className="form-label fw-semibold small mb-1">
+                    Daily AI Token Limit (leave blank for Unlimited)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    className="form-control"
+                    placeholder="Unlimited (e.g. 10000)"
+                    value={tokenForm.dailyTokenLimit}
+                    onChange={(e) => setTokenForm({ ...tokenForm, dailyTokenLimit: e.target.value })}
+                  />
+                  <div className="d-flex flex-wrap gap-1 mt-2">
+                    {[
+                      { label: 'Unlimited', val: '' },
+                      { label: '5,000', val: '5000' },
+                      { label: '20,000', val: '20000' },
+                      { label: '50,000', val: '50000' }
+                    ].map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        className="btn btn-outline-secondary btn-sm py-0 px-2"
+                        style={{ fontSize: '0.75rem' }}
+                        onClick={() => setTokenForm({ ...tokenForm, dailyTokenLimit: p.val })}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mb-1">
+                  <label className="form-label fw-semibold small mb-1">
+                    Weekly AI Token Limit (leave blank for Unlimited)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    className="form-control"
+                    placeholder="Unlimited (e.g. 50000)"
+                    value={tokenForm.weeklyTokenLimit}
+                    onChange={(e) => setTokenForm({ ...tokenForm, weeklyTokenLimit: e.target.value })}
+                  />
+                  <div className="d-flex flex-wrap gap-1 mt-2">
+                    {[
+                      { label: 'Unlimited', val: '' },
+                      { label: '25,000', val: '25000' },
+                      { label: '100,000', val: '100000' },
+                      { label: '250,000', val: '250000' }
+                    ].map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        className="btn btn-outline-secondary btn-sm py-0 px-2"
+                        style={{ fontSize: '0.75rem' }}
+                        onClick={() => setTokenForm({ ...tokenForm, weeklyTokenLimit: p.val })}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="d-flex justify-content-end gap-2 px-4 py-3 border-top bg-light">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm px-3"
+                  disabled={savingTokenLimits}
+                  onClick={() => setTokenModalUser(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm px-4 fw-semibold"
+                  disabled={savingTokenLimits}
+                >
+                  <i className="bi bi-check2-circle me-1"></i>
+                  {savingTokenLimits ? 'Saving...' : 'Save Token Limits'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

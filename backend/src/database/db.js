@@ -949,6 +949,19 @@ export async function checkConnection() {
       await ensureCol('ai_platform_settings', 'max_embed_sites', 'INT UNSIGNED NOT NULL DEFAULT 1');
       await ensureCol('businesses', 'max_embed_sites', 'INT UNSIGNED NULL');
       await ensureCol('users', 'hidden_nav_items', 'LONGTEXT NULL');
+      await ensureCol('users', 'daily_token_limit', 'INT UNSIGNED NULL');
+      await ensureCol('users', 'weekly_token_limit', 'INT UNSIGNED NULL');
+      await p.execute(`CREATE TABLE IF NOT EXISTS user_token_usage (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        business_id BIGINT UNSIGNED NULL,
+        source VARCHAR(40) NOT NULL DEFAULT 'ai_support',
+        input_tokens INT UNSIGNED NOT NULL DEFAULT 0,
+        output_tokens INT UNSIGNED NOT NULL DEFAULT 0,
+        total_tokens INT UNSIGNED NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_utu_user_date (user_id, created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
       await p.execute(`CREATE TABLE IF NOT EXISTS ai_settings (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         setting_key VARCHAR(128) NOT NULL UNIQUE,

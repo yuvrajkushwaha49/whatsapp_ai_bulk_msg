@@ -335,6 +335,18 @@ router.patch('/platform-users/:id/nav-access', async (req, res, next) => {
   }
 });
 
+router.patch('/platform-users/:id/token-limits', async (req, res, next) => {
+  try {
+    const result = await adminService.updatePlatformUserTokenLimits(req.params.id, {
+      dailyTokenLimit: req.body?.dailyTokenLimit,
+      weeklyTokenLimit: req.body?.weeklyTokenLimit
+    });
+    res.json({ success: true, message: 'User Daily & Weekly AI token limits updated', data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.patch('/platform-users/:id/status', async (req, res, next) => {
   try {
     const result = await adminService.updatePlatformUserStatus(req.params.id, req.body.status);
