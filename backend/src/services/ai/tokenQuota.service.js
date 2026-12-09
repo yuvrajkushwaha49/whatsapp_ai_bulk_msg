@@ -1,6 +1,36 @@
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import logger from '../../utils/logger.js';
 
+let schemaEnsured = false;
+
+export async function ensureTokenQuotaSchema() {
+  if (schemaEnsured || isUsingFallback()) return;
+  try {
+    const colDaily = await executeQuery("SHOW COLUMNS FROM users LIKE 'daily_token_limit'");
+    if (!colDaily || colDaily.length === 0) {
+      await executeQuery('ALTER TABLE users ADD COLUMN daily_token_limit INT UNSIGNED NULL');
+    }
+    const colWeekly = await executeQuery("SHOW COLUMNS FROM users LIKE 'weekly_token_limit'");
+    if (!colWeekly || colWeekly.length === 0) {
+      await executeQuery('ALTER TABLE users ADD COLUMN weekly_token_limit INT UNSIGNED NULL');
+    }
+    await executeQuery(`CREATE TABLE IF NOT EXISTS user_token_usage (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      user_id BIGINT UNSIGNED NOT NULL,
+      business_id BIGINT UNSIGNED NULL,
+      source VARCHAR(40) NOT NULL DEFAULT 'ai_support',
+      input_tokens INT UNSIGNED NOT NULL DEFAULT 0,
+      output_tokens INT UNSIGNED NOT NULL DEFAULT 0,
+      total_tokens INT UNSIGNED NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_utu_user_date (user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    schemaEnsured = true;
+  } catch (err) {
+    logger.warn('[TokenQuota] Schema auto-ensure warning:', err.message);
+  }
+}
+
 function normalizeLimit(val) {
   if (val === null || val === undefined || val === '') return null;
   const num = Number(val);
@@ -257,6 +287,7 @@ export async function updateUserTokenLimits(userId, { dailyTokenLimit, weeklyTok
     throw err;
   }
 
+  await ensureTokenQuotaSchema();
   await executeQuery(
     'UPDATE users SET daily_token_limit = ?, weekly_token_limit = ?, updated_at = NOW() WHERE id = ?',
     [cleanDaily, cleanWeekly, numId]
@@ -270,6 +301,7 @@ export async function updateUserTokenLimits(userId, { dailyTokenLimit, weeklyTok
 }
 
 export default {
+  ensureTokenQuotaSchema,
   getUserTokenQuotaStatus,
   getBulkUserTokenUsage,
   assertUserWithinTokenQuota,

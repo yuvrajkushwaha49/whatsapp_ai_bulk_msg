@@ -14,6 +14,7 @@ import { DEFAULT_SECURITY_SETTINGS, getSecurityPolicy } from './security.service
 import { signAccessToken } from '../../utils/jwt.js';
 import * as authService from '../auth/auth.service.js';
 import {
+  ensureTokenQuotaSchema,
   getBulkUserTokenUsage,
   getUserTokenQuotaStatus,
   updateUserTokenLimits
@@ -740,11 +741,24 @@ export async function getBusinessDetail(businessId) {
     allowed = String(biz.allowed_phone_numbers || '').split(',').map(s => s.trim()).filter(Boolean);
   }
 
-  // Fetch Users
-  const rawUsers = await executeQuery(
-    'SELECT id, name, email, role, status, daily_token_limit, weekly_token_limit, updated_at, created_at FROM users WHERE business_id = ? ORDER BY CASE WHEN role = "owner" THEN 1 WHEN role = "admin" THEN 2 ELSE 3 END, id ASC',
-    [bId]
-  );
+  // Fetch Users (resilient to missing token limit columns before migration completes)
+  let rawUsers;
+  try {
+    rawUsers = await executeQuery(
+      'SELECT id, name, email, role, status, daily_token_limit, weekly_token_limit, updated_at, created_at FROM users WHERE business_id = ? ORDER BY CASE WHEN role = "owner" THEN 1 WHEN role = "admin" THEN 2 ELSE 3 END, id ASC',
+      [bId]
+    );
+  } catch (colErr) {
+    if (colErr?.code === 'ER_BAD_FIELD_ERROR') {
+      await ensureTokenQuotaSchema();
+      rawUsers = await executeQuery(
+        'SELECT id, name, email, role, status, updated_at, created_at FROM users WHERE business_id = ? ORDER BY CASE WHEN role = "owner" THEN 1 WHEN role = "admin" THEN 2 ELSE 3 END, id ASC',
+        [bId]
+      );
+    } else {
+      throw colErr;
+    }
+  }
   const tokenUsageMap = await getBulkUserTokenUsage((rawUsers || []).map(u => u.id));
   const users = (rawUsers || []).map(u => {
     const usage = tokenUsageMap.get(Number(u.id)) || { dailyUsed: 0, weeklyUsed: 0 };
@@ -2103,13 +2117,29 @@ export async function getPlatformUserDetail(userId) {
     };
   }
 
-  const rows = await executeQuery(`
-    SELECT u.id, u.business_id, u.name, u.email, u.role, u.is_email_verified, u.status, u.hidden_nav_items, u.daily_token_limit, u.weekly_token_limit, u.created_at, u.updated_at,
-           COALESCE(b.name, CASE WHEN u.role = 'superadmin' THEN 'Platform System' ELSE 'Unassigned' END) as company_name
-    FROM users u
-    LEFT JOIN businesses b ON u.business_id = b.id
-    WHERE u.id = ? LIMIT 1
-  `, [numId]);
+  let rows;
+  try {
+    rows = await executeQuery(`
+      SELECT u.id, u.business_id, u.name, u.email, u.role, u.is_email_verified, u.status, u.hidden_nav_items, u.daily_token_limit, u.weekly_token_limit, u.created_at, u.updated_at,
+             COALESCE(b.name, CASE WHEN u.role = 'superadmin' THEN 'Platform System' ELSE 'Unassigned' END) as company_name
+      FROM users u
+      LEFT JOIN businesses b ON u.business_id = b.id
+      WHERE u.id = ? LIMIT 1
+    `, [numId]);
+  } catch (colErr) {
+    if (colErr?.code === 'ER_BAD_FIELD_ERROR') {
+      await ensureTokenQuotaSchema();
+      rows = await executeQuery(`
+        SELECT u.id, u.business_id, u.name, u.email, u.role, u.is_email_verified, u.status, u.hidden_nav_items, u.created_at, u.updated_at,
+               COALESCE(b.name, CASE WHEN u.role = 'superadmin' THEN 'Platform System' ELSE 'Unassigned' END) as company_name
+        FROM users u
+        LEFT JOIN businesses b ON u.business_id = b.id
+        WHERE u.id = ? LIMIT 1
+      `, [numId]);
+    } else {
+      throw colErr;
+    }
+  }
 
   if (!rows || rows.length === 0) {
     const err = new Error('User not found');
