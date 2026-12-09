@@ -317,6 +317,24 @@ router.get('/platform-users', async (req, res, next) => {
   }
 });
 
+router.get('/platform-users/:id', async (req, res, next) => {
+  try {
+    const userDetail = await adminService.getPlatformUserDetail(req.params.id);
+    res.json({ success: true, data: userDetail });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/platform-users/:id/nav-access', async (req, res, next) => {
+  try {
+    const result = await adminService.updatePlatformUserNavAccess(req.params.id, req.body?.hiddenNavItems || []);
+    res.json({ success: true, message: 'User navbar & feature permissions saved', data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.patch('/platform-users/:id/status', async (req, res, next) => {
   try {
     const result = await adminService.updatePlatformUserStatus(req.params.id, req.body.status);

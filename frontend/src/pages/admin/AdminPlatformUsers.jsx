@@ -281,7 +281,16 @@ export default function AdminPlatformUsers() {
 
                     return (
                       <tr key={u.id}>
-                        <td className="text-dark fw-medium">{u.name}</td>
+                        <td className="text-dark fw-medium">
+                          <span
+                            style={{ cursor: 'pointer', color: '#0c4a3e' }}
+                            className="text-decoration-underline"
+                            onClick={() => navigate(`/admin/platform-users/${u.id}`)}
+                            title="Open User Detail & Navbar Access"
+                          >
+                            {u.name}
+                          </span>
+                        </td>
                         <td className="text-dark">{u.email}</td>
                         <td className="text-dark">{formatRoleLabel(u.role)}</td>
                         <td>
@@ -318,6 +327,14 @@ export default function AdminPlatformUsers() {
                             <span className="text-muted small">—</span>
                           ) : (
                             <div className="company-actions-wrap">
+                              <button
+                                type="button"
+                                className="company-action-icon-btn"
+                                onClick={() => navigate(`/admin/platform-users/${u.id}`)}
+                                title="User Detail & Navbar Feature Access"
+                              >
+                                <i className="bi bi-sliders"></i>
+                              </button>
                               <button
                                 type="button"
                                 className={`company-action-icon-btn ${isActive ? 'pause' : 'play'}`}

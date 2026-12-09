@@ -937,6 +937,7 @@ export async function checkConnection() {
       try { await p.execute(`ALTER TABLE ai_platform_settings ADD COLUMN models_json LONGTEXT NULL`); } catch (_) {}
       try { await p.execute(`ALTER TABLE ai_platform_settings ADD COLUMN max_embed_sites INT UNSIGNED NOT NULL DEFAULT 1`); } catch (_) {}
       try { await p.execute(`ALTER TABLE businesses ADD COLUMN max_embed_sites INT UNSIGNED NULL`); } catch (_) {}
+      try { await p.execute(`ALTER TABLE users ADD COLUMN hidden_nav_items LONGTEXT NULL`); } catch (_) {}
     } catch (_) { }
 
     // Ensure live Indian WhatsApp account has active encrypted access token matching its real WABA & Phone ID

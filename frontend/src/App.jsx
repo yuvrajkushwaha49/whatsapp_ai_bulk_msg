@@ -57,6 +57,7 @@ import AdminMetaMonitoring from './pages/admin/AdminMetaMonitoring';
 import AdminAccounts from './pages/admin/AdminAccounts';
 import AdminAiSupport from './pages/admin/AdminAiSupport';
 import AdminPlatformUsers from './pages/admin/AdminPlatformUsers';
+import AdminPlatformUserDetail from './pages/admin/AdminPlatformUserDetail';
 import AdminContactRequests from './pages/admin/AdminContactRequests';
 import AdminConfigurations from './pages/admin/AdminConfigurations';
 import AdminAiSettings from './pages/admin/AdminAiSettings';
@@ -446,6 +447,7 @@ export default function App() {
         <Route path="accounts" element={<AdminAccounts />} />
         <Route path="ai-support" element={<AdminAiSupport />} />
         <Route path="platform-users" element={<AdminPlatformUsers />} />
+        <Route path="platform-users/:id" element={<AdminPlatformUserDetail />} />
         <Route path="contact-requests" element={<AdminContactRequests />} />
         <Route path="settings" element={<AdminConfigurations />} />
         <Route path="settings/ai" element={<AdminAiSettings />} />

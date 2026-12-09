@@ -149,13 +149,24 @@ export async function login({ email, password, clientIp = 'unknown' }) {
   );
   const refreshToken = signRefreshToken({ userId: user.id });
 
+  let hiddenNavItems = [];
+  if (Array.isArray(user.hidden_nav_items)) {
+    hiddenNavItems = user.hidden_nav_items;
+  } else if (typeof user.hidden_nav_items === 'string' && user.hidden_nav_items.trim()) {
+    try {
+      const parsed = JSON.parse(user.hidden_nav_items);
+      if (Array.isArray(parsed)) hiddenNavItems = parsed;
+    } catch (_) {}
+  }
+
   return {
     user: {
       id: user.id,
       name: user.name,
       email: user.email,
       role: user.role,
-      business_id: user.business_id
+      business_id: user.business_id,
+      hidden_nav_items: hiddenNavItems
     },
     business,
     token,
@@ -164,10 +175,18 @@ export async function login({ email, password, clientIp = 'unknown' }) {
 }
 
 export async function getCurrentUser(userId) {
-  const users = await executeQuery(
-    'SELECT id, business_id, name, email, role, is_email_verified, status, created_at FROM users WHERE id = ? LIMIT 1',
-    [userId]
-  );
+  let users;
+  try {
+    users = await executeQuery(
+      'SELECT id, business_id, name, email, role, is_email_verified, status, hidden_nav_items, created_at FROM users WHERE id = ? LIMIT 1',
+      [userId]
+    );
+  } catch (_) {
+    users = await executeQuery(
+      'SELECT id, business_id, name, email, role, is_email_verified, status, created_at FROM users WHERE id = ? LIMIT 1',
+      [userId]
+    );
+  }
   if (!users || users.length === 0) {
     const error = new Error('User not found');
     error.statusCode = 404;
@@ -175,6 +194,16 @@ export async function getCurrentUser(userId) {
   }
 
   const user = users[0];
+  let hiddenNavItems = [];
+  if (Array.isArray(user.hidden_nav_items)) {
+    hiddenNavItems = user.hidden_nav_items;
+  } else if (typeof user.hidden_nav_items === 'string' && user.hidden_nav_items.trim()) {
+    try {
+      const parsed = JSON.parse(user.hidden_nav_items);
+      if (Array.isArray(parsed)) hiddenNavItems = parsed;
+    } catch (_) {}
+  }
+  user.hidden_nav_items = hiddenNavItems;
   let business = null;
   let subscription = null;
 

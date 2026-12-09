@@ -5,6 +5,7 @@ import api from '../services/api';
 import { getSocket, initSocket } from '../services/socket';
 import iconImg from '../assets/icon.png';
 import logoImg from '../utils/brandLogo';
+import { NAV_FEATURE_SECTIONS } from '../utils/navFeatures';
 import '../styles/newSidebar.css';
 
 export default function Sidebar({ isOpen, onClose, onToggle }) {
@@ -58,92 +59,18 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
     }
   };
 
-  // Dedicated routes & query states matching Owner Panel Sidebar reference
-  const navSections = [
-    {
-      heading: 'HOME',
-      items: [
-        { to: '/dashboard', label: 'Dashboard', icon: 'bi-house-door' }
-      ]
-    },
-    {
-      heading: 'WHATSAPP',
-      items: [
-        { to: '/whatsapp?tab=connect', label: 'Connect', icon: 'bi-link-45deg' },
-        { to: '/whatsapp', label: 'Connected Numbers', icon: 'bi-telephone' },
-        { to: '/settings?tab=profile', label: 'Business Profile', icon: 'bi-person-vcard' },
-        { to: '/templates', label: 'Templates', icon: 'bi-file-earmark-text' },
-        ...(canManageButtons ? [{ to: '/interactive-buttons', label: 'Interactive Buttons', icon: 'bi-grid' }] : []),
-        { to: '/whatsapp?tab=health', label: 'Health', icon: 'bi-heart' },
-        { to: '/whatsapp?tab=webhooks', label: 'Webhook Status', icon: 'bi-lightning-charge' }
-      ]
-    },
-    {
-      heading: 'INBOX',
-      items: [
-        {
-          to: '/inbox',
-          label: 'Inbox',
-          icon: 'bi-chat-dots',
-          badge: unreadCount > 0 ? (unreadCount > 99 ? '99+' : unreadCount) : null
-        }
-      ]
-    },
-    {
-      heading: 'LEADS',
-      items: [
-        { to: '/contacts?view=leads', label: 'Lead Manager', icon: 'bi-briefcase' }
-      ]
-    },
-    {
-      heading: 'AUTOMATION',
-      items: [
-        { to: '/ai-agents', label: 'AI Agent Builder', icon: 'bi-robot' },
-        { to: '/automations', label: 'Automations', icon: 'bi-diagram-3' },
-        { to: '/products', label: 'Product library', icon: 'bi-bag' }
-      ]
-    },
-    {
-      heading: 'CONTACTS',
-      items: [
-        { to: '/contacts', label: 'All Contacts', icon: 'bi-person' },
-        { to: '/imports', label: 'Import CSV', icon: 'bi-upload' },
-        { to: '/export', label: 'Export', icon: 'bi-download' },
-        { to: '/contacts/groups', label: 'Contact Groups', icon: 'bi-people' },
-        { to: '/tags', label: 'Tags', icon: 'bi-tag' }
-      ]
-    },
-    {
-      heading: 'ENGAGEMENT',
-      items: [
-        { to: '/campaigns', label: 'Campaigns', icon: 'bi-send' },
-        { to: '/broadcast', label: 'Broadcast', icon: 'bi-megaphone' },
-        { to: '/analytics', label: 'Analytics', icon: 'bi-graph-up' },
-        { to: '/activity-logs', label: 'Audit Logs', icon: 'bi-clock-history' }
-      ]
-    },
-    {
-      heading: 'REPORTS',
-      items: [
-        { to: '/campaign-reports', label: 'Campaign Report', icon: 'bi-send' },
-        { to: '/message-reports', label: 'Message Report', icon: 'bi-chat-left-text' },
-        { to: '/contact-reports', label: 'Contact Report', icon: 'bi-person-lines-fill' }
-      ]
-    },
-    {
-      heading: 'TEAM',
-      items: [
-        { to: '/team?role=lead', label: 'Team Leads', icon: 'bi-person' },
-        { to: '/team?role=agent', label: 'Members', icon: 'bi-people' }
-      ]
-    },
-    {
-      heading: 'BILLING',
-      items: [
-        { to: '/billing', label: 'Payments', icon: 'bi-wallet2' }
-      ]
-    }
-  ];
+  const hiddenNavSet = new Set(Array.isArray(user?.hidden_nav_items) ? user.hidden_nav_items : []);
+
+  const navSections = NAV_FEATURE_SECTIONS.map((sec) => ({
+    heading: sec.heading,
+    items: sec.items
+      .filter((item) => (!item.adminOnly || canManageButtons) && !hiddenNavSet.has(item.key))
+      .map((item) =>
+        item.key === 'inbox'
+          ? { ...item, badge: unreadCount > 0 ? (unreadCount > 99 ? '99+' : unreadCount) : null }
+          : item
+      )
+  })).filter((sec) => sec.items.length > 0);
 
   const currentFullPath = location.pathname + location.search;
 

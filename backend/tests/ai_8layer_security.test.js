@@ -71,6 +71,7 @@ import {
 } from '../src/modules/ai_platform/aiConfig.service.js';
 import { invokeModelAdapter } from '../src/modules/ai_platform/cacheRouter.service.js';
 import { setSuperAdminEmbedLimits } from '../src/modules/ai_platform/widgetEmbed.service.js';
+import { getPlatformUserDetail, updatePlatformUserNavAccess } from '../src/modules/admin/admin.service.js';
 
 let tenantAOwnerToken;
 let tenantBOwnerToken;
@@ -597,4 +598,15 @@ test('19. Website Embed Code works publicly and enforces Super Admin max_embed_s
     .send({ message: 'Hello from site 3' });
   assert.equal(s3.status, 403);
   assert.equal(s3.body.error.code, 'EMBED_SITE_LIMIT_REACHED');
+});
+
+test('20. Super Admin per-user navbar & feature visibility persists independently per user', async () => {
+  await updatePlatformUserNavAccess(tenantAUser.id, ['billing', 'ai_agent_builder']);
+  await updatePlatformUserNavAccess(tenantBUser.id, ['campaign_reports']);
+
+  const detailA = await getPlatformUserDetail(tenantAUser.id);
+  const detailB = await getPlatformUserDetail(tenantBUser.id);
+
+  assert.deepEqual(detailA.hidden_nav_items, ['billing', 'ai_agent_builder']);
+  assert.deepEqual(detailB.hidden_nav_items, ['campaign_reports']);
 });

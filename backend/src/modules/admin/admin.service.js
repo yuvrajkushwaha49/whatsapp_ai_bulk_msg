@@ -1946,6 +1946,19 @@ export async function updateTenantSubscription(businessId, { planId, status, cur
   return updated && updated.length > 0 ? updated[0] : null;
 }
 
+function parseHiddenNavItems(raw) {
+  if (Array.isArray(raw)) return raw.map(String);
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 export async function listPlatformUsers() {
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -1954,18 +1967,87 @@ export async function listPlatformUsers() {
       const biz = (store.businesses || []).find(b => Number(b.id) === Number(u.business_id));
       return {
         ...safe,
+        hidden_nav_items: parseHiddenNavItems(u.hidden_nav_items),
         company_name: biz?.name || (u.role === 'superadmin' ? 'Platform System' : 'Unassigned')
       };
     });
   }
 
-  return executeQuery(`
-    SELECT u.id, u.business_id, u.name, u.email, u.role, u.is_email_verified, u.status, u.created_at, u.updated_at,
+  const rows = await executeQuery(`
+    SELECT u.id, u.business_id, u.name, u.email, u.role, u.is_email_verified, u.status, u.hidden_nav_items, u.created_at, u.updated_at,
            COALESCE(b.name, CASE WHEN u.role = 'superadmin' THEN 'Platform System' ELSE 'Unassigned' END) as company_name
     FROM users u
     LEFT JOIN businesses b ON u.business_id = b.id
     ORDER BY u.created_at DESC
   `);
+  return (rows || []).map((r) => ({ ...r, hidden_nav_items: parseHiddenNavItems(r.hidden_nav_items) }));
+}
+
+export async function getPlatformUserDetail(userId) {
+  const numId = Number(userId);
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const u = (store.users || []).find(item => Number(item.id) === numId);
+    if (!u) {
+      const err = new Error('User not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    const { password_hash, ...safe } = u;
+    const biz = (store.businesses || []).find(b => Number(b.id) === Number(u.business_id));
+    return {
+      ...safe,
+      hidden_nav_items: parseHiddenNavItems(u.hidden_nav_items),
+      company_name: biz?.name || (u.role === 'superadmin' ? 'Platform System' : 'Unassigned')
+    };
+  }
+
+  const rows = await executeQuery(`
+    SELECT u.id, u.business_id, u.name, u.email, u.role, u.is_email_verified, u.status, u.hidden_nav_items, u.created_at, u.updated_at,
+           COALESCE(b.name, CASE WHEN u.role = 'superadmin' THEN 'Platform System' ELSE 'Unassigned' END) as company_name
+    FROM users u
+    LEFT JOIN businesses b ON u.business_id = b.id
+    WHERE u.id = ? LIMIT 1
+  `, [numId]);
+
+  if (!rows || rows.length === 0) {
+    const err = new Error('User not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  return { ...rows[0], hidden_nav_items: parseHiddenNavItems(rows[0].hidden_nav_items) };
+}
+
+export async function updatePlatformUserNavAccess(userId, hiddenNavItems = []) {
+  const numId = Number(userId);
+  const cleanHidden = Array.from(new Set((Array.isArray(hiddenNavItems) ? hiddenNavItems : []).map((s) => String(s).trim()).filter(Boolean)));
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const u = (store.users || []).find(item => Number(item.id) === numId);
+    if (!u) {
+      const err = new Error('User not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    u.hidden_nav_items = cleanHidden;
+    u.updated_at = new Date();
+    saveMemoryStore();
+    return { id: numId, hidden_nav_items: cleanHidden };
+  }
+
+  const rows = await executeQuery('SELECT id FROM users WHERE id = ? LIMIT 1', [numId]);
+  if (!rows || rows.length === 0) {
+    const err = new Error('User not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  await executeQuery('UPDATE users SET hidden_nav_items = ?, updated_at = NOW() WHERE id = ?', [
+    JSON.stringify(cleanHidden),
+    numId
+  ]);
+  return { id: numId, hidden_nav_items: cleanHidden };
 }
 
 export async function updatePlatformUserStatus(userId, status) {
@@ -2663,6 +2745,8 @@ export default {
   deleteSubscriptionPlan,
   updateTenantSubscription,
   listPlatformUsers,
+  getPlatformUserDetail,
+  updatePlatformUserNavAccess,
   updatePlatformUserStatus,
   deletePlatformUser,
   createContactRequest,
