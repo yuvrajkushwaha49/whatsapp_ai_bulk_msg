@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
+import '../styles/aiAgentBuilder.css';
 
 const DEFAULT_INSTRUCTIONS = {
   agentIdentity: 'Workians AI Assistant',
@@ -21,6 +22,7 @@ export default function AiAgentBuilder() {
   const onToggleSidebar = outletContext?.onToggleSidebar;
 
   const [agents, setAgents] = useState([]);
+  const [agentSearch, setAgentSearch] = useState('');
   const [tools, setTools] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [selectedBundle, setSelectedBundle] = useState(null);
@@ -29,7 +31,6 @@ export default function AiAgentBuilder() {
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState(null);
 
-  // Create Agent modal/panel state
   const [showCreate, setShowCreate] = useState(false);
   const [websiteUrlInput, setWebsiteUrlInput] = useState('');
   const [websiteChannel, setWebsiteChannel] = useState('web_widget');
@@ -44,7 +45,6 @@ export default function AiAgentBuilder() {
     language: DEFAULT_INSTRUCTIONS.language
   });
 
-  // Prompt Editor state
   const [promptForm, setPromptForm] = useState({
     ...DEFAULT_INSTRUCTIONS,
     businessRulesText: DEFAULT_INSTRUCTIONS.businessRules.join('\n'),
@@ -53,7 +53,6 @@ export default function AiAgentBuilder() {
   });
   const [promptHistory, setPromptHistory] = useState([]);
 
-  // RAG Knowledge state
   const [knowledgeForm, setKnowledgeForm] = useState({
     title: '',
     sourceType: 'document',
@@ -64,18 +63,19 @@ export default function AiAgentBuilder() {
   const [ragQuery, setRagQuery] = useState('');
   const [ragResults, setRagResults] = useState([]);
 
-  // Sandbox Chat state
   const [chatChannel, setChatChannel] = useState('dashboard');
   const [chatMessage, setChatMessage] = useState('');
   const [chatLog, setChatLog] = useState([]);
 
-  // Tool & OAuth state
-  const [toolForm, setToolForm] = useState({ toolName: 'capture_lead', inputJson: '{"name":"Test Lead","phone":"+919876543210"}', confirmed: false });
+  const [toolForm, setToolForm] = useState({
+    toolName: 'capture_lead',
+    inputJson: '{"name":"Test Lead","phone":"+919876543210"}',
+    confirmed: false
+  });
   const [toolResult, setToolResult] = useState(null);
   const [oauthTokens, setOauthTokens] = useState([]);
   const [oauthForm, setOauthForm] = useState({ provider: 'google_calendar', accessToken: '', scopes: 'calendar.readonly' });
 
-  // Evaluations & Observability state
   const [evalReports, setEvalReports] = useState([]);
   const [observability, setObservability] = useState(null);
   const [aiConfig, setAiConfig] = useState(null);
@@ -429,58 +429,104 @@ export default function AiAgentBuilder() {
     });
   };
 
+  const filteredAgents = agents.filter((a) =>
+    !agentSearch.trim() || String(a.name || '').toLowerCase().includes(agentSearch.trim().toLowerCase())
+  );
+  const publishedCount = agents.filter((a) => a.status === 'published').length;
+
   return (
     <div>
       <AiwavoHeader
-        title="Universal AI Agent Builder"
-        subtitle="8-Layer Enterprise AI Security, RAG Knowledge, Controlled Tools & Automated Evaluations"
+        title="AI Agent Builder"
+        subtitle="Build & deploy enterprise 8-layer WhatsApp & Web AI chatbots in 1 click"
         onToggleSidebar={onToggleSidebar}
       />
 
-      <div className="p-4">
+      <div className="p-4 ai-builder-page">
         {banner && (
-          <div className={`alert alert-${banner.type} d-flex justify-content-between align-items-center`} role="alert">
+          <div className={`alert alert-${banner.type} d-flex justify-content-between align-items-center rounded-3`} role="alert">
             <span>{banner.text}</span>
             <button type="button" className="btn-close" onClick={() => setBanner(null)}></button>
           </div>
         )}
 
-        {/* 1-Click Website-to-Chatbot Builder */}
-        <div className="cf-card mb-4 border-success">
-          <div className="cf-card-body">
-            {aiConfig && (
-              <div className="d-flex flex-wrap justify-content-between align-items-center mb-2 pb-2 border-bottom small">
-                <span>
-                  <i className="bi bi-cpu text-success me-1"></i>
-                  Active AI Engine: <strong className="text-capitalize">{aiConfig.activeProvider}</strong>{' '}
-                  (<code>{aiConfig.toolModel}</code> / <code>{aiConfig.lightModel}</code>)
-                </span>
-                <span
-                  className={`badge ${
-                    aiConfig.aiEnabled === false
-                      ? 'bg-danger'
-                      : aiConfig.mode === 'live'
-                      ? 'bg-success'
-                      : 'bg-warning text-dark'
-                  }`}
-                >
-                  {aiConfig.aiEnabled === false
-                    ? 'AI DISABLED BY SUPER ADMIN'
-                    : aiConfig.mode === 'live'
-                    ? 'LIVE API'
-                    : 'OFFLINE GROUNDED (Set Key in Super Admin)'}
-                </span>
+        {/* AiSensy Pastel KPI Summary Strip */}
+        <div className="ai-kpi-grid">
+          <div className="ai-kpi-card kpi-purple">
+            <div className="ai-kpi-icon"><i className="bi bi-robot"></i></div>
+            <div>
+              <div className="ai-kpi-value">{agents.length}</div>
+              <div className="ai-kpi-label">Total AI Agents</div>
+            </div>
+          </div>
+          <div className="ai-kpi-card kpi-green">
+            <div className="ai-kpi-icon"><i className="bi bi-shield-check"></i></div>
+            <div>
+              <div className="ai-kpi-value">{publishedCount}</div>
+              <div className="ai-kpi-label">Published Live</div>
+            </div>
+          </div>
+          <div className="ai-kpi-card kpi-blue">
+            <div className="ai-kpi-icon"><i className="bi bi-cpu"></i></div>
+            <div>
+              <div className="ai-kpi-value text-capitalize" style={{ fontSize: '1.05rem' }}>
+                {aiConfig?.activeProvider || 'Gemini'}
               </div>
+              <div className="ai-kpi-label">
+                {aiConfig?.aiEnabled === false
+                  ? 'Disabled by Admin'
+                  : aiConfig?.mode === 'live'
+                  ? `Live · ${aiConfig.toolModel}`
+                  : 'Offline Grounded'}
+              </div>
+            </div>
+          </div>
+          <div className="ai-kpi-card kpi-teal">
+            <div className="ai-kpi-icon"><i className="bi bi-lightning-charge"></i></div>
+            <div>
+              <div className="ai-kpi-value">{observability?.totalExecutions ?? 0}</div>
+              <div className="ai-kpi-label">Total Chats & Traces</div>
+            </div>
+          </div>
+        </div>
+
+        {/* 1-Click Website-to-Chatbot Hero Card */}
+        <div className="ai-hero-card">
+          <div className="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+            <div className="d-flex align-items-center gap-2">
+              <span className="badge rounded-pill bg-success-subtle text-success px-3 py-2">
+                <i className="bi bi-stars me-1"></i>1-Click Website Chatbot
+              </span>
+              <span className="small text-muted">Paste any website URL to auto-train RAG & launch your AI agent</span>
+            </div>
+            {aiConfig && (
+              <span
+                className={`badge rounded-pill px-3 py-2 ${
+                  aiConfig.aiEnabled === false
+                    ? 'bg-danger'
+                    : aiConfig.mode === 'live'
+                    ? 'bg-success'
+                    : 'bg-warning text-dark'
+                }`}
+              >
+                {aiConfig.aiEnabled === false
+                  ? 'AI DISABLED BY SUPER ADMIN'
+                  : aiConfig.mode === 'live'
+                  ? `LIVE · ${aiConfig.activeProvider?.toUpperCase()} (${aiConfig.toolModel})`
+                  : 'OFFLINE GROUNDED'}
+              </span>
             )}
-            <form onSubmit={handleCreateFromWebsite} className="row g-2 align-items-end">
-              <div className="col-12 col-md-6">
-                <label className="form-label fw-bold small mb-1">
-                  <i className="bi bi-globe2 text-success me-1"></i>
-                  1-Click Website Chatbot Builder — Bas Website URL Dalein
-                </label>
+          </div>
+
+          <form onSubmit={handleCreateFromWebsite} className="row g-2 align-items-center mt-1">
+            <div className="col-12 col-md-7">
+              <div className="input-group">
+                <span className="input-group-text bg-white border-end-0 text-success">
+                  <i className="bi bi-globe2"></i>
+                </span>
                 <input
                   type="text"
-                  className="form-control"
+                  className="form-control border-start-0"
                   placeholder="https://yourwebsite.com"
                   value={websiteUrlInput}
                   onChange={(e) => setWebsiteUrlInput(e.target.value)}
@@ -488,49 +534,61 @@ export default function AiAgentBuilder() {
                   required
                 />
               </div>
-              <div className="col-6 col-md-3">
-                <label className="form-label small fw-semibold mb-1">Channel</label>
-                <select
-                  className="form-select"
-                  value={websiteChannel}
-                  onChange={(e) => setWebsiteChannel(e.target.value)}
-                  disabled={creatingFromSite}
-                >
-                  <option value="web_widget">Website Widget</option>
-                  <option value="whatsapp">WhatsApp</option>
-                  <option value="dashboard">Dashboard</option>
-                </select>
-              </div>
-              <div className="col-6 col-md-3">
-                <button type="submit" className="btn btn-success w-100" disabled={creatingFromSite}>
-                  <i className="bi bi-magic me-1"></i>
-                  {creatingFromSite ? 'Creating Chatbot...' : 'Create Chatbot'}
-                </button>
-              </div>
-            </form>
-          </div>
+            </div>
+            <div className="col-6 col-md-2">
+              <select
+                className="form-select"
+                value={websiteChannel}
+                onChange={(e) => setWebsiteChannel(e.target.value)}
+                disabled={creatingFromSite}
+              >
+                <option value="web_widget">Web Widget</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="dashboard">Dashboard</option>
+              </select>
+            </div>
+            <div className="col-6 col-md-3">
+              <button type="submit" className="btn ai-btn-emerald w-100" disabled={creatingFromSite}>
+                <i className="bi bi-magic me-1"></i>
+                {creatingFromSite ? 'Building Bot...' : 'Create Chatbot'}
+              </button>
+            </div>
+          </form>
         </div>
 
+        {/* Main 2-Column Workspace */}
         <div className="row g-4">
-          {/* Left Column: Agents List & Create */}
+          {/* Left Column: Agents Directory */}
           <div className="col-12 col-lg-4">
-            <div className="cf-card mb-4">
-              <div className="cf-card-header d-flex justify-content-between align-items-center">
-                <h6 className="mb-0 fw-bold">
-                  <i className="bi bi-robot me-2 text-success"></i>AI Agents
-                </h6>
+            <div className="ai-surface-card">
+              <div className="ai-surface-header">
+                <h6 className="mb-0 fw-bold">Your AI Agents</h6>
                 <button
                   type="button"
-                  className="btn btn-sm btn-success"
+                  className="btn btn-sm ai-btn-emerald"
                   onClick={() => setShowCreate((v) => !v)}
                 >
                   <i className={`bi ${showCreate ? 'bi-x-lg' : 'bi-plus-lg'} me-1`}></i>
-                  {showCreate ? 'Close' : 'Create Agent'}
+                  {showCreate ? 'Close' : 'New Agent'}
                 </button>
               </div>
-              <div className="cf-card-body">
+
+              <div className="p-3">
+                <div className="input-group input-group-sm mb-3">
+                  <span className="input-group-text bg-white border-end-0 text-muted">
+                    <i className="bi bi-search"></i>
+                  </span>
+                  <input
+                    type="text"
+                    className="form-control border-start-0"
+                    placeholder="Search agents..."
+                    value={agentSearch}
+                    onChange={(e) => setAgentSearch(e.target.value)}
+                  />
+                </div>
+
                 {showCreate && (
-                  <form onSubmit={handleCreateAgent} className="border rounded p-3 mb-3 bg-light">
+                  <form onSubmit={handleCreateAgent} className="border rounded-3 p-3 mb-3 bg-light">
                     <div className="mb-2">
                       <label className="form-label small fw-semibold">Agent Name *</label>
                       <input
@@ -543,7 +601,7 @@ export default function AiAgentBuilder() {
                       />
                     </div>
                     <div className="mb-2">
-                      <label className="form-label small fw-semibold">Deployment Channel</label>
+                      <label className="form-label small fw-semibold">Channel</label>
                       <select
                         className="form-select form-select-sm"
                         value={createForm.channel}
@@ -580,7 +638,7 @@ export default function AiAgentBuilder() {
                         ))}
                       </div>
                     </div>
-                    <button type="submit" className="btn btn-sm btn-success w-100 mt-2" disabled={busy}>
+                    <button type="submit" className="btn btn-sm ai-btn-emerald w-100 mt-2" disabled={busy}>
                       {busy ? 'Creating...' : 'Create AI Agent'}
                     </button>
                   </form>
@@ -588,36 +646,35 @@ export default function AiAgentBuilder() {
 
                 {loading ? (
                   <div className="text-center py-4 text-muted small">Loading agents...</div>
-                ) : agents.length === 0 ? (
+                ) : filteredAgents.length === 0 ? (
                   <div className="text-center py-4 text-muted small">
-                    No AI agents yet. Click <strong>Create Agent</strong> to build your first 8-layer agent.
+                    No AI agents found. Paste a website URL above or click <strong>New Agent</strong>.
                   </div>
                 ) : (
-                  <div className="list-group list-group-flush">
-                    {agents.map((ag) => (
+                  <div>
+                    {filteredAgents.map((ag) => (
                       <button
                         key={ag.id}
                         type="button"
                         onClick={() => setSelectedId(ag.id)}
-                        className={`list-group-item list-group-item-action d-flex justify-content-between align-items-start ${
-                          Number(selectedId) === Number(ag.id) ? 'active bg-success border-success text-white' : ''
-                        }`}
+                        className={`ai-agent-item ${Number(selectedId) === Number(ag.id) ? 'active' : ''}`}
                       >
-                        <div>
-                          <div className="fw-semibold">{ag.name}</div>
-                          <div className="small opacity-75">
-                            Channel: {ag.channel} · v{ag.active_prompt_version || 1}
+                        <div className="d-flex justify-content-between align-items-start gap-2">
+                          <div>
+                            <div className="fw-semibold text-dark">{ag.name}</div>
+                            <div className="small text-muted mt-1">
+                              <span className="badge bg-light text-dark border me-1">{ag.channel}</span>
+                              v{ag.active_prompt_version || 1}
+                            </div>
                           </div>
+                          <span
+                            className={`badge rounded-pill ${
+                              ag.status === 'published' ? 'bg-success' : 'bg-warning text-dark'
+                            }`}
+                          >
+                            {ag.status || 'draft'}
+                          </span>
                         </div>
-                        <span
-                          className={`badge ${
-                            ag.status === 'published'
-                              ? 'bg-light text-success'
-                              : 'bg-warning text-dark'
-                          }`}
-                        >
-                          {ag.status || 'draft'}
-                        </span>
                       </button>
                     ))}
                   </div>
@@ -626,28 +683,26 @@ export default function AiAgentBuilder() {
             </div>
           </div>
 
-          {/* Right Column: Agent Workspace */}
+          {/* Right Column: Agent Studio */}
           <div className="col-12 col-lg-8">
             {!selectedBundle ? (
-              <div className="cf-card">
-                <div className="cf-card-body text-center py-5 text-muted">
-                  <i className="bi bi-shield-lock fs-1 d-block mb-2 text-success"></i>
-                  Select or create an AI Agent to configure prompts, RAG knowledge, tools, guardrails, and evaluations.
-                </div>
+              <div className="ai-surface-card p-5 text-center text-muted">
+                <i className="bi bi-robot fs-1 d-block mb-2 text-success"></i>
+                Select or create an AI Agent to configure prompts, RAG knowledge, live sandbox chat, tools, and evaluations.
               </div>
             ) : (
-              <div className="cf-card">
-                <div className="cf-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div className="ai-surface-card">
+                <div className="ai-surface-header">
                   <div>
                     <h5 className="mb-0 fw-bold">{selectedBundle.agent.name}</h5>
                     <small className="text-muted">
-                      ID #{selectedBundle.agent.id} · Prompt v{selectedBundle.agent.active_prompt_version || 1} · Status:{' '}
-                      <strong>{selectedBundle.agent.status}</strong>
+                      Agent #{selectedBundle.agent.id} · Prompt v{selectedBundle.agent.active_prompt_version || 1} ·{' '}
+                      <span className="text-capitalize fw-semibold">{selectedBundle.agent.status}</span>
                     </small>
                   </div>
                   <button
                     type="button"
-                    className="btn btn-sm btn-success"
+                    className="btn btn-sm ai-btn-emerald px-3"
                     onClick={handlePublishAgent}
                     disabled={busy}
                   >
@@ -656,26 +711,27 @@ export default function AiAgentBuilder() {
                   </button>
                 </div>
 
-                <div className="border-bottom px-3 pt-2 d-flex flex-wrap gap-2">
+                <div className="ai-pill-tabs">
                   {[
-                    { id: 'prompts', label: 'Prompts (L2)' },
-                    { id: 'rag', label: 'RAG Knowledge (L3)' },
-                    { id: 'chat', label: 'Sandbox Chat (L6/L7)' },
-                    { id: 'tools', label: 'Tools & OAuth (L4/L5)' },
-                    { id: 'obs', label: 'Evals & Telemetry (L8)' }
+                    { id: 'prompts', label: 'Prompts (L2)', icon: 'bi-sliders' },
+                    { id: 'rag', label: 'RAG Knowledge (L3)', icon: 'bi-database' },
+                    { id: 'chat', label: 'Live Sandbox (L6/L7)', icon: 'bi-chat-dots' },
+                    { id: 'tools', label: 'Tools & OAuth (L4/L5)', icon: 'bi-wrench' },
+                    { id: 'obs', label: 'Evals & Logs (L8)', icon: 'bi-activity' }
                   ].map((tab) => (
                     <button
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
-                      className={`btn btn-sm mb-2 ${activeTab === tab.id ? 'btn-success' : 'btn-outline-secondary'}`}
+                      className={`ai-pill-tab ${activeTab === tab.id ? 'active' : ''}`}
                     >
+                      <i className={`bi ${tab.icon} me-1`}></i>
                       {tab.label}
                     </button>
                   ))}
                 </div>
 
-                <div className="cf-card-body">
+                <div className="p-4">
                   {activeTab === 'prompts' && (
                     <form onSubmit={handleSavePrompt}>
                       <div className="row g-3">
@@ -755,8 +811,8 @@ export default function AiAgentBuilder() {
                         </div>
                       </div>
                       <div className="mt-3 d-flex justify-content-between align-items-center">
-                        <small className="text-muted">Versions saved: {promptHistory.length}</small>
-                        <button type="submit" className="btn btn-sm btn-success" disabled={busy}>
+                        <small className="text-muted">Published prompt versions: {promptHistory.length}</small>
+                        <button type="submit" className="btn btn-sm ai-btn-emerald px-3" disabled={busy}>
                           Save Prompt Version
                         </button>
                       </div>
@@ -765,7 +821,7 @@ export default function AiAgentBuilder() {
 
                   {activeTab === 'rag' && (
                     <div>
-                      <form onSubmit={handleIngestKnowledge} className="border rounded p-3 mb-3 bg-light">
+                      <form onSubmit={handleIngestKnowledge} className="border rounded-3 p-3 mb-3 bg-light">
                         <h6 className="fw-bold small mb-2">Add Knowledge Source</h6>
                         <div className="row g-2">
                           <div className="col-md-5">
@@ -816,7 +872,7 @@ export default function AiAgentBuilder() {
                               />
                               <span className="form-check-label">Private (internal team only)</span>
                             </label>
-                            <button type="submit" className="btn btn-sm btn-success" disabled={busy}>
+                            <button type="submit" className="btn btn-sm ai-btn-emerald" disabled={busy}>
                               Index Knowledge
                             </button>
                           </div>
@@ -837,8 +893,8 @@ export default function AiAgentBuilder() {
                         <div className="mb-3">
                           <div className="small fw-semibold mb-1">Retrieved Chunks:</div>
                           {ragResults.map((c, idx) => (
-                            <div key={idx} className="border rounded p-2 mb-1 small bg-white">
-                              <span className="badge bg-success me-2">Score: {Number(c.score || 0).toFixed(3)}</span>
+                            <div key={idx} className="border rounded-3 p-2 mb-1 small bg-white">
+                              <span className="badge bg-success me-2">Score: {Number(c.score ?? c.confidence ?? 0).toFixed(3)}</span>
                               {c.content}
                             </div>
                           ))}
@@ -849,7 +905,7 @@ export default function AiAgentBuilder() {
                         Indexed Sources ({(selectedBundle.knowledgeSources || []).length})
                       </div>
                       {(selectedBundle.knowledgeSources || []).map((src) => (
-                        <div key={src.id} className="d-flex justify-content-between align-items-center border rounded p-2 mb-2 small">
+                        <div key={src.id} className="d-flex justify-content-between align-items-center border rounded-3 p-2 mb-2 small">
                           <div>
                             <strong>{src.title}</strong> ({src.source_type}) {src.is_private ? '🔒' : ''}
                           </div>
@@ -866,56 +922,54 @@ export default function AiAgentBuilder() {
                   )}
 
                   {activeTab === 'chat' && (
-                    <div>
-                      <div className="d-flex justify-content-between align-items-center mb-2">
-                        <span className="small fw-semibold">8-Layer Gateway Sandbox</span>
+                    <div className="ai-sandbox-shell">
+                      <div className="ai-sandbox-topbar">
+                        <div className="d-flex align-items-center gap-2">
+                          <i className="bi bi-whatsapp fs-5"></i>
+                          <div>
+                            <div className="fw-semibold small">{selectedBundle.agent.name}</div>
+                            <div style={{ fontSize: 11, opacity: 0.85 }}>8-Layer Secure AI Sandbox</div>
+                          </div>
+                        </div>
                         <select
                           className="form-select form-select-sm w-auto"
                           value={chatChannel}
                           onChange={(e) => setChatChannel(e.target.value)}
                         >
                           <option value="dashboard">Dashboard (Employee RBAC)</option>
-                          <option value="web_widget">Website Widget (Public Service)</option>
-                          <option value="whatsapp_customer">WhatsApp Customer (Public Service)</option>
+                          <option value="web_widget">Website Widget (Public)</option>
+                          <option value="whatsapp_customer">WhatsApp Customer (Public)</option>
                         </select>
                       </div>
-                      <div className="border rounded p-3 mb-3 bg-light" style={{ minHeight: 220, maxHeight: 340, overflowY: 'auto' }}>
+
+                      <div className="ai-sandbox-messages">
                         {chatLog.length === 0 ? (
-                          <div className="text-muted small text-center mt-5">
-                            Send a message to test RAG grounding, prompt injection guardrails, model routing & cache.
+                          <div className="text-muted small text-center my-auto bg-white rounded-3 p-3 mx-auto shadow-sm">
+                            Send a message below to test live AI replies, RAG grounding, prompt injection guardrails, and cache hits.
                           </div>
                         ) : (
                           chatLog.map((m, i) => (
-                            <div key={i} className={`mb-2 ${m.role === 'user' ? 'text-end' : 'text-start'}`}>
-                              <div
-                                className={`d-inline-block rounded px-3 py-2 small ${
-                                  m.role === 'user'
-                                    ? 'bg-success text-white'
-                                    : m.role === 'error'
-                                    ? 'bg-danger text-white'
-                                    : 'bg-white border'
-                                }`}
-                              >
-                                <div>{m.text}</div>
-                                {m.meta && (m.meta.model || m.meta.cacheHit !== undefined) && (
-                                  <div className="text-muted mt-1" style={{ fontSize: 11 }}>
-                                    Model: {m.meta.model || 'n/a'} · Cache: {m.meta.cacheHit ? 'HIT' : 'MISS'} · Latency: {m.meta.latencyMs ?? 0}ms
-                                  </div>
-                                )}
-                              </div>
+                            <div key={i} className={`ai-chat-bubble ${m.role}`}>
+                              <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
+                              {m.meta && (m.meta.model || m.meta.cacheHit !== undefined) && (
+                                <div className="text-muted mt-1" style={{ fontSize: 11 }}>
+                                  Model: {m.meta.model || 'n/a'} · Cache: {m.meta.cacheHit ? 'HIT' : 'MISS'} · Latency: {m.meta.latencyMs ?? 0}ms
+                                </div>
+                              )}
                             </div>
                           ))
                         )}
                       </div>
-                      <form onSubmit={handleSendChat} className="input-group input-group-sm">
+
+                      <form onSubmit={handleSendChat} className="p-2 bg-light border-top d-flex gap-2">
                         <input
-                          className="form-control"
-                          placeholder="Ask a question or test prompt injection..."
+                          className="form-control form-control-sm rounded-pill px-3"
+                          placeholder="Type a message or test prompt injection..."
                           value={chatMessage}
                           onChange={(e) => setChatMessage(e.target.value)}
                         />
-                        <button type="submit" className="btn btn-success" disabled={busy}>
-                          Send
+                        <button type="submit" className="btn btn-sm ai-btn-emerald rounded-pill px-3" disabled={busy}>
+                          <i className="bi bi-send-fill"></i>
                         </button>
                       </form>
                     </div>
@@ -925,7 +979,7 @@ export default function AiAgentBuilder() {
                     <div className="row g-3">
                       <div className="col-md-6">
                         <h6 className="fw-bold small">Controlled Tool Runner (Layer 4 & 5)</h6>
-                        <form onSubmit={handleExecuteTool} className="border rounded p-3 bg-light">
+                        <form onSubmit={handleExecuteTool} className="border rounded-3 p-3 bg-light">
                           <div className="mb-2">
                             <label className="form-label small">Tool</label>
                             <select
@@ -958,12 +1012,12 @@ export default function AiAgentBuilder() {
                             />
                             <span className="form-check-label">Explicit Confirmation (for sensitive actions)</span>
                           </label>
-                          <button type="submit" className="btn btn-sm btn-success w-100" disabled={busy}>
+                          <button type="submit" className="btn btn-sm ai-btn-emerald w-100" disabled={busy}>
                             Execute Tool
                           </button>
                         </form>
                         {toolResult && (
-                          <pre className="mt-2 p-2 border rounded bg-white small" style={{ maxHeight: 160, overflow: 'auto' }}>
+                          <pre className="mt-2 p-2 border rounded-3 bg-white small" style={{ maxHeight: 160, overflow: 'auto' }}>
                             {JSON.stringify(toolResult, null, 2)}
                           </pre>
                         )}
@@ -971,7 +1025,7 @@ export default function AiAgentBuilder() {
 
                       <div className="col-md-6">
                         <h6 className="fw-bold small">User OAuth Vault (Encrypted at Rest)</h6>
-                        <form onSubmit={handleStoreOAuth} className="border rounded p-3 bg-light mb-2">
+                        <form onSubmit={handleStoreOAuth} className="border rounded-3 p-3 bg-light mb-2">
                           <input
                             className="form-control form-control-sm mb-2"
                             placeholder="Provider (e.g. google_calendar)"
@@ -990,7 +1044,7 @@ export default function AiAgentBuilder() {
                           </button>
                         </form>
                         {oauthTokens.map((tok) => (
-                          <div key={tok.provider} className="d-flex justify-content-between align-items-center border rounded p-2 mb-1 small">
+                          <div key={tok.provider} className="d-flex justify-content-between align-items-center border rounded-3 p-2 mb-1 small">
                             <span>
                               <strong>{tok.provider}</strong> ({tok.status})
                             </span>
@@ -1011,7 +1065,7 @@ export default function AiAgentBuilder() {
                     <div>
                       <div className="d-flex justify-content-between align-items-center mb-3">
                         <h6 className="fw-bold mb-0 small">Security Evaluations & Observability</h6>
-                        <button type="button" className="btn btn-sm btn-success" onClick={handleRunEvaluations} disabled={busy}>
+                        <button type="button" className="btn btn-sm ai-btn-emerald" onClick={handleRunEvaluations} disabled={busy}>
                           Run Evaluation Suite
                         </button>
                       </div>
@@ -1019,19 +1073,19 @@ export default function AiAgentBuilder() {
                       {observability && (
                         <div className="row g-2 mb-3">
                           <div className="col-4">
-                            <div className="border rounded p-2 text-center bg-light">
+                            <div className="border rounded-3 p-2 text-center bg-light">
                               <div className="fw-bold fs-5">{observability.totalExecutions ?? 0}</div>
                               <div className="small text-muted">Total Traces</div>
                             </div>
                           </div>
                           <div className="col-4">
-                            <div className="border rounded p-2 text-center bg-light">
+                            <div className="border rounded-3 p-2 text-center bg-light">
                               <div className="fw-bold fs-5">{observability.cacheHits ?? 0}</div>
                               <div className="small text-muted">Cache Hits</div>
                             </div>
                           </div>
                           <div className="col-4">
-                            <div className="border rounded p-2 text-center bg-light">
+                            <div className="border rounded-3 p-2 text-center bg-light">
                               <div className="fw-bold fs-5">{observability.blockedRequests ?? 0}</div>
                               <div className="small text-muted">Guardrail Blocks</div>
                             </div>
@@ -1041,7 +1095,7 @@ export default function AiAgentBuilder() {
 
                       <div className="small fw-semibold mb-2">Evaluation Reports ({evalReports.length})</div>
                       {evalReports.map((rep) => (
-                        <div key={rep.id} className="border rounded p-2 mb-2 small d-flex justify-content-between">
+                        <div key={rep.id} className="border rounded-3 p-2 mb-2 small d-flex justify-content-between">
                           <span>
                             Trigger: <strong>{rep.trigger_reason}</strong> · Score: <strong>{rep.score}%</strong>
                           </span>
