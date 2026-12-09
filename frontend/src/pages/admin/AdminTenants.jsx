@@ -441,10 +441,7 @@ export default function AdminTenants() {
                 <tr>
                   <th style={{ width: '64px' }}>Logo</th>
                   <th>Company Name</th>
-                  <th>Email</th>
                   <th>Phone</th>
-                  <th>GST Number</th>
-                  <th>Website</th>
                   <th>Email Verification</th>
                   <th>Status</th>
                   <th>Last Activity</th>
@@ -455,28 +452,24 @@ export default function AdminTenants() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="11" className="text-center py-5">
+                    <td colSpan="8" className="text-center py-5">
                       <div className="spinner-border text-success" role="status"></div>
                     </td>
                   </tr>
                 ) : paginatedBusinesses.length === 0 ? (
                   <tr>
-                    <td colSpan="11" className="text-center py-5 text-muted">
+                    <td colSpan="8" className="text-center py-5 text-muted">
                       No companies found matching your filters.
                     </td>
                   </tr>
                 ) : (
                   paginatedBusinesses.map(b => {
-                    const emailDisplay = b.email || b.owner_email || '—';
                     const isVerified = b.email_verified !== 0 && b.email_verified !== false;
                     const activityActive = isRecentlyActive(b);
                     const lastActDate = b.last_activity_at || b.updated_at || b.created_at;
                     const statusLower = (b.status || 'active').toLowerCase();
                     const statusLabel = statusLower.charAt(0).toUpperCase() + statusLower.slice(1);
                     const statusColor = statusLower === 'active' ? 'green' : statusLower === 'pending' ? 'amber' : 'red';
-                    const websiteHref = b.website
-                      ? (/^https?:\/\//i.test(b.website) ? b.website : `https://${b.website}`)
-                      : '';
 
                     return (
                       <tr key={b.id}>
@@ -505,25 +498,7 @@ export default function AdminTenants() {
                           </span>
                         </td>
 
-                        <td>{emailDisplay}</td>
-
                         <td className="text-nowrap">{b.phone || '—'}</td>
-
-                        <td className="font-monospace text-nowrap">{b.gst_number || '—'}</td>
-
-                        <td>
-                          {websiteHref ? (
-                            <a
-                              href={websiteHref}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="company-website-link"
-                              title={b.website}
-                            >
-                              {b.website}
-                            </a>
-                          ) : '—'}
-                        </td>
 
                         <td>
                           <span className={`company-pill ${isVerified ? 'green' : 'amber'}`}>
