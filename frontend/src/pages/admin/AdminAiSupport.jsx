@@ -1,16 +1,21 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import api from '../../services/api';
+import AiwavoHeader from '../../components/AiwavoHeader';
 import '../../styles/adminDashboard.css';
 
 export default function AdminAiSupport() {
+  const navigate = useNavigate();
+  const { onToggleSidebar } = useOutletContext() || {};
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [analytics, setAnalytics] = useState(null);
   const [conversations, setConversations] = useState([]);
   const [kbStatus, setKbStatus] = useState(null);
+  const [platformAiConfig, setPlatformAiConfig] = useState(null);
   const [settings, setSettings] = useState({
     ai_chat_enabled: 'true',
-    gemini_model: 'gemini-1.5-flash',
+    gemini_model: 'gemini-3.5-flash-lite',
     ai_temperature: '0.3',
     ai_max_tokens: '1000',
     rate_limit_per_minute: '20',
@@ -31,17 +36,19 @@ export default function AdminAiSupport() {
   const fetchAllData = async () => {
     setLoading(true);
     try {
-      const [analyticsRes, convsRes, kbRes, settingsRes] = await Promise.all([
+      const [analyticsRes, convsRes, kbRes, settingsRes, platformCfgRes] = await Promise.all([
         api.get('/ai/admin/analytics?timeRange=30d').catch(() => ({ data: {} })),
         api.get('/ai/admin/conversations?limit=30').catch(() => ({ data: {} })),
         api.get('/ai/admin/knowledge-base/status').catch(() => ({ data: {} })),
-        api.get('/ai/admin/settings').catch(() => ({ data: {} }))
+        api.get('/ai/admin/settings').catch(() => ({ data: {} })),
+        api.get('/ai-gateway/ai-config').catch(() => ({ data: {} }))
       ]);
 
       if (analyticsRes.data?.success) setAnalytics(analyticsRes.data);
       if (convsRes.data?.success) setConversations(convsRes.data.conversations || []);
       if (kbRes.data?.success) setKbStatus(kbRes.data.status || {});
       if (settingsRes.data?.success) setSettings(settingsRes.data.settings || {});
+      if (platformCfgRes.data?.success) setPlatformAiConfig(platformCfgRes.data.data || null);
     } catch (err) {
       console.error('Failed to load AI Admin data:', err);
     } finally {
@@ -122,36 +129,64 @@ export default function AdminAiSupport() {
   const summary = analytics?.summary || {};
 
   return (
-    <div className="admin-page-container p-4">
-      {/* Page Header */}
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-        <div>
-          <h2 className="fw-bold mb-1 d-flex align-items-center gap-2">
-            <i className="bi bi-robot text-primary"></i>
-            <span>AI Support Assistant Center</span>
-          </h2>
-          <p className="text-muted mb-0">
-            Monitor conversations, knowledge base indexing, usage costs, and configure Google Gemini settings.
-          </p>
+    <div>
+      <AiwavoHeader
+        title="AI Support Assistant Center"
+        subtitle="Monitor support conversations, knowledge base indexing, usage costs & Gemini API settings"
+        onToggleSidebar={onToggleSidebar}
+      />
+      <div className="p-4" style={{ maxWidth: '1400px', margin: '0 auto' }}>
+      {/* Top Toolbar */}
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 bg-white p-3 rounded-3 border">
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <span
+            className="d-inline-flex align-items-center justify-content-center rounded-3"
+            style={{ width: 38, height: 38, background: '#dcfce7', color: '#16a34a', fontSize: '1.15rem' }}
+          >
+            <i className="bi bi-robot"></i>
+          </span>
+          <div>
+            <div className="fw-bold small text-dark">
+              API Status:{' '}
+              {platformAiConfig?.hasApiKey || settings.has_gemini_key ? (
+                <span className="text-success">
+                  Connected ({platformAiConfig?.apiKeyMasked || 'Configured'} · {platformAiConfig?.toolModel || settings.gemini_model})
+                </span>
+              ) : (
+                <span className="text-danger">API Key Not Configured (Offline Fallback)</span>
+              )}
+            </div>
+            <div className="text-muted" style={{ fontSize: 12 }}>
+              API keys are managed centrally in Super Admin → AI Models & Keys
+            </div>
+          </div>
         </div>
 
-        {/* Global Chatbot Switch */}
-        <div className="d-flex align-items-center gap-3 bg-white p-2 px-3 rounded-3 shadow-sm border">
-          <div className="d-flex align-items-center gap-2">
+        {/* Global Chatbot Switch & Manage Key Button */}
+        <div className="d-flex align-items-center gap-3">
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-success"
+            onClick={() => navigate('/admin/settings/ai')}
+          >
+            <i className="bi bi-key me-1"></i>
+            {platformAiConfig?.hasApiKey ? 'Manage API Key' : 'Add API Key'}
+          </button>
+          <div className="d-flex align-items-center gap-2 border-start ps-3">
             <span className={`badge ${settings.ai_chat_enabled === 'true' ? 'bg-success' : 'bg-secondary'}`}>
               {settings.ai_chat_enabled === 'true' ? 'ACTIVE' : 'DISABLED'}
             </span>
             <span className="small fw-semibold text-dark">Global AI Support</span>
-          </div>
-          <div className="form-check form-switch mb-0">
-            <input
-              className="form-check-input"
-              type="checkbox"
-              role="switch"
-              checked={settings.ai_chat_enabled === 'true'}
-              onChange={handleToggleGlobalAi}
-              style={{ cursor: 'pointer', width: '2.4em', height: '1.2em' }}
-            />
+            <div className="form-check form-switch mb-0">
+              <input
+                className="form-check-input"
+                type="checkbox"
+                role="switch"
+                checked={settings.ai_chat_enabled === 'true'}
+                onChange={handleToggleGlobalAi}
+                style={{ cursor: 'pointer', width: '2.4em', height: '1.2em' }}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -163,45 +198,25 @@ export default function AdminAiSupport() {
         </div>
       )}
 
-      {/* Navigation Tabs */}
-      <ul className="nav nav-tabs admin-custom-tabs mb-4">
-        <li className="nav-item">
+      {/* Navigation Pills */}
+      <div className="d-flex flex-wrap gap-2 mb-4 bg-white p-2 rounded-3 border">
+        {[
+          { id: 'overview', icon: 'bi-speedometer2', label: 'Overview & KPIs' },
+          { id: 'conversations', icon: 'bi-chat-left-dots', label: `Conversations (${conversations.length})` },
+          { id: 'knowledge', icon: 'bi-book', label: `Knowledge Base (${kbStatus?.totalDocuments || 0})` },
+          { id: 'settings', icon: 'bi-gear-fill', label: 'AI & Model Settings' }
+        ].map((t) => (
           <button
+            key={t.id}
             type="button"
-            className={`nav-link ${activeTab === 'overview' ? 'active' : ''}`}
-            onClick={() => setActiveTab('overview')}
+            className={`btn btn-sm rounded-pill px-3 fw-semibold ${activeTab === t.id ? 'btn-success' : 'btn-light text-dark'}`}
+            onClick={() => setActiveTab(t.id)}
           >
-            <i className="bi bi-speedometer2 me-2"></i> Overview & KPIs
+            <i className={`bi ${t.icon} me-2`}></i>
+            {t.label}
           </button>
-        </li>
-        <li className="nav-item">
-          <button
-            type="button"
-            className={`nav-link ${activeTab === 'conversations' ? 'active' : ''}`}
-            onClick={() => setActiveTab('conversations')}
-          >
-            <i className="bi bi-chat-left-dots me-2"></i> Conversations ({conversations.length})
-          </button>
-        </li>
-        <li className="nav-item">
-          <button
-            type="button"
-            className={`nav-link ${activeTab === 'knowledge' ? 'active' : ''}`}
-            onClick={() => setActiveTab('knowledge')}
-          >
-            <i className="bi bi-book me-2"></i> Knowledge Base ({kbStatus?.totalDocuments || 0})
-          </button>
-        </li>
-        <li className="nav-item">
-          <button
-            type="button"
-            className={`nav-link ${activeTab === 'settings' ? 'active' : ''}`}
-            onClick={() => setActiveTab('settings')}
-          >
-            <i className="bi bi-gear-fill me-2"></i> AI & Model Settings
-          </button>
-        </li>
-      </ul>
+        ))}
+      </div>
 
       {loading ? (
         <div className="text-center py-5">
@@ -495,23 +510,34 @@ export default function AdminAiSupport() {
 
           {/* TAB 4: SETTINGS */}
           {activeTab === 'settings' && (
-            <div className="card border-0 shadow-sm rounded-3 bg-white p-4" style={{ maxWidth: '800px' }}>
-              <h5 className="fw-bold mb-1">AI Assistant Configuration</h5>
-              <p className="text-muted small mb-4">
-                Tune Gemini model parameters, token boundaries, and request rate limits.
-              </p>
+            <div className="card border rounded-3 bg-white p-4" style={{ maxWidth: '820px' }}>
+              <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                <div>
+                  <h5 className="fw-bold mb-1">AI Assistant Configuration</h5>
+                  <p className="text-muted small mb-0">
+                    Tune Gemini model parameters, token boundaries, and request rate limits.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-success"
+                  onClick={() => navigate('/admin/settings/ai')}
+                >
+                  <i className="bi bi-key me-1"></i> Configure API Key in AI Models & Keys →
+                </button>
+              </div>
 
               <form onSubmit={handleSaveSettings}>
                 <div className="mb-3">
                   <label className="form-label fw-semibold small">Gemini Model</label>
                   <select
                     className="form-select"
-                    value={settings.gemini_model || 'gemini-1.5-flash'}
+                    value={settings.gemini_model || 'gemini-3.5-flash-lite'}
                     onChange={(e) => setSettings({ ...settings, gemini_model: e.target.value })}
                   >
-                    <option value="gemini-1.5-flash">gemini-1.5-flash (Fast & Cost-Efficient - Recommended)</option>
-                    <option value="gemini-1.5-pro">gemini-1.5-pro (High Reasoning Capability)</option>
-                    <option value="gemini-2.0-flash-exp">gemini-2.0-flash-exp (Experimental Next-Gen)</option>
+                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Latest & Recommended)</option>
+                    <option value="gemini-2.0-flash-exp">gemini-2.0-flash-exp (Experimental)</option>
+                    <option value="gemini-1.5-flash">gemini-1.5-flash (Legacy)</option>
                   </select>
                   <small className="text-muted">The official model used for processing customer queries.</small>
                 </div>
@@ -556,7 +582,7 @@ export default function AdminAiSupport() {
                 </div>
 
                 <div className="d-flex align-items-center gap-2">
-                  <button type="submit" className="btn btn-primary" disabled={savingSettings}>
+                  <button type="submit" className="btn btn-success" disabled={savingSettings}>
                     {savingSettings ? 'Saving...' : 'Save AI Settings'}
                   </button>
                 </div>
@@ -623,6 +649,7 @@ export default function AdminAiSupport() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

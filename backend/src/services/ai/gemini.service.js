@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import logger from '../../utils/logger.js';
 import { executeQuery } from '../../database/db.js';
+import { getRuntimeAiConfig } from '../../modules/ai_platform/aiConfig.service.js';
 
 /**
  * Reusable Gemini Service
@@ -44,13 +45,18 @@ export function clearSettingsCache() {
  */
 export async function getModelConfig() {
   const dbSettings = await getAiSettings();
+  const platformCfg = await getRuntimeAiConfig().catch(() => null);
+  const superAdminKey = platformCfg?.activeProvider === 'gemini' && platformCfg?.apiKey ? platformCfg.apiKey : '';
+  const rawModel = dbSettings.gemini_model || platformCfg?.toolModel || process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+  const normalizedModel = /^gemini-(1\.5|2\.5)-/i.test(rawModel) ? 'gemini-3.5-flash-lite' : rawModel;
+
   return {
-    apiKey: process.env.GEMINI_API_KEY || '',
-    model: dbSettings.gemini_model || process.env.GEMINI_MODEL || 'gemini-1.5-flash',
-    temperature: parseFloat(dbSettings.ai_temperature || process.env.GEMINI_TEMPERATURE || '0.3'),
-    maxTokens: parseInt(dbSettings.ai_max_tokens || process.env.AI_MAX_OUTPUT_TOKENS || '1000', 10),
+    apiKey: superAdminKey || process.env.GEMINI_API_KEY || '',
+    model: normalizedModel,
+    temperature: parseFloat(dbSettings.ai_temperature || platformCfg?.temperature || process.env.GEMINI_TEMPERATURE || '0.3'),
+    maxTokens: parseInt(dbSettings.ai_max_tokens || platformCfg?.maxOutputTokens || process.env.AI_MAX_OUTPUT_TOKENS || '1000', 10),
     timeoutMs: parseInt(dbSettings.ai_request_timeout || process.env.AI_REQUEST_TIMEOUT || '30000', 10),
-    chatEnabled: (dbSettings.ai_chat_enabled ?? process.env.AI_CHAT_ENABLED ?? 'true') === 'true'
+    chatEnabled: (dbSettings.ai_chat_enabled ?? process.env.AI_CHAT_ENABLED ?? 'true') === 'true' && (platformCfg?.aiEnabled !== false)
   };
 }
 
