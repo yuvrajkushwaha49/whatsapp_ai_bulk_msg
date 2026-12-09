@@ -513,13 +513,8 @@ export default function AdminTenants() {
                         </td>
 
                         <td>
-                          <div>
-                            <span className={`company-pill ${activityActive ? 'green' : 'red'}`}>
-                              {activityActive ? 'Active' : 'Inactive'}
-                            </span>
-                            <div className="company-activity-time">
-                              {formatRelativeActivity(lastActDate)}
-                            </div>
+                          <div className="company-activity-time text-dark fw-medium">
+                            {formatRelativeActivity(lastActDate)}
                           </div>
                         </td>
 
