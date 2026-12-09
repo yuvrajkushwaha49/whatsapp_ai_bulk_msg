@@ -49,6 +49,7 @@ export default function AiAgentBuilder() {
   const [selectedId, setSelectedId] = useState(null);
   const [selectedBundle, setSelectedBundle] = useState(null);
   const [viewMode, setViewMode] = useState('hub'); // 'hub' | 'studio'
+  const [studioTab, setStudioTab] = useState('profile'); // 'profile' | 'skills' | 'knowledge' | 'embed'
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState(null);
@@ -570,13 +571,15 @@ export default function AiAgentBuilder() {
         {/* VIEW 3: SPLIT-PANEL AGENT STUDIO WORKSPACE */}
         {viewMode === 'studio' && selectedBundle && (
           <div>
-            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-              <div className="d-flex align-items-center gap-2">
+            <div className="aisensy-studio-toolbar">
+              <div className="d-flex align-items-center gap-2 flex-wrap">
                 <button type="button" className="aisensy-outline-btn btn-sm" onClick={() => setViewMode('hub')}>
                   ← Agent studio
                 </button>
-                <h5 className="mb-0 fw-bold ms-2">{selectedBundle.agent.name}</h5>
-                <span className={`badge ${selectedBundle.agent.status === 'published' ? 'bg-success' : 'bg-warning text-dark'}`}>
+                <h5 className="mb-0 fw-bold ms-1 text-truncate" style={{ maxWidth: 360 }} title={selectedBundle.agent.name}>
+                  {selectedBundle.agent.name}
+                </h5>
+                <span className={`badge rounded-pill ${selectedBundle.agent.status === 'published' ? 'bg-success' : 'bg-warning text-dark'}`}>
                   {selectedBundle.agent.status}
                 </span>
               </div>
@@ -591,8 +594,30 @@ export default function AiAgentBuilder() {
             </div>
 
             <div className="row g-4">
-              {/* LEFT SCROLLABLE CONFIGURATION SECTIONS */}
+              {/* LEFT TABBED CONFIGURATION SECTIONS */}
               <div className="col-12 col-lg-7">
+                <div className="aisensy-studio-tabs">
+                  {[
+                    { id: 'profile', label: 'Profile & Voice', icon: 'bi-shop' },
+                    { id: 'skills', label: 'Skills & Actions', icon: 'bi-lightning-charge' },
+                    { id: 'knowledge', label: 'Knowledge (RAG)', icon: 'bi-book' },
+                    { id: 'embed', label: 'Embed Code & Settings', icon: 'bi-code-slash' }
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`aisensy-studio-tab ${studioTab === t.id ? 'active' : ''}`}
+                      onClick={() => setStudioTab(t.id)}
+                    >
+                      <i className={`bi ${t.icon}`}></i>
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* TAB 1: BUSINESS PROFILE & VOICE */}
+                {studioTab === 'profile' && (
+                  <>
                 {/* 1. Business Profile */}
                 <div className="aisensy-card">
                   <div className="d-flex align-items-center gap-2 mb-3">
@@ -724,6 +749,11 @@ export default function AiAgentBuilder() {
                   </div>
                 </div>
 
+                {/* TAB 2: SKILLS & ACTIONS */}
+                  </>
+                )}
+                {studioTab === 'skills' && (
+                  <>
                 {/* 3. Skills */}
                 <div className="aisensy-card">
                   <div className="d-flex justify-content-between align-items-center mb-3">
@@ -759,6 +789,11 @@ export default function AiAgentBuilder() {
                   </div>
                 </div>
 
+                {/* TAB 3: KNOWLEDGE */}
+                  </>
+                )}
+                {studioTab === 'knowledge' && (
+                  <>
                 {/* 4. Knowledge */}
                 <div className="aisensy-card">
                   <div className="d-flex align-items-center gap-2 mb-3">
@@ -880,7 +915,11 @@ export default function AiAgentBuilder() {
                     </div>
                   ))}
                 </div>
+                  </>
+                )}
 
+                {studioTab === 'skills' && (
+                  <>
                 {/* 5. Actions */}
                 <div className="aisensy-card">
                   <div className="d-flex align-items-center gap-2 mb-3">
@@ -979,6 +1018,10 @@ export default function AiAgentBuilder() {
                 </div>
 
                 {/* 6. Settings & Test Numbers */}
+                  </>
+                )}
+                {studioTab === 'embed' && (
+                  <>
                 <div className="aisensy-card">
                   <div className="d-flex align-items-center gap-2 mb-3">
                     <div className="aisensy-icon-box"><i className="bi bi-gear"></i></div>
@@ -1088,6 +1131,8 @@ export default function AiAgentBuilder() {
                       ))
                     )}
                   </div>
+                )}
+                  </>
                 )}
               </div>
 
