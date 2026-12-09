@@ -13,9 +13,11 @@ const router = Router();
 // All AI routes require user authentication
 router.use(authenticate);
 
-// ==============================================================================
+import { GoogleGenAI } from '@google/genai';
+import { encryptToken, decryptToken } from '../../utils/crypto.js';
 // 1. Client & Common AI Chatbot Endpoints
-// ==============================================================================
+import { GoogleGenAI } from '@google/genai';
+import { encryptToken, decryptToken } from '../../utils/crypto.js';
 
 /**
  * POST /api/ai/chat
@@ -135,9 +137,11 @@ router.post('/feedback', requireTenant, async (req, res, next) => {
   }
 });
 
-// ==============================================================================
+import { GoogleGenAI } from '@google/genai';
+import { encryptToken, decryptToken } from '../../utils/crypto.js';
 // 2. Super Admin Suite Endpoints
-// ==============================================================================
+import { GoogleGenAI } from '@google/genai';
+import { encryptToken, decryptToken } from '../../utils/crypto.js';
 
 /**
  * GET /api/ai/admin/analytics
@@ -208,16 +212,21 @@ router.get('/admin/settings', requireSuperAdmin, async (req, res, next) => {
       });
     }
 
+    const effectiveKey = config.apiKey || '';
+    const hasKey = Boolean(effectiveKey && effectiveKey !== 'placeholder_gemini_key' && !String(effectiveKey).startsWith('placeholder'));
+    const maskedKey = hasKey && effectiveKey.length >= 8 ? `${effectiveKey.slice(0, 4)}...${effectiveKey.slice(-4)}` : (hasKey ? '****' : null);
+
     res.json({
       success: true,
       settings: {
         ai_chat_enabled: settingsMap.ai_chat_enabled ?? 'true',
-        gemini_model: settingsMap.gemini_model || config.model,
+        gemini_model: config.model,
         ai_temperature: settingsMap.ai_temperature || String(config.temperature),
         ai_max_tokens: settingsMap.ai_max_tokens || String(config.maxTokens),
         ai_request_timeout: settingsMap.ai_request_timeout || String(config.timeoutMs),
         rate_limit_per_minute: settingsMap.rate_limit_per_minute || '20',
-        has_gemini_key: !!process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'placeholder_gemini_key'
+        has_gemini_key: hasKey,
+        gemini_key_masked: maskedKey
       }
     });
   } catch (err) {
@@ -241,6 +250,37 @@ router.post('/admin/settings', requireSuperAdmin, async (req, res, next) => {
     ];
 
     const updates = req.body || {};
+
+    // Verify & encrypt dedicated AI Support Gemini API key if provided
+    if (updates.clear_gemini_key) {
+      await executeQuery(`DELETE FROM ai_settings WHERE setting_key = 'gemini_api_key_encrypted'`);
+    } else if (updates.gemini_api_key && String(updates.gemini_api_key).trim()) {
+      const cleanKey = String(updates.gemini_api_key).trim();
+      const targetModel = /^gemini-(1\.5|2\.5)-/i.test(String(updates.gemini_model || ''))
+        ? 'gemini-3.5-flash-lite'
+        : (updates.gemini_model || 'gemini-3.5-flash-lite');
+      try {
+        const ai = new GoogleGenAI({ apiKey: cleanKey });
+        await ai.models.generateContent({
+          model: targetModel,
+          contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }],
+          config: { maxOutputTokens: 10, temperature: 0 }
+        });
+      } catch (verErr) {
+        return res.status(422).json({
+          success: false,
+          error: { code: 'AI_API_VERIFICATION_FAILED', message: verErr?.message || 'Gemini API Key verification failed.' }
+        });
+      }
+      const encKey = encryptToken(cleanKey);
+      await executeQuery(
+        `INSERT INTO ai_settings (setting_key, setting_value)
+         VALUES ('gemini_api_key_encrypted', ?)
+         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = NOW()`,
+        [encKey]
+      );
+    }
+
     for (const key of Object.keys(updates)) {
       if (allowedKeys.includes(key)) {
         await executeQuery(
@@ -259,9 +299,11 @@ router.post('/admin/settings', requireSuperAdmin, async (req, res, next) => {
   }
 });
 
-// ==============================================================================
+import { GoogleGenAI } from '@google/genai';
+import { encryptToken, decryptToken } from '../../utils/crypto.js';
 // 3. Existing Legacy Endpoint Preservation
-// ==============================================================================
+import { GoogleGenAI } from '@google/genai';
+import { encryptToken, decryptToken } from '../../utils/crypto.js';
 router.post('/generate-copy', requireTenant, async (req, res, next) => {
   try {
     const result = await aiCopyService.generateCopy(req.body);

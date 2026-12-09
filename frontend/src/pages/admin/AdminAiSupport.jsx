@@ -1,18 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useOutletContext } from 'react-router-dom';
 import api from '../../services/api';
 import AiwavoHeader from '../../components/AiwavoHeader';
 import '../../styles/adminDashboard.css';
 
 export default function AdminAiSupport() {
-  const navigate = useNavigate();
   const { onToggleSidebar } = useOutletContext() || {};
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [analytics, setAnalytics] = useState(null);
   const [conversations, setConversations] = useState([]);
   const [kbStatus, setKbStatus] = useState(null);
-  const [platformAiConfig, setPlatformAiConfig] = useState(null);
+  const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
   const [settings, setSettings] = useState({
     ai_chat_enabled: 'true',
     gemini_model: 'gemini-3.5-flash-lite',
@@ -36,19 +35,17 @@ export default function AdminAiSupport() {
   const fetchAllData = async () => {
     setLoading(true);
     try {
-      const [analyticsRes, convsRes, kbRes, settingsRes, platformCfgRes] = await Promise.all([
+      const [analyticsRes, convsRes, kbRes, settingsRes] = await Promise.all([
         api.get('/ai/admin/analytics?timeRange=30d').catch(() => ({ data: {} })),
         api.get('/ai/admin/conversations?limit=30').catch(() => ({ data: {} })),
         api.get('/ai/admin/knowledge-base/status').catch(() => ({ data: {} })),
-        api.get('/ai/admin/settings').catch(() => ({ data: {} })),
-        api.get('/ai-gateway/ai-config').catch(() => ({ data: {} }))
+        api.get('/ai/admin/settings').catch(() => ({ data: {} }))
       ]);
 
       if (analyticsRes.data?.success) setAnalytics(analyticsRes.data);
       if (convsRes.data?.success) setConversations(convsRes.data.conversations || []);
       if (kbRes.data?.success) setKbStatus(kbRes.data.status || {});
       if (settingsRes.data?.success) setSettings(settingsRes.data.settings || {});
-      if (platformCfgRes.data?.success) setPlatformAiConfig(platformCfgRes.data.data || null);
     } catch (err) {
       console.error('Failed to load AI Admin data:', err);
     } finally {
@@ -72,8 +69,13 @@ export default function AdminAiSupport() {
     setSavingSettings(true);
     setStatusMessage(null);
     try {
-      await api.post('/ai/admin/settings', settings);
-      setStatusMessage({ type: 'success', text: 'AI configuration settings saved successfully.' });
+      await api.post('/ai/admin/settings', {
+        ...settings,
+        ...(geminiApiKeyInput.trim() ? { gemini_api_key: geminiApiKeyInput.trim() } : {})
+      });
+      setGeminiApiKeyInput('');
+      setStatusMessage({ type: 'success', text: 'AI Support Assistant configuration & API key verified and saved.' });
+      await fetchAllData();
     } catch (err) {
       setStatusMessage({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to save settings.' });
     } finally {
@@ -147,30 +149,30 @@ export default function AdminAiSupport() {
           </span>
           <div>
             <div className="fw-bold small text-dark">
-              API Status:{' '}
-              {platformAiConfig?.hasApiKey || settings.has_gemini_key ? (
+              Support AI Key:{' '}
+              {settings.has_gemini_key ? (
                 <span className="text-success">
-                  Connected ({platformAiConfig?.apiKeyMasked || 'Configured'} · {platformAiConfig?.toolModel || settings.gemini_model})
+                  Connected ({settings.gemini_key_masked || 'Configured'} · {settings.gemini_model})
                 </span>
               ) : (
                 <span className="text-danger">API Key Not Configured (Offline Fallback)</span>
               )}
             </div>
             <div className="text-muted" style={{ fontSize: 12 }}>
-              API keys are managed centrally in Super Admin → AI Models & Keys
+              Dedicated Gemini API key for AI Support Assistant (separate from AI Agent Builder)
             </div>
           </div>
         </div>
 
-        {/* Global Chatbot Switch & Manage Key Button */}
+        {/* Global Chatbot Switch & Configure Key Button */}
         <div className="d-flex align-items-center gap-3">
           <button
             type="button"
             className="btn btn-sm btn-outline-success"
-            onClick={() => navigate('/admin/settings/ai')}
+            onClick={() => setActiveTab('settings')}
           >
             <i className="bi bi-key me-1"></i>
-            {platformAiConfig?.hasApiKey ? 'Manage API Key' : 'Add API Key'}
+            {settings.has_gemini_key ? 'Update Support API Key' : 'Add Support API Key'}
           </button>
           <div className="d-flex align-items-center gap-2 border-start ps-3">
             <span className={`badge ${settings.ai_chat_enabled === 'true' ? 'bg-success' : 'bg-secondary'}`}>
@@ -511,23 +513,31 @@ export default function AdminAiSupport() {
           {/* TAB 4: SETTINGS */}
           {activeTab === 'settings' && (
             <div className="card border rounded-3 bg-white p-4" style={{ maxWidth: '820px' }}>
-              <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                <div>
-                  <h5 className="fw-bold mb-1">AI Assistant Configuration</h5>
-                  <p className="text-muted small mb-0">
-                    Tune Gemini model parameters, token boundaries, and request rate limits.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-success"
-                  onClick={() => navigate('/admin/settings/ai')}
-                >
-                  <i className="bi bi-key me-1"></i> Configure API Key in AI Models & Keys →
-                </button>
+              <div className="mb-3">
+                <h5 className="fw-bold mb-1">AI Support Assistant Configuration</h5>
+                <p className="text-muted small mb-0">
+                  Set a dedicated Gemini API key and model parameters for the Support Assistant (separate from AI Agent Builder).
+                </p>
               </div>
 
               <form onSubmit={handleSaveSettings}>
+                <div className="mb-3">
+                  <label className="form-label fw-semibold small">
+                    Gemini API Key (AI Support Assistant Only — Encrypted at Rest)
+                  </label>
+                  <input
+                    type="password"
+                    className="form-control"
+                    placeholder={
+                      settings.has_gemini_key
+                        ? `Current key: ${settings.gemini_key_masked || 'Configured'} (leave blank to keep unchanged)`
+                        : 'Paste dedicated Gemini API key (AIza...)'
+                    }
+                    value={geminiApiKeyInput}
+                    onChange={(e) => setGeminiApiKeyInput(e.target.value)}
+                  />
+                  <small className="text-muted">Verified live with Google Gemini before saving.</small>
+                </div>
                 <div className="mb-3">
                   <label className="form-label fw-semibold small">Gemini Model</label>
                   <select
