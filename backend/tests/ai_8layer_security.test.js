@@ -47,7 +47,7 @@ import { signAccessToken } from '../src/utils/jwt.js';
 import { validateUploadedBufferSafety } from '../src/utils/upload.js';
 import { redactSecrets } from '../src/utils/crypto.js';
 import { verifyMetaSignature } from '../src/modules/whatsapp/metaClient.js';
-import { createAgent, publishPromptVersion, getPromptHistory } from '../src/modules/ai_platform/promptManager.service.js';
+import { createAgent, listAgents, publishPromptVersion, getPromptHistory } from '../src/modules/ai_platform/promptManager.service.js';
 import { ingestKnowledgeSource, deleteKnowledgeSource, retrieveKnowledge } from '../src/modules/ai_platform/rag.service.js';
 import { executeTool, executeControlledMcpCall } from '../src/modules/ai_platform/tools.service.js';
 import { resolveExecutionPrincipal, authorizeAction } from '../src/modules/ai_platform/rbac.service.js';
@@ -623,7 +623,8 @@ test('21. Super Admin per-company ai_agents_limit enforces max AI Agents creatio
   if (!store.businesses.find((b) => b.id === 103)) {
     store.businesses.push({ id: 103, name: 'Tenant Gamma', status: 'active' });
   }
-  await updateBusinessFeatures(103, { ai_agents_limit: 1 });
+  const existingCount = (await listAgents({ tenantId: 103 })).length;
+  await updateBusinessFeatures(103, { ai_agents_limit: existingCount + 1 });
   const first = await createAgent({ tenantId: 103, userId: tenantAUser.id, name: 'Gamma Bot 1' });
   assert.ok(first.agent.id);
 

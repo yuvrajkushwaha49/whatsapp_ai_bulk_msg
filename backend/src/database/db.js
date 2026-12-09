@@ -720,6 +720,17 @@ export async function checkConnection() {
     useFallback = false;
     console.log(`✅ [Database] Successfully connected to MySQL at ${host}:${port}`);
 
+    // Run schema auto-heal & seeding asynchronously so HTTP server binds port 5000 immediately
+    setImmediate(async () => {
+      const ensureCol = async (tbl, col, ddl) => {
+        try {
+          const [cols] = await p.execute(`SHOW COLUMNS FROM ${tbl} LIKE ?`, [col]);
+          if (!cols || cols.length === 0) {
+            await p.execute(`ALTER TABLE ${tbl} ADD COLUMN ${col} ${ddl}`);
+          }
+        } catch (_) {}
+      };
+
     // Check and seed audit_logs if empty
     try {
       const [logCount] = await p.execute('SELECT COUNT(*) as count FROM audit_logs');
@@ -819,8 +830,8 @@ export async function checkConnection() {
         INDEX idx_ai_agents_tenant (business_id, status),
         INDEX idx_ai_agents_embed (embed_token)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
-      try { await p.execute(`ALTER TABLE ai_agents ADD COLUMN embed_token VARCHAR(80) NULL`); } catch (_) {}
-      try { await p.execute(`ALTER TABLE ai_agents ADD COLUMN embed_domains_json LONGTEXT NULL`); } catch (_) {}
+      await ensureCol('ai_agents', 'embed_token', 'VARCHAR(80) NULL');
+      await ensureCol('ai_agents', 'embed_domains_json', 'LONGTEXT NULL');
 
       await p.execute(`CREATE TABLE IF NOT EXISTS ai_prompt_versions (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -933,12 +944,13 @@ export async function checkConnection() {
         updated_by BIGINT UNSIGNED NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
-      try { await p.execute(`ALTER TABLE ai_platform_settings ADD COLUMN ai_enabled BOOLEAN NOT NULL DEFAULT TRUE`); } catch (_) {}
-      try { await p.execute(`ALTER TABLE ai_platform_settings ADD COLUMN models_json LONGTEXT NULL`); } catch (_) {}
-      try { await p.execute(`ALTER TABLE ai_platform_settings ADD COLUMN max_embed_sites INT UNSIGNED NOT NULL DEFAULT 1`); } catch (_) {}
-      try { await p.execute(`ALTER TABLE businesses ADD COLUMN max_embed_sites INT UNSIGNED NULL`); } catch (_) {}
-      try { await p.execute(`ALTER TABLE users ADD COLUMN hidden_nav_items LONGTEXT NULL`); } catch (_) {}
+      await ensureCol('ai_platform_settings', 'ai_enabled', 'BOOLEAN NOT NULL DEFAULT TRUE');
+      await ensureCol('ai_platform_settings', 'models_json', 'LONGTEXT NULL');
+      await ensureCol('ai_platform_settings', 'max_embed_sites', 'INT UNSIGNED NOT NULL DEFAULT 1');
+      await ensureCol('businesses', 'max_embed_sites', 'INT UNSIGNED NULL');
+      await ensureCol('users', 'hidden_nav_items', 'LONGTEXT NULL');
     } catch (_) { }
+    });
 
     // Ensure live Indian WhatsApp account has active encrypted access token matching its real WABA & Phone ID
     return true;
