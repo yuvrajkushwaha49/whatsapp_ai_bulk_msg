@@ -1621,10 +1621,68 @@ export async function createBusinessWithOwner(payload = {}) {
     );
   }
 
+  // Send Welcome Email with Login ID & Password via Super Admin configured SMTP / Email Service
+  let welcomeEmail = { sent: false, to: resolvedOwnerEmail, provider: null, error: null };
+  try {
+    const emailConfig = await getRawEmailConfig();
+    const senderLabel = emailConfig?.fromName || 'Aiwavo';
+    const loginBaseUrl = String(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+    const loginUrl = `${loginBaseUrl}/login`;
+
+    const mailRes = await sendPlatformEmail({
+      to: resolvedOwnerEmail,
+      config: emailConfig,
+      subject: `Welcome to ${senderLabel} — Your ${resolvedBusinessName} Account Credentials`,
+      text: [
+        `Hello ${resolvedOwnerName},`,
+        ``,
+        `Your company workspace "${resolvedBusinessName}" has been created on ${senderLabel}.`,
+        ``,
+        `Login URL: ${loginUrl}`,
+        `Login Email (ID): ${resolvedOwnerEmail}`,
+        `Password: ${resolvedPassword}`,
+        ``,
+        `Please sign in and change your password after your first login.`,
+        ``,
+        `Regards,`,
+        `${senderLabel} Team`
+      ].join('\n'),
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; background: #f8fafc;">
+          <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px;">
+            <h2 style="margin: 0 0 12px 0; color: #0c4a3e; font-size: 20px;">Welcome to ${senderLabel}!</h2>
+            <p style="margin: 0 0 16px 0; color: #334155; font-size: 14px; line-height: 1.6;">
+              Hello <strong>${resolvedOwnerName}</strong>,<br/>
+              Your company workspace <strong>${resolvedBusinessName}</strong> is now ready. Use the credentials below to log in:
+            </p>
+            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; font-size: 14px; color: #0f172a;">
+              <div style="margin-bottom: 6px;"><strong>Login URL:</strong> <a href="${loginUrl}" style="color: #0c4a3e;">${loginUrl}</a></div>
+              <div style="margin-bottom: 6px;"><strong>Email (ID):</strong> ${resolvedOwnerEmail}</div>
+              <div><strong>Password:</strong> <code style="background: #ffffff; padding: 2px 6px; border-radius: 4px; border: 1px solid #cbd5e1;">${resolvedPassword}</code></div>
+            </div>
+            <p style="margin: 0; color: #64748b; font-size: 12px;">
+              For security, please change your password after signing in.
+            </p>
+          </div>
+        </div>
+      `
+    });
+    welcomeEmail = {
+      sent: Boolean(mailRes?.success),
+      delivered: Boolean(mailRes?.isDelivered),
+      to: resolvedOwnerEmail,
+      provider: mailRes?.provider || emailConfig?.provider || null,
+      error: mailRes?.success ? null : (mailRes?.error || null)
+    };
+  } catch (mailErr) {
+    welcomeEmail.error = mailErr.message;
+  }
+
   return {
     business: { ...result.business, ...companyFields },
     owner: result.user,
-    generatedPassword: explicitPassword ? null : resolvedPassword
+    generatedPassword: explicitPassword ? null : resolvedPassword,
+    welcomeEmail
   };
 }
 

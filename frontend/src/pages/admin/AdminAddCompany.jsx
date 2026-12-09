@@ -96,9 +96,13 @@ export default function AdminAddCompany() {
 
       if (res.data?.success) {
         const genPass = res.data?.data?.generatedPassword;
+        const emailInfo = res.data?.data?.welcomeEmail;
+        const mailNote = emailInfo?.delivered
+          ? ` Welcome email with ID & Password sent via ${emailInfo.provider || 'SMTP'}.`
+          : ' (Configure SMTP in Email Service to auto-send welcome emails.)';
         const successMsg = genPass
-          ? `Company "${form.companyName.trim()}" created! Owner login: ${form.email.trim()} (Initial password: ${genPass})`
-          : `Company "${form.companyName.trim()}" created successfully!`;
+          ? `Company "${form.companyName.trim()}" created! Owner login: ${form.email.trim()} (Initial password: ${genPass}).${mailNote}`
+          : `Company "${form.companyName.trim()}" created successfully!${mailNote}`;
 
         navigate('/admin/tenants', {
           state: { feedback: { type: 'success', text: successMsg } }
