@@ -1,6 +1,9 @@
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import logger from '../../utils/logger.js';
 
+// Multiplier applied to raw AI model tokens when deducting from user Daily/Weekly quota (1000 AI tokens -> 1800 user tokens)
+export const USER_TOKEN_MULTIPLIER = Number(process.env.AI_USER_TOKEN_MULTIPLIER || 1.8);
+
 let schemaEnsured = false;
 
 export async function ensureTokenQuotaSchema() {
@@ -220,8 +223,9 @@ export async function recordUserTokenUsage({
   const numId = Number(userId);
   const inTok = Math.max(0, Number(inputTokens) || 0);
   const outTok = Math.max(0, Number(outputTokens) || 0);
-  const totalTok = inTok + outTok;
-  if (!numId || totalTok <= 0) return;
+  const rawTokens = inTok + outTok;
+  const totalTok = Math.ceil(rawTokens * USER_TOKEN_MULTIPLIER);
+  if (!numId || rawTokens <= 0) return;
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -235,6 +239,7 @@ export async function recordUserTokenUsage({
       source,
       input_tokens: inTok,
       output_tokens: outTok,
+      raw_tokens: rawTokens,
       total_tokens: totalTok,
       created_at: new Date().toISOString()
     });
