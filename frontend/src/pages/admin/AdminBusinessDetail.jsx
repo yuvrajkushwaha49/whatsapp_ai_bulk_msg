@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import { COUNTRY_OPTIONS, INDIAN_STATES, resolveCompanyLogoUrl } from './companyConstants';
+import { NAV_FEATURE_SECTIONS, ALL_NAV_FEATURE_KEYS } from '../../utils/navFeatures';
 import '../../styles/adminTenantDetail.css';
 import '../../styles/adminDashboard.css';
 
@@ -47,6 +48,45 @@ export default function AdminBusinessDetail() {
   const [automationEnabled, setAutomationEnabled] = useState(true);
   const [automationsLimit, setAutomationsLimit] = useState(5);
   const [savingFeatures, setSavingFeatures] = useState(false);
+
+  // Per-User Navbar & Feature Access Modal State
+  const [navModalUser, setNavModalUser] = useState(null);
+  const [navHiddenItems, setNavHiddenItems] = useState([]);
+  const [loadingNavAccess, setLoadingNavAccess] = useState(false);
+  const [savingNavAccess, setSavingNavAccess] = useState(false);
+
+  const openUserNavModal = async (u) => {
+    setNavModalUser(u);
+    setLoadingNavAccess(true);
+    try {
+      const res = await api.get(`/admin/platform-users/${u.id}`);
+      const d = res.data?.data;
+      setNavHiddenItems(Array.isArray(d?.hidden_nav_items) ? d.hidden_nav_items : []);
+    } catch (_) {
+      setNavHiddenItems([]);
+    } finally {
+      setLoadingNavAccess(false);
+    }
+  };
+
+  const handleSaveUserNavAccess = async () => {
+    if (!navModalUser) return;
+    setSavingNavAccess(true);
+    try {
+      await api.patch(`/admin/platform-users/${navModalUser.id}/nav-access`, {
+        hiddenNavItems: navHiddenItems
+      });
+      setFeedback({
+        type: 'success',
+        text: `Navbar & feature permissions updated for ${navModalUser.name}.`
+      });
+      setNavModalUser(null);
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to save user navbar permissions.' });
+    } finally {
+      setSavingNavAccess(false);
+    }
+  };
 
   // Modal States
   const [showEditModal, setShowEditModal] = useState(false);
@@ -786,12 +826,13 @@ export default function AdminBusinessDetail() {
                   <th>Role</th>
                   <th>Status</th>
                   <th>Last seen</th>
+                  <th className="text-end">Navbar / Features</th>
                 </tr>
               </thead>
               <tbody>
                 {users.length === 0 ? (
                   <tr>
-                    <td colSpan="4" className="text-center py-4 text-muted">
+                    <td colSpan="5" className="text-center py-4 text-muted">
                       No members registered for this company.
                     </td>
                   </tr>
@@ -832,6 +873,16 @@ export default function AdminBusinessDetail() {
                         </td>
                         <td className="small text-muted">
                           {formatRelativeTime(u.updated_at || u.created_at)}
+                        </td>
+                        <td className="text-end">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-success"
+                            onClick={() => openUserNavModal(u)}
+                          >
+                            <i className="bi bi-sliders me-1"></i>
+                            Navbar Access
+                          </button>
                         </td>
                       </tr>
                     );
@@ -1334,6 +1385,115 @@ export default function AdminBusinessDetail() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Per-User Navbar & Feature Access Modal */}
+      {navModalUser && (
+        <div className="tenant-modal-backdrop" onClick={() => !savingNavAccess && setNavModalUser(null)}>
+          <div className="tenant-modal" style={{ maxWidth: '820px', width: '95%' }} onClick={(e) => e.stopPropagation()}>
+            <div className="tenant-modal-header">
+              <div>
+                <h6 className="mb-0 fw-bold">
+                  <i className="bi bi-sliders text-success me-2"></i>
+                  Navbar & Feature Access — {navModalUser.name}
+                </h6>
+                <small className="text-muted">
+                  {navModalUser.email} · Toggle OFF to hide items from this user's sidebar
+                </small>
+              </div>
+              <button
+                type="button"
+                className="btn-close"
+                disabled={savingNavAccess}
+                onClick={() => setNavModalUser(null)}
+              />
+            </div>
+
+            <div className="p-3" style={{ maxHeight: '65vh', overflowY: 'auto' }}>
+              {loadingNavAccess ? (
+                <div className="text-center py-4 text-muted small">Loading user permissions...</div>
+              ) : (
+                <>
+                  <div className="d-flex justify-content-between align-items-center mb-3">
+                    <span className="small text-muted">
+                      Visible: <strong>{ALL_NAV_FEATURE_KEYS.length - navHiddenItems.length}</strong> / {ALL_NAV_FEATURE_KEYS.length}
+                    </span>
+                    <div className="d-flex gap-2">
+                      <button type="button" className="btn btn-sm btn-outline-success" onClick={() => setNavHiddenItems([])}>
+                        Show All
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger"
+                        onClick={() => setNavHiddenItems(ALL_NAV_FEATURE_KEYS.filter((k) => k !== 'dashboard'))}
+                      >
+                        Hide All (Except Dashboard)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="row g-3">
+                    {NAV_FEATURE_SECTIONS.map((sec) => (
+                      <div key={sec.heading} className="col-12 col-md-6">
+                        <div className="border rounded-3 p-2 bg-light h-100">
+                          <div className="small fw-bold text-muted mb-1 px-1">{sec.heading}</div>
+                          {sec.items.map((item) => {
+                            const isShown = !navHiddenItems.includes(item.key);
+                            return (
+                              <div
+                                key={item.key}
+                                className="d-flex justify-content-between align-items-center py-1 px-1 border-bottom border-white"
+                              >
+                                <span className="small">
+                                  <i className={`bi ${item.icon} me-2 text-success`}></i>
+                                  {item.label}
+                                </span>
+                                <div className="form-check form-switch mb-0">
+                                  <input
+                                    className="form-check-input"
+                                    type="checkbox"
+                                    checked={isShown}
+                                    onChange={() =>
+                                      setNavHiddenItems((prev) =>
+                                        prev.includes(item.key)
+                                          ? prev.filter((k) => k !== item.key)
+                                          : [...prev, item.key]
+                                      )
+                                    }
+                                    style={{ cursor: 'pointer' }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="tenant-modal-footer">
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm"
+                disabled={savingNavAccess}
+                onClick={() => setNavModalUser(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-success btn-sm"
+                disabled={savingNavAccess || loadingNavAccess}
+                onClick={handleSaveUserNavAccess}
+              >
+                {savingNavAccess ? 'Saving...' : 'Save Access'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -30,7 +30,6 @@ const ADMIN_NAV_SECTIONS = [
   {
     title: 'PLATFORM',
     items: [
-      { to: '/admin/platform-users', icon: 'bi-people', name: 'Platform Users', key: 'platform-users' },
       { to: '/admin/contact-requests', icon: 'bi-inbox', name: 'Contact Requests', key: 'contact-requests' },
       { to: '/admin/numbers', icon: 'bi-diagram-3', name: 'Number Allocation', key: 'numbers' },
       { to: '/admin/accounts', icon: 'bi-whatsapp', name: 'Raw Accounts', key: 'accounts' },
