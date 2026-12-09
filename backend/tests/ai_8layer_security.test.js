@@ -71,7 +71,7 @@ import {
 } from '../src/modules/ai_platform/aiConfig.service.js';
 import { invokeModelAdapter } from '../src/modules/ai_platform/cacheRouter.service.js';
 import { setSuperAdminEmbedLimits } from '../src/modules/ai_platform/widgetEmbed.service.js';
-import { getPlatformUserDetail, updatePlatformUserNavAccess } from '../src/modules/admin/admin.service.js';
+import { getPlatformUserDetail, updatePlatformUserNavAccess, updateBusinessFeatures } from '../src/modules/admin/admin.service.js';
 
 let tenantAOwnerToken;
 let tenantBOwnerToken;
@@ -85,12 +85,19 @@ test.before(async () => {
   const store = getMemoryStore();
 
   // Seed two distinct tenants and users in memory store
-  if (!store.businesses.find((b) => b.id === 101)) {
-    store.businesses.push({ id: 101, name: 'Tenant Alpha', status: 'active' });
+  let biz101 = store.businesses.find((b) => b.id === 101);
+  if (!biz101) {
+    biz101 = { id: 101, name: 'Tenant Alpha', status: 'active' };
+    store.businesses.push(biz101);
   }
-  if (!store.businesses.find((b) => b.id === 102)) {
-    store.businesses.push({ id: 102, name: 'Tenant Beta', status: 'active' });
+  biz101.ai_agents_limit = 500;
+
+  let biz102 = store.businesses.find((b) => b.id === 102);
+  if (!biz102) {
+    biz102 = { id: 102, name: 'Tenant Beta', status: 'active' };
+    store.businesses.push(biz102);
   }
+  biz102.ai_agents_limit = 500;
 
   tenantAUser = { id: 901, business_id: 101, name: 'Alpha Owner', email: 'alpha@test.local', role: 'owner', status: 'active', is_email_verified: 1 };
   tenantBUser = { id: 902, business_id: 102, name: 'Beta Owner', email: 'beta@test.local', role: 'owner', status: 'active', is_email_verified: 1 };
@@ -609,4 +616,19 @@ test('20. Super Admin per-user navbar & feature visibility persists independentl
 
   assert.deepEqual(detailA.hidden_nav_items, ['billing', 'ai_agent_builder']);
   assert.deepEqual(detailB.hidden_nav_items, ['campaign_reports']);
+});
+
+test('21. Super Admin per-company ai_agents_limit enforces max AI Agents creation quota', async () => {
+  const store = getMemoryStore();
+  if (!store.businesses.find((b) => b.id === 103)) {
+    store.businesses.push({ id: 103, name: 'Tenant Gamma', status: 'active' });
+  }
+  await updateBusinessFeatures(103, { ai_agents_limit: 1 });
+  const first = await createAgent({ tenantId: 103, userId: tenantAUser.id, name: 'Gamma Bot 1' });
+  assert.ok(first.agent.id);
+
+  await assert.rejects(
+    () => createAgent({ tenantId: 103, userId: tenantAUser.id, name: 'Gamma Bot 2' }),
+    (err) => err.statusCode === 403 && err.code === 'AI_AGENTS_LIMIT_REACHED'
+  );
 });

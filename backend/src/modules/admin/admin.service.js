@@ -646,6 +646,7 @@ export async function getBusinessDetail(businessId) {
         ...biz,
         automation_enabled: biz.automation_enabled !== undefined ? Boolean(biz.automation_enabled) : true,
         automations_limit: biz.automations_limit !== undefined ? Number(biz.automations_limit) : 5,
+        ai_agents_limit: biz.ai_agents_limit !== undefined && biz.ai_agents_limit !== null ? Number(biz.ai_agents_limit) : 3,
         allowed_phone_numbers: allowed
       },
       owner,
@@ -878,6 +879,7 @@ export async function getBusinessDetail(businessId) {
       ...biz,
       automation_enabled: biz.automation_enabled !== undefined ? Boolean(Number(biz.automation_enabled)) : true,
       automations_limit: biz.automations_limit !== undefined ? Number(biz.automations_limit) : 5,
+      ai_agents_limit: biz.ai_agents_limit !== undefined && biz.ai_agents_limit !== null ? Number(biz.ai_agents_limit) : 3,
       allowed_phone_numbers: allowed
     },
     owner,
@@ -1184,6 +1186,7 @@ export async function ensureBusinessCompanyColumns() {
     if (!colNames.has('description')) alters.push('ADD COLUMN description TEXT NULL AFTER postal_code');
     if (!colNames.has('automation_enabled')) alters.push('ADD COLUMN automation_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER description');
     if (!colNames.has('automations_limit')) alters.push('ADD COLUMN automations_limit INT UNSIGNED NOT NULL DEFAULT 5 AFTER automation_enabled');
+    if (!colNames.has('ai_agents_limit')) alters.push('ADD COLUMN ai_agents_limit INT UNSIGNED NOT NULL DEFAULT 3 AFTER automations_limit');
 
     if (alters.length > 0) {
       await executeQuery(`ALTER TABLE businesses ${alters.join(', ')}`);
@@ -1195,10 +1198,11 @@ export async function ensureBusinessCompanyColumns() {
   }
 }
 
-export async function updateBusinessFeatures(businessId, { automation_enabled, automations_limit } = {}) {
+export async function updateBusinessFeatures(businessId, { automation_enabled, automations_limit, ai_agents_limit } = {}) {
   await ensureBusinessCompanyColumns();
   const bId = Number(businessId);
   const parsedLimit = automations_limit !== undefined ? Math.max(0, Number(automations_limit) || 0) : undefined;
+  const parsedAiLimit = ai_agents_limit !== undefined ? Math.max(0, Number(ai_agents_limit) || 0) : undefined;
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -1210,11 +1214,13 @@ export async function updateBusinessFeatures(businessId, { automation_enabled, a
     }
     if (automation_enabled !== undefined) b.automation_enabled = Boolean(automation_enabled);
     if (parsedLimit !== undefined) b.automations_limit = parsedLimit;
+    if (parsedAiLimit !== undefined) b.ai_agents_limit = parsedAiLimit;
     saveMemoryStore();
     return {
       id: bId,
       automation_enabled: b.automation_enabled !== undefined ? Boolean(b.automation_enabled) : true,
-      automations_limit: b.automations_limit !== undefined ? Number(b.automations_limit) : 5
+      automations_limit: b.automations_limit !== undefined ? Number(b.automations_limit) : 5,
+      ai_agents_limit: b.ai_agents_limit !== undefined ? Number(b.ai_agents_limit) : 3
     };
   }
 
@@ -1228,16 +1234,21 @@ export async function updateBusinessFeatures(businessId, { automation_enabled, a
     updates.push('automations_limit = ?');
     params.push(parsedLimit);
   }
+  if (parsedAiLimit !== undefined) {
+    updates.push('ai_agents_limit = ?');
+    params.push(parsedAiLimit);
+  }
   if (updates.length > 0) {
     params.push(bId);
     await executeQuery(`UPDATE businesses SET ${updates.join(', ')} WHERE id = ?`, params);
   }
-  const rows = await executeQuery('SELECT automation_enabled, automations_limit FROM businesses WHERE id = ? LIMIT 1', [bId]);
+  const rows = await executeQuery('SELECT automation_enabled, automations_limit, ai_agents_limit FROM businesses WHERE id = ? LIMIT 1', [bId]);
   const r = rows?.[0] || {};
   return {
     id: bId,
     automation_enabled: r.automation_enabled !== undefined ? Boolean(Number(r.automation_enabled)) : true,
-    automations_limit: r.automations_limit !== undefined ? Number(r.automations_limit) : 5
+    automations_limit: r.automations_limit !== undefined ? Number(r.automations_limit) : 5,
+    ai_agents_limit: r.ai_agents_limit !== undefined && r.ai_agents_limit !== null ? Number(r.ai_agents_limit) : 3
   };
 }
 

@@ -47,6 +47,7 @@ export default function AdminBusinessDetail() {
   // Feature Flag State
   const [automationEnabled, setAutomationEnabled] = useState(true);
   const [automationsLimit, setAutomationsLimit] = useState(5);
+  const [aiAgentsLimit, setAiAgentsLimit] = useState(3);
   const [savingFeatures, setSavingFeatures] = useState(false);
 
   // Per-User Navbar & Feature Access Modal State
@@ -132,6 +133,7 @@ export default function AdminBusinessDetail() {
         const b = d.business;
         setAutomationEnabled(b.automation_enabled !== undefined ? Boolean(b.automation_enabled) : true);
         setAutomationsLimit(b.automations_limit !== undefined ? Number(b.automations_limit) : 5);
+        setAiAgentsLimit(b.ai_agents_limit !== undefined && b.ai_agents_limit !== null ? Number(b.ai_agents_limit) : 3);
         setEditForm({
           name: b.name || '',
           email: b.email || '',
@@ -203,6 +205,25 @@ export default function AdminBusinessDetail() {
       });
     } catch (err) {
       setFeedback({ type: 'danger', text: 'Failed to save automations limit.' });
+    } finally {
+      setSavingFeatures(false);
+    }
+  };
+
+  const handleSaveAiAgentsLimit = async () => {
+    setSavingFeatures(true);
+    try {
+      const val = Math.max(0, Number(aiAgentsLimit) || 0);
+      await api.patch(`/admin/businesses/${id}/features`, {
+        ai_agents_limit: val
+      });
+      setAiAgentsLimit(val);
+      setFeedback({
+        type: 'success',
+        text: `AI Agents allowed limit saved (${val}).`
+      });
+    } catch (err) {
+      setFeedback({ type: 'danger', text: 'Failed to save AI Agents limit.' });
     } finally {
       setSavingFeatures(false);
     }
@@ -761,32 +782,62 @@ export default function AdminBusinessDetail() {
           </div>
         </div>
 
-        <div>
-          <label htmlFor="automations-allowed-input" className="fw-semibold text-dark small d-block">Automations allowed</label>
-          <div className="cd-limit-row">
-            <input
-              id="automations-allowed-input"
-              name="automations_limit"
-              type="number"
-              min="0"
-              max="1000"
-              className="cd-limit-input"
-              value={automationsLimit}
-              onChange={(e) => setAutomationsLimit(e.target.value)}
-              disabled={savingFeatures}
-            />
-            <button
-              type="button"
-              className="cd-btn-outline-green"
-              disabled={savingFeatures}
-              onClick={handleSaveAutomationsLimit}
-            >
-              {savingFeatures ? 'Saving...' : 'Save'}
-            </button>
+        <div className="row g-4">
+          <div className="col-md-6">
+            <label htmlFor="automations-allowed-input" className="fw-semibold text-dark small d-block">Automations allowed</label>
+            <div className="cd-limit-row">
+              <input
+                id="automations-allowed-input"
+                name="automations_limit"
+                type="number"
+                min="0"
+                max="1000"
+                className="cd-limit-input"
+                value={automationsLimit}
+                onChange={(e) => setAutomationsLimit(e.target.value)}
+                disabled={savingFeatures}
+              />
+              <button
+                type="button"
+                className="cd-btn-outline-green"
+                disabled={savingFeatures}
+                onClick={handleSaveAutomationsLimit}
+              >
+                {savingFeatures ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+            <small className="text-muted d-block mt-2">
+              How many automations the company admin can create. Default 5. Lowering it keeps the ones they already have, but they can't add more until they are below it.
+            </small>
           </div>
-          <small className="text-muted d-block mt-2">
-            How many automations the company admin can create. Default 5. Lowering it keeps the ones they already have, but they can't add more until they are below it.
-          </small>
+
+          <div className="col-md-6">
+            <label htmlFor="ai-agents-allowed-input" className="fw-semibold text-dark small d-block">AI Agents allowed</label>
+            <div className="cd-limit-row">
+              <input
+                id="ai-agents-allowed-input"
+                name="ai_agents_limit"
+                type="number"
+                min="0"
+                max="1000"
+                className="cd-limit-input"
+                value={aiAgentsLimit}
+                onChange={(e) => setAiAgentsLimit(e.target.value)}
+                disabled={savingFeatures}
+              />
+              <button
+                type="button"
+                className="cd-btn-outline-green"
+                disabled={savingFeatures}
+                onClick={handleSaveAiAgentsLimit}
+              >
+                {savingFeatures ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+            <small className="text-muted d-block mt-2">
+              How many AI Agents this company can create in Agent Studio. Default 3. Set 0 to block creating new AI Agents.
+            </small>
+          </div>
         </div>
       </div>
 

@@ -128,8 +128,19 @@ export async function createAgent({
   };
   const instPayload = buildPromptInstructionsPayload(instructions, {}, allowedTools, cleanName);
 
+  // Enforce per-company AI Agents quota set by Super Admin
   if (isUsingFallback()) {
     const store = ensureAgentStores();
+    const biz = (store.businesses || []).find((b) => Number(b.id) === Number(tenantId));
+    const maxAgents = biz && biz.ai_agents_limit !== undefined && biz.ai_agents_limit !== null ? Number(biz.ai_agents_limit) : 3;
+    const currentCount = (store.ai_agents || []).filter((a) => Number(a.business_id) === Number(tenantId)).length;
+    if (currentCount >= maxAgents) {
+      const err = new Error(`AI Agents limit reached (${currentCount}/${maxAgents}). Contact Super Admin to increase your AI Agents quota.`);
+      err.statusCode = 403;
+      err.code = 'AI_AGENTS_LIMIT_REACHED';
+      throw err;
+    }
+
     const nowIso = new Date().toISOString();
     const agentId = store.ai_agents.length + 1;
 
@@ -163,6 +174,23 @@ export async function createAgent({
     store.ai_prompt_versions.push(promptRecord);
     saveMemoryStore();
     return { agent, activePrompt: promptRecord };
+  }
+
+  // MySQL: Enforce per-company AI Agents quota set by Super Admin
+  let maxAgents = 3;
+  try {
+    const bizRows = await executeQuery('SELECT ai_agents_limit FROM businesses WHERE id = ? LIMIT 1', [Number(tenantId)]);
+    if (bizRows?.[0]?.ai_agents_limit !== undefined && bizRows[0].ai_agents_limit !== null) {
+      maxAgents = Number(bizRows[0].ai_agents_limit);
+    }
+  } catch (_) {}
+  const cntRows = await executeQuery('SELECT COUNT(*) AS cnt FROM ai_agents WHERE business_id = ?', [Number(tenantId)]);
+  const currentCount = Number(cntRows?.[0]?.cnt || 0);
+  if (currentCount >= maxAgents) {
+    const err = new Error(`AI Agents limit reached (${currentCount}/${maxAgents}). Contact Super Admin to increase your AI Agents quota.`);
+    err.statusCode = 403;
+    err.code = 'AI_AGENTS_LIMIT_REACHED';
+    throw err;
   }
 
   const insertAgent = await executeQuery(
