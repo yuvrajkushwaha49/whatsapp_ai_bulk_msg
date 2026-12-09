@@ -299,11 +299,16 @@ export async function savePlatformMetaConfig(payload = {}, adminUserId = 1) {
 /**
  * Test Platform Meta Credentials against Meta Graph API
  */
-export async function testPlatformMetaConfig() {
+export async function testPlatformMetaConfig(overrides = {}) {
   const config = await getPlatformMetaConfig();
-  const rawSecret = await getDecryptedPlatformSecret();
+  const savedSecret = await getDecryptedPlatformSecret();
 
-  if (!config.metaAppId || !rawSecret) {
+  const targetAppId = overrides?.metaAppId ? String(overrides.metaAppId).trim() : config.metaAppId;
+  const overrideSecret = overrides?.metaAppSecret ? String(overrides.metaAppSecret).trim() : '';
+  const rawSecret = (overrideSecret && !overrideSecret.includes('••••')) ? overrideSecret : savedSecret;
+  const version = (overrides?.graphApiVersion ? String(overrides.graphApiVersion).trim() : '') || config.graphApiVersion || DEFAULT_API_VERSION;
+
+  if (!targetAppId || !rawSecret) {
     return {
       success: false,
       isValid: false,
@@ -318,17 +323,16 @@ export async function testPlatformMetaConfig() {
       success: true,
       isValid: true,
       status: 'VERIFIED_MOCK',
-      appId: config.metaAppId,
+      appId: targetAppId,
       appName: 'CampaignFlow WhatsApp SaaS Platform (Development)',
       message: 'Platform Meta App credentials verified in test/development mode.'
     };
   }
 
   try {
-    const version = config.graphApiVersion || DEFAULT_API_VERSION;
-    const response = await axios.get(`https://graph.facebook.com/${version}/${config.metaAppId}`, {
+    const response = await axios.get(`https://graph.facebook.com/${version}/${targetAppId}`, {
       params: {
-        access_token: `${config.metaAppId}|${rawSecret}`,
+        access_token: `${targetAppId}|${rawSecret}`,
         fields: 'id,name,link'
       },
       timeout: 8000

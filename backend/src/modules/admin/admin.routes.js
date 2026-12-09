@@ -289,7 +289,7 @@ router.post('/meta-integration', async (req, res, next) => {
 
 router.post('/meta-integration/test', async (req, res, next) => {
   try {
-    const testResult = await platformMetaService.testPlatformMetaConfig();
+    const testResult = await platformMetaService.testPlatformMetaConfig(req.body || {});
     res.json({ success: true, data: testResult });
   } catch (err) {
     next(err);

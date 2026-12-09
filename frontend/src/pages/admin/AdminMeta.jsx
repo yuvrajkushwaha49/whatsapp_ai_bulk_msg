@@ -88,7 +88,11 @@ export default function AdminMeta() {
     setTestResult(null);
     setFeedback({ type: '', text: '' });
     try {
-      const res = await api.post('/admin/meta-integration/test');
+      const res = await api.post('/admin/meta-integration/test', {
+        metaAppId: metaConfig.metaAppId,
+        metaAppSecret: metaConfig.metaAppSecret,
+        graphApiVersion: metaConfig.graphApiVersion
+      });
       setTestResult(res.data?.data);
       if (res.data?.data?.success) {
         setFeedback({ type: 'success', text: `✅ Meta Graph API connection verified! Connected as "${res.data.data.appName}".` });
