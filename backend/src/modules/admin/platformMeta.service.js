@@ -70,22 +70,22 @@ export async function getPlatformMetaConfig() {
     dbSecret.length >= 16
   );
 
-  if (!useEnvFallback && isDbSecretValid) {
+  if (!useEnvFallback) {
     // STRICT DATABASE MODE: Strictly use Database values only! Ignore .env
     appId = dbAppId;
-    rawSecret = dbSecret;
+    rawSecret = isDbSecretValid ? dbSecret : '';
     configId = dbConfigId;
     apiVersion = dbVersion || DEFAULT_API_VERSION;
     verifyToken = dbVerifyToken || 'campaignflow_secure_webhook_token_2026';
     activeSource = dbAppId ? 'database' : 'none';
   } else {
-    // DEFAULT .ENV MODE: Always prioritize server .env credentials by default
-    appId = envAppId || dbAppId || '1504824461464867';
-    rawSecret = (isEnvSecretValid ? envSecret : '') || dbSecret;
-    configId = envConfigId || dbConfigId;
-    apiVersion = envVersion || dbVersion || DEFAULT_API_VERSION;
-    verifyToken = envVerifyToken || dbVerifyToken;
-    activeSource = (envAppId || isEnvSecretValid) ? 'env' : 'database';
+    // DATABASE WITH .ENV FALLBACK: Prefer SuperAdmin DB values when saved, fallback to .env when empty
+    appId = dbAppId || envAppId || '1504824461464867';
+    rawSecret = isDbSecretValid ? dbSecret : (isEnvSecretValid ? envSecret : '');
+    configId = dbConfigId || envConfigId;
+    apiVersion = dbVersion || envVersion || DEFAULT_API_VERSION;
+    verifyToken = dbVerifyToken || envVerifyToken;
+    activeSource = (dbAppId || isDbSecretValid) ? 'database' : ((envAppId || isEnvSecretValid) ? 'env' : 'none');
   }
 
   const hasSecret = Boolean(rawSecret && rawSecret.length >= 10);
@@ -439,16 +439,13 @@ export async function getDecryptedPlatformSecret() {
     dbSecret.length >= 16
   );
 
-  // If toggle is ON, or if Database has no valid decrypted secret: use .env!
-  if (useEnvFallback || !isDbSecretValid) {
-    if (isEnvValid) {
-      return envSecret;
-    }
-  }
-
-  // If Database has a valid secret, use it
+  // Prefer Database secret when SuperAdmin saved one; fallback to .env only if DB has none and fallback is ON
   if (isDbSecretValid) {
     return dbSecret;
+  }
+
+  if (useEnvFallback && isEnvValid) {
+    return envSecret;
   }
 
   // Allow sec_test_ ONLY in test environment
