@@ -18,7 +18,7 @@ export default function AdminMeta() {
     graphApiVersion: 'v21.0',
     webhookVerifyToken: 'campaignflow_secure_webhook_token_2026',
     enabled: true,
-    isDefault: true
+    isDefault: false
   });
   const [addingProfile, setAddingProfile] = useState(false);
   const [testingProfile, setTestingProfile] = useState(false);
@@ -178,6 +178,8 @@ export default function AdminMeta() {
                       <label className="form-label small mb-1">Meta App ID</label>
                       <input
                         className="form-control form-control-sm font-monospace"
+                        name="meta_app_id_profile"
+                        autoComplete="off"
                         placeholder="e.g. 1165054629187576"
                         value={profileForm.metaAppId}
                         onChange={(e) => setProfileForm({ ...profileForm, metaAppId: e.target.value })}
@@ -189,6 +191,8 @@ export default function AdminMeta() {
                       <input
                         type="password"
                         className="form-control form-control-sm font-monospace"
+                        name="meta_app_secret_profile"
+                        autoComplete="new-password"
                         placeholder="Paste App Secret"
                         value={profileForm.metaAppSecret}
                         onChange={(e) => setProfileForm({ ...profileForm, metaAppSecret: e.target.value })}
@@ -283,7 +287,7 @@ export default function AdminMeta() {
                           <td>
                             <div className="fw-semibold">
                               {p.name}
-                              {p.isDefault && <span className="badge bg-primary ms-1">Default</span>}
+                              {p.isDefault && p.enabled && <span className="badge bg-primary ms-1">Default</span>}
                               {p.isActive && <span className="badge bg-success ms-1">ACTIVE</span>}
                             </div>
                           </td>

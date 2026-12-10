@@ -124,7 +124,7 @@ export async function getPlatformMetaConfig() {
       graphApiVersion: p.graphApiVersion || DEFAULT_API_VERSION,
       webhookVerifyToken: p.webhookVerifyToken || 'campaignflow_secure_webhook_token_2026',
       enabled: p.enabled !== false,
-      isDefault: Boolean(p.isDefault),
+      isDefault: Boolean(p.isDefault && p.enabled !== false),
       isActive: Boolean(activeProfile && activeProfile.id === p.id),
       createdAt: p.createdAt || null
     };
@@ -700,7 +700,7 @@ export async function addMetaAppProfile(payload = {}, adminUserId = 1) {
   }
 
   const current = await readRawProfiles();
-  const shouldBeDefault = Boolean(isDefault) || current.length === 0;
+  const shouldBeDefault = Boolean(isDefault) && Boolean(enabled);
   const updated = shouldBeDefault ? current.map((p) => ({ ...p, isDefault: false })) : [...current];
 
   updated.push({
@@ -740,7 +740,7 @@ export async function updateMetaAppProfile(profileId, { enabled, isDefault } = {
     }
     return {
       ...p,
-      ...(enabled !== undefined ? { enabled: Boolean(enabled) } : {}),
+      ...(enabled !== undefined ? { enabled: Boolean(enabled), ...(!enabled ? { isDefault: false } : {}) } : {}),
       ...(isDefault !== undefined ? { isDefault: Boolean(isDefault), ...(isDefault ? { enabled: true } : {}) } : {})
     };
   });
