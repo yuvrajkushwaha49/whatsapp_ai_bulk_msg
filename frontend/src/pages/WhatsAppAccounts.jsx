@@ -604,7 +604,7 @@ export default function WhatsAppAccounts() {
                   </p>
                 </div>
                 <div className="d-flex align-items-center gap-2">
-                  {canManageConnections && (
+                  {canManageConnections && accounts.length === 0 && (
                     <button
                       type="button"
                       className="btn btn-sm btn-success fw-semibold d-inline-flex align-items-center gap-1 px-3 py-1"
@@ -634,8 +634,8 @@ export default function WhatsAppAccounts() {
                 </div>
               </div>
 
-              {/* Embedded Connect Panel (shown when toggled ON, ?tab=connect, or when no numbers exist yet) */}
-              {(showConnectPanel || (!loading && accounts.length === 0)) && (
+              {/* Embedded Connect Panel (hidden automatically once at least 1 number is connected) */}
+              {!loading && accounts.length === 0 && (
                 <div className="row g-4 align-items-start mb-4 pb-4 border-bottom">
             {/* Left Column: Connect to Meta / Test Your Connection */}
             <div className="col-12 col-lg-8">
