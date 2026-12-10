@@ -22,10 +22,17 @@ export default function AdminMeta() {
   });
   const [addingProfile, setAddingProfile] = useState(false);
   const [testingProfile, setTestingProfile] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [modalFeedback, setModalFeedback] = useState({ type: '', text: '' });
+
+  const openAddProfileModal = () => {
+    setModalFeedback({ type: '', text: '' });
+    setShowAddModal(true);
+  };
 
   const handleTestProfileForm = async () => {
     setTestingProfile(true);
-    setFeedback({ type: '', text: '' });
+    setModalFeedback({ type: '', text: '' });
     try {
       const res = await api.post('/admin/meta-integration/test', {
         metaAppId: profileForm.metaAppId,
@@ -34,12 +41,12 @@ export default function AdminMeta() {
       });
       const d = res.data?.data;
       if (d?.success) {
-        setFeedback({ type: 'success', text: `✅ Meta App Verified! Connected as "${d.appName}" (${d.appId}).` });
+        setModalFeedback({ type: 'success', text: `✅ Meta App Verified! Connected as "${d.appName}" (${d.appId}).` });
       } else {
-        setFeedback({ type: 'warning', text: d?.message || 'Meta App verification failed.' });
+        setModalFeedback({ type: 'warning', text: d?.message || 'Meta App verification failed.' });
       }
     } catch (err) {
-      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Meta App verification failed.' });
+      setModalFeedback({ type: 'danger', text: err.response?.data?.message || 'Meta App verification failed.' });
     } finally {
       setTestingProfile(false);
     }
@@ -48,7 +55,7 @@ export default function AdminMeta() {
   const handleAddProfile = async (e) => {
     e.preventDefault();
     setAddingProfile(true);
-    setFeedback({ type: '', text: '' });
+    setModalFeedback({ type: '', text: '' });
     try {
       const res = await api.post('/admin/meta-integration/profiles', profileForm);
       const d = res.data?.data;
@@ -62,13 +69,14 @@ export default function AdminMeta() {
         enabled: true,
         isDefault: false
       });
+      setShowAddModal(false);
       setFeedback({
         type: 'success',
         text: `✅ Meta App Profile verified & added! Connected as "${d?.verification?.appName || 'Meta App'}".`
       });
       await fetchPlatformMetaConfig();
     } catch (err) {
-      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to verify & add Meta App profile.' });
+      setModalFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to verify & add Meta App profile.' });
     } finally {
       setAddingProfile(false);
     }
@@ -154,115 +162,23 @@ export default function AdminMeta() {
                     Add multiple Meta Apps, toggle ON/OFF, and choose which one is active. If all are OFF, default <code>.env</code> is used automatically.
                   </p>
                 </div>
-                <span className={`badge ${metaConfigStatus?.activeSource === 'profile' ? 'bg-success' : 'bg-info text-dark'}`}>
-                  {metaConfigStatus?.activeSource === 'profile'
-                    ? `Active: ${metaConfigStatus.activeProfileName} (${metaConfigStatus.metaAppId})`
-                    : `Default .env Active (${metaConfigStatus?.metaAppId || '—'})`}
-                </span>
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                  <span className={`badge ${metaConfigStatus?.activeSource === 'profile' ? 'bg-success' : 'bg-info text-dark'}`}>
+                    {metaConfigStatus?.activeSource === 'profile'
+                      ? `Active: ${metaConfigStatus.activeProfileName} (${metaConfigStatus.metaAppId})`
+                      : `Default .env Active (${metaConfigStatus?.metaAppId || '—'})`}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-success"
+                    onClick={openAddProfileModal}
+                  >
+                    <i className="bi bi-plus-circle me-1"></i>
+                    Add Meta App
+                  </button>
+                </div>
               </div>
               <div className="cf-card-body">
-                <form onSubmit={handleAddProfile} className="border rounded p-3 bg-light mb-3">
-                  <div className="small fw-bold mb-2">Add Meta App Profile (Verified Live Before Saving)</div>
-                  <div className="row g-2">
-                    <div className="col-md-4">
-                      <label className="form-label small mb-1">Profile Name</label>
-                      <input
-                        className="form-control form-control-sm"
-                        placeholder="e.g. CampaignFlow Live"
-                        value={profileForm.name}
-                        onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small mb-1">Meta App ID</label>
-                      <input
-                        className="form-control form-control-sm font-monospace"
-                        name="meta_app_id_profile"
-                        autoComplete="off"
-                        placeholder="e.g. 1165054629187576"
-                        value={profileForm.metaAppId}
-                        onChange={(e) => setProfileForm({ ...profileForm, metaAppId: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small mb-1">Meta App Secret</label>
-                      <input
-                        type="password"
-                        className="form-control form-control-sm font-monospace"
-                        name="meta_app_secret_profile"
-                        autoComplete="new-password"
-                        placeholder="Paste App Secret"
-                        value={profileForm.metaAppSecret}
-                        onChange={(e) => setProfileForm({ ...profileForm, metaAppSecret: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small mb-1">Embedded Signup Config ID</label>
-                      <input
-                        className="form-control form-control-sm font-monospace"
-                        placeholder="e.g. 1153688433853632"
-                        value={profileForm.embeddedSignupConfigId}
-                        onChange={(e) => setProfileForm({ ...profileForm, embeddedSignupConfigId: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-md-3">
-                      <label className="form-label small mb-1">Graph Version</label>
-                      <input
-                        className="form-control form-control-sm font-monospace"
-                        value={profileForm.graphApiVersion}
-                        onChange={(e) => setProfileForm({ ...profileForm, graphApiVersion: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-md-5">
-                      <label className="form-label small mb-1">Webhook Verify Token</label>
-                      <input
-                        className="form-control form-control-sm font-monospace"
-                        value={profileForm.webhookVerifyToken}
-                        onChange={(e) => setProfileForm({ ...profileForm, webhookVerifyToken: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-                      <div className="d-flex gap-3">
-                        <label className="form-check small mb-0">
-                          <input
-                            type="checkbox"
-                            className="form-check-input"
-                            checked={profileForm.enabled}
-                            onChange={(e) => setProfileForm({ ...profileForm, enabled: e.target.checked })}
-                          />
-                          <span className="form-check-label">Enabled (ON)</span>
-                        </label>
-                        <label className="form-check small mb-0">
-                          <input
-                            type="checkbox"
-                            className="form-check-input"
-                            checked={profileForm.isDefault}
-                            onChange={(e) => setProfileForm({ ...profileForm, isDefault: e.target.checked })}
-                          />
-                          <span className="form-check-label">Set as Primary Default</span>
-                        </label>
-                      </div>
-                      <div className="d-flex gap-2">
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-secondary"
-                          onClick={handleTestProfileForm}
-                          disabled={testingProfile || addingProfile || !profileForm.metaAppId || !profileForm.metaAppSecret}
-                        >
-                          <i className="bi bi-plug me-1"></i>
-                          {testingProfile ? 'Testing...' : 'Test Key'}
-                        </button>
-                        <button type="submit" className="btn btn-sm btn-success" disabled={addingProfile || testingProfile}>
-                          <i className="bi bi-plus-circle me-1"></i>
-                          {addingProfile ? 'Verifying & Adding...' : 'Verify & Add Meta App'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </form>
 
                 {metaConfigStatus?.activeSource === 'env' && (metaConfigStatus?.profiles?.length || 0) > 0 && (
                   <div className="alert alert-info py-2 px-3 small mb-2">
@@ -451,6 +367,171 @@ export default function AdminMeta() {
           </div>
         </div>
       </div>
+
+      {/* Add Meta App Profile Modal Popup */}
+      {showAddModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(3px)',
+            zIndex: 1055,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+          onClick={() => !addingProfile && setShowAddModal(false)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '640px',
+              background: '#ffffff',
+              borderRadius: '14px',
+              boxShadow: '0 24px 48px rgba(15, 23, 42, 0.22)',
+              overflow: 'hidden'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="d-flex justify-content-between align-items-center px-4 py-3 border-bottom">
+              <div>
+                <h5 className="fw-bold mb-0 text-dark" style={{ fontSize: '1.05rem' }}>
+                  <i className="bi bi-plus-circle text-success me-2"></i>
+                  Add Meta App Profile (Verified Live Before Saving)
+                </h5>
+                <div className="small text-muted">Meta Graph API credentials are tested live and AES-256 encrypted.</div>
+              </div>
+              <button
+                type="button"
+                className="btn-close"
+                disabled={addingProfile}
+                onClick={() => setShowAddModal(false)}
+              />
+            </div>
+
+            <form onSubmit={handleAddProfile}>
+              <div className="p-4">
+                {modalFeedback.text && (
+                  <div className={`alert alert-${modalFeedback.type} py-2 px-3 small mb-3`}>
+                    {modalFeedback.text}
+                  </div>
+                )}
+
+                <div className="row g-3">
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold mb-1">Profile Name <span className="text-danger">*</span></label>
+                    <input
+                      className="form-control form-control-sm"
+                      placeholder="e.g. CampaignFlow Live"
+                      value={profileForm.name}
+                      onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold mb-1">Meta App ID <span className="text-danger">*</span></label>
+                    <input
+                      className="form-control form-control-sm font-monospace"
+                      name="meta_app_id_profile"
+                      autoComplete="off"
+                      placeholder="e.g. 1165054629187576"
+                      value={profileForm.metaAppId}
+                      onChange={(e) => setProfileForm({ ...profileForm, metaAppId: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold mb-1">Meta App Secret <span className="text-danger">*</span></label>
+                    <input
+                      type="password"
+                      className="form-control form-control-sm font-monospace"
+                      name="meta_app_secret_profile"
+                      autoComplete="new-password"
+                      placeholder="Paste App Secret"
+                      value={profileForm.metaAppSecret}
+                      onChange={(e) => setProfileForm({ ...profileForm, metaAppSecret: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold mb-1">Embedded Signup Config ID</label>
+                    <input
+                      className="form-control form-control-sm font-monospace"
+                      placeholder="e.g. 1153688433853632"
+                      value={profileForm.embeddedSignupConfigId}
+                      onChange={(e) => setProfileForm({ ...profileForm, embeddedSignupConfigId: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-md-4">
+                    <label className="form-label small fw-semibold mb-1">Graph Version</label>
+                    <input
+                      className="form-control form-control-sm font-monospace"
+                      value={profileForm.graphApiVersion}
+                      onChange={(e) => setProfileForm({ ...profileForm, graphApiVersion: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-md-8">
+                    <label className="form-label small fw-semibold mb-1">Webhook Verify Token</label>
+                    <input
+                      className="form-control form-control-sm font-monospace"
+                      value={profileForm.webhookVerifyToken}
+                      onChange={(e) => setProfileForm({ ...profileForm, webhookVerifyToken: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-12 d-flex flex-wrap gap-4 pt-1">
+                    <label className="form-check small mb-0">
+                      <input
+                        type="checkbox"
+                        className="form-check-input"
+                        checked={profileForm.enabled}
+                        onChange={(e) => setProfileForm({ ...profileForm, enabled: e.target.checked })}
+                      />
+                      <span className="form-check-label">Enabled (ON)</span>
+                    </label>
+                    <label className="form-check small mb-0">
+                      <input
+                        type="checkbox"
+                        className="form-check-input"
+                        checked={profileForm.isDefault}
+                        onChange={(e) => setProfileForm({ ...profileForm, isDefault: e.target.checked })}
+                      />
+                      <span className="form-check-label">Set as Primary Default</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-top bg-light">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  onClick={handleTestProfileForm}
+                  disabled={testingProfile || addingProfile || !profileForm.metaAppId || !profileForm.metaAppSecret}
+                >
+                  <i className="bi bi-plug me-1"></i>
+                  {testingProfile ? 'Testing...' : 'Test Key'}
+                </button>
+                <div className="d-flex gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary"
+                    disabled={addingProfile}
+                    onClick={() => setShowAddModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-sm btn-success fw-semibold" disabled={addingProfile || testingProfile}>
+                    <i className="bi bi-plus-circle me-1"></i>
+                    {addingProfile ? 'Verifying & Adding...' : 'Verify & Add Meta App'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
