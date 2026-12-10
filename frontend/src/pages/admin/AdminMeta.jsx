@@ -345,81 +345,103 @@ export default function AdminMeta() {
                   </div>
                 </form>
 
-                {(!metaConfigStatus?.profiles || metaConfigStatus.profiles.length === 0) ? (
-                  <div className="text-muted small text-center py-2">
-                    No Meta App profiles added yet — currently using default <code>backend/.env</code> ({metaConfigStatus?.metaAppId || 'Not set'}).
+                {metaConfigStatus?.activeSource === 'env' && (metaConfigStatus?.profiles?.length || 0) > 0 && (
+                  <div className="alert alert-info py-2 px-3 small mb-2">
+                    <i className="bi bi-info-circle me-1"></i>
+                    All saved profiles are currently <strong>OFF</strong> — system is automatically using <strong>Server .env (Default)</strong>.
                   </div>
-                ) : (
-                  <>
-                    {metaConfigStatus.activeSource === 'env' && (
-                      <div className="alert alert-info py-2 px-3 small mb-2">
-                        <i className="bi bi-info-circle me-1"></i>
-                        All saved profiles are currently <strong>OFF</strong> — system is automatically using default <code>.env</code> ({metaConfigStatus.metaAppId}).
-                      </div>
-                    )}
-                    <div className="table-responsive">
-                      <table className="table table-sm align-middle mb-0">
-                        <thead>
-                          <tr className="small text-muted">
-                            <th>Profile</th>
-                            <th>App ID / Config ID</th>
-                            <th>Secret</th>
-                            <th>Use (ON/OFF)</th>
-                            <th className="text-end">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {metaConfigStatus.profiles.map((p) => (
-                            <tr key={p.id} className="small">
-                              <td>
-                                <div className="fw-semibold">
-                                  {p.name}
-                                  {p.isDefault && <span className="badge bg-primary ms-1">Default</span>}
-                                  {p.isActive && <span className="badge bg-success ms-1">ACTIVE</span>}
-                                </div>
-                              </td>
-                              <td className="font-monospace">
-                                <div>{p.metaAppId}</div>
-                                {p.embeddedSignupConfigId && (
-                                  <div className="text-muted" style={{ fontSize: 11 }}>Cfg: {p.embeddedSignupConfigId}</div>
-                                )}
-                              </td>
-                              <td className="font-monospace">{p.appSecretMasked}</td>
-                              <td>
-                                <div className="form-check form-switch mb-0">
-                                  <input
-                                    className="form-check-input"
-                                    type="checkbox"
-                                    checked={p.enabled}
-                                    onChange={() => handleToggleProfile(p)}
-                                  />
-                                </div>
-                              </td>
-                              <td className="text-end">
-                                {!p.isDefault && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm btn-outline-success me-1"
-                                    onClick={() => handleSetDefaultProfile(p)}
-                                  >
-                                    Set Default
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-outline-danger"
-                                  onClick={() => handleDeleteProfile(p.id)}
-                                >
-                                  Delete
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </>
                 )}
+                <div className="table-responsive">
+                  <table className="table table-sm align-middle mb-0">
+                    <thead>
+                      <tr className="small text-muted">
+                        <th>Profile</th>
+                        <th>App ID / Config ID</th>
+                        <th>Secret</th>
+                        <th>Use (ON/OFF)</th>
+                        <th className="text-end">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(metaConfigStatus?.profiles || []).map((p) => (
+                        <tr key={p.id} className="small">
+                          <td>
+                            <div className="fw-semibold">
+                              {p.name}
+                              {p.isDefault && <span className="badge bg-primary ms-1">Default</span>}
+                              {p.isActive && <span className="badge bg-success ms-1">ACTIVE</span>}
+                            </div>
+                          </td>
+                          <td className="font-monospace">
+                            <div>{p.metaAppId}</div>
+                            {p.embeddedSignupConfigId && (
+                              <div className="text-muted" style={{ fontSize: 11 }}>Cfg: {p.embeddedSignupConfigId}</div>
+                            )}
+                          </td>
+                          <td className="font-monospace">{p.appSecretMasked}</td>
+                          <td>
+                            <div className="form-check form-switch mb-0">
+                              <input
+                                className="form-check-input"
+                                type="checkbox"
+                                checked={p.enabled}
+                                onChange={() => handleToggleProfile(p)}
+                              />
+                            </div>
+                          </td>
+                          <td className="text-end">
+                            {!p.isDefault && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-success me-1"
+                                onClick={() => handleSetDefaultProfile(p)}
+                              >
+                                Set Default
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger"
+                              onClick={() => handleDeleteProfile(p.id)}
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {metaConfigStatus?.envDefault && (
+                        <tr className="small table-light">
+                          <td>
+                            <div className="fw-semibold">
+                              {metaConfigStatus.envDefault.name}
+                              <span className="badge bg-secondary ms-1">.env</span>
+                              {metaConfigStatus.envDefault.isActive && (
+                                <span className="badge bg-success ms-1">ACTIVE</span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="font-monospace">
+                            <div>{metaConfigStatus.envDefault.metaAppId || '—'}</div>
+                            {metaConfigStatus.envDefault.embeddedSignupConfigId && (
+                              <div className="text-muted" style={{ fontSize: 11 }}>
+                                Cfg: {metaConfigStatus.envDefault.embeddedSignupConfigId}
+                              </div>
+                            )}
+                          </td>
+                          <td className="font-monospace">{metaConfigStatus.envDefault.appSecretMasked}</td>
+                          <td>
+                            <span className={`badge ${metaConfigStatus.envDefault.isActive ? 'bg-success-subtle text-success border border-success' : 'bg-light text-muted border'}`}>
+                              {metaConfigStatus.envDefault.isActive ? 'Fallback Active' : 'Auto Standby'}
+                            </span>
+                          </td>
+                          <td className="text-end text-muted" style={{ fontSize: 11 }}>
+                            System Default
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
 

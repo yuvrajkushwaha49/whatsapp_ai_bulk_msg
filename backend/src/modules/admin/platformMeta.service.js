@@ -189,6 +189,17 @@ export async function getPlatformMetaConfig() {
     activeProfileId: activeProfile?.id || null,
     activeProfileName: activeProfile?.name || null,
     profiles: safeProfiles,
+    envDefault: {
+      id: 'env_default',
+      name: 'Server .env (Default)',
+      metaAppId: envAppId || '',
+      appSecretMasked: isEnvSecretValid ? maskSecretValue(envSecret) : 'Not set',
+      embeddedSignupConfigId: envConfigId || '',
+      graphApiVersion: envVersion || DEFAULT_API_VERSION,
+      webhookVerifyToken: envVerifyToken,
+      isEnvDefault: true,
+      isActive: activeSource === 'env'
+    },
     readinessStatus,
     isReady: readinessStatus === 'ready',
     missingFields,
