@@ -469,14 +469,35 @@ export default function WhatsAppAccounts() {
     }
   };
 
+  const [reconnectingId, setReconnectingId] = useState(null);
+
   const handleDisconnect = async (accountId) => {
     try {
       await api.delete(`/whatsapp/accounts/${accountId}`);
       setDisconnectModal(null);
-      setFeedback({ type: 'info', text: 'WhatsApp account disconnected successfully.' });
+      setFeedback({ type: 'info', text: 'WhatsApp number deregistered. Click "Register" anytime to reconnect the same account.' });
       fetchAccounts();
     } catch (err) {
-      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to disconnect account' });
+      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to deregister account' });
+    }
+  };
+
+  const handleReconnectAccount = async (accountId) => {
+    setReconnectingId(accountId);
+    setFeedback({ type: '', text: '' });
+    try {
+      const res = await api.post(`/whatsapp/accounts/${accountId}/reconnect`);
+      if (res.data?.success) {
+        setFeedback({ type: 'success', text: 'WhatsApp number registered & reconnected successfully!' });
+        await fetchAccounts();
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        text: err.response?.data?.error?.message || err.response?.data?.message || 'Failed to register/reconnect account'
+      });
+    } finally {
+      setReconnectingId(null);
     }
   };
 
@@ -948,28 +969,49 @@ export default function WhatsAppAccounts() {
                           </div>
                         </div>
 
-                        {/* Bottom Section: Deregister */}
+                        {/* Bottom Section: Deregister / Register */}
                         <div>
                           <p className="text-secondary mb-3" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
-                            Deregistering removes this number from the WhatsApp Cloud API. Sending and template submission stop until it is registered again &mdash; this is reversible.
+                            {isConnected
+                              ? 'Deregistering removes this number from the WhatsApp Cloud API. Sending and template submission stop until it is registered again \u2014 this is reversible.'
+                              : 'This number is currently deregistered. Click Register to reconnect it with the same WhatsApp Business Account.'}
                           </p>
                           <div className="d-flex align-items-center justify-content-between gap-2">
                             {canDisconnectOrDelete && (
-                              <button
-                                type="button"
-                                className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3 py-1"
-                                style={{
-                                  borderRadius: '8px',
-                                  border: '1px solid #fca5a5',
-                                  backgroundColor: '#ffffff',
-                                  color: '#ef4444',
-                                  fontSize: '13px'
-                                }}
-                                onClick={() => setDisconnectModal(acc)}
-                              >
-                                <i className="bi bi-x-circle"></i>
-                                <span>Deregister</span>
-                              </button>
+                              isConnected ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3 py-1"
+                                  style={{
+                                    borderRadius: '8px',
+                                    border: '1px solid #fca5a5',
+                                    backgroundColor: '#ffffff',
+                                    color: '#ef4444',
+                                    fontSize: '13px'
+                                  }}
+                                  onClick={() => setDisconnectModal(acc)}
+                                >
+                                  <i className="bi bi-x-circle"></i>
+                                  <span>Deregister</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3 py-1"
+                                  style={{
+                                    borderRadius: '8px',
+                                    border: '1px solid #10b981',
+                                    backgroundColor: '#10b981',
+                                    color: '#ffffff',
+                                    fontSize: '13px'
+                                  }}
+                                  disabled={reconnectingId === acc.id}
+                                  onClick={() => handleReconnectAccount(acc.id)}
+                                >
+                                  <i className={`bi ${reconnectingId === acc.id ? 'bi-arrow-repeat' : 'bi-check-circle'}`}></i>
+                                  <span>{reconnectingId === acc.id ? 'Registering...' : 'Register'}</span>
+                                </button>
+                              )
                             )}
                             <Link
                               to={`/whatsapp/accounts/${acc.hash_id || encodeHashId(acc.id)}`}
