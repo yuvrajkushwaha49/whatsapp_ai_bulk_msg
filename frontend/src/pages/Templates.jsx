@@ -1579,7 +1579,7 @@ export default function Templates() {
                               </div>
                             </div>
 
-                            <div className="d-flex align-items-center gap-2">
+                            <div className="d-flex flex-wrap align-items-center gap-2">
                               {/* Searchable Preset Dropdown */}
                               <div className="tpl-preset-dropdown-wrap" ref={presetDropdownRef}>
                                 <button
