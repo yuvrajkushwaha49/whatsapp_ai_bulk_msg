@@ -6,6 +6,12 @@ import api from '../services/api';
 import iconImg from '../assets/icon.png';
 import '../styles/settings.css';
 
+const WHATSAPP_VERTICALS = [
+  'OTHER', 'AUTO', 'BEAUTY', 'APPAREL', 'EDU', 'ENTERTAIN', 'EVENT_PLAN',
+  'FINANCE', 'GROCERY', 'GOVT', 'HOTEL', 'HEALTH', 'NONPROFIT',
+  'PROF_SERVICES', 'RETAIL', 'TRAVEL', 'RESTAURANT', 'NOT_A_BIZ'
+];
+
 export default function Settings() {
   const { business } = useAuth();
   const outletContext = useOutletContext();
@@ -18,6 +24,15 @@ export default function Settings() {
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [syncingProfile, setSyncingProfile] = useState(false);
   const [uploadingPicture, setUploadingPicture] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    about: '',
+    description: '',
+    address: '',
+    email: '',
+    vertical: 'OTHER',
+    websites: ['']
+  });
 
   const webhookUrl = `${window.location.origin}/api/webhooks/whatsapp`;
   const verifyToken = 'campaignflow_meta_verify_token_xyz';
@@ -41,6 +56,21 @@ export default function Settings() {
 
   const MASKED_STRING = '••••••••••••••••••••••••••••••••••••••••';
 
+  const syncFormFromProfile = (d) => {
+    if (!d) return;
+    const siteList = Array.isArray(d.websites) && d.websites.length > 0
+      ? d.websites.slice(0, 2)
+      : (d.website ? [d.website] : ['']);
+    setProfileForm({
+      about: d.about || '',
+      description: d.description || '',
+      address: d.address || '',
+      email: d.email || '',
+      vertical: d.vertical || 'OTHER',
+      websites: siteList
+    });
+  };
+
   const fetchBusinessProfile = async (isSync = false) => {
     try {
       if (isSync) setSyncingProfile(true);
@@ -48,6 +78,7 @@ export default function Settings() {
       const res = await api.get('/whatsapp/business-profile');
       if (res.data?.success) {
         setProfileData(res.data.data);
+        syncFormFromProfile(res.data.data);
         if (isSync) {
           setFeedback({ type: 'success', text: 'WhatsApp Business Profile synced with Meta!' });
         }
@@ -57,6 +88,50 @@ export default function Settings() {
     } finally {
       setLoadingProfile(false);
       setSyncingProfile(false);
+    }
+  };
+
+  const handleSaveBusinessProfile = async (e) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      const cleanedWebsites = (profileForm.websites || []).map(w => w.trim()).filter(Boolean).slice(0, 2);
+      const res = await api.put('/whatsapp/business-profile', {
+        ...profileForm,
+        websites: cleanedWebsites
+      });
+      if (res.data?.success) {
+        setProfileData(res.data.data);
+        syncFormFromProfile(res.data.data);
+        setFeedback({ type: 'success', text: 'WhatsApp Business Profile updated on Meta successfully!' });
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        text: err.response?.data?.error?.message || err.response?.data?.message || 'Failed to update WhatsApp Business Profile'
+      });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleRemoveProfilePicture = async () => {
+    try {
+      setUploadingPicture(true);
+      setFeedback({ type: '', text: '' });
+      const res = await api.delete('/whatsapp/business-profile/picture');
+      if (res.data?.success) {
+        setProfileData(res.data.data);
+        setFeedback({ type: 'info', text: 'Profile picture removed.' });
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        text: err.response?.data?.error?.message || err.response?.data?.message || 'Failed to remove profile picture'
+      });
+    } finally {
+      setUploadingPicture(false);
     }
   };
 
@@ -226,47 +301,62 @@ export default function Settings() {
                 <div className="col-12 col-lg-8 d-flex flex-column gap-4">
                   {/* Card 1: Profile Picture */}
                   <div className="bg-white rounded-4 border p-4 shadow-sm">
-                    <h4 className="fw-bold text-dark mb-3" style={{ fontSize: '16.5px' }}>
+                    <h4 className="fw-bold text-dark mb-1" style={{ fontSize: '16.5px' }}>
                       Profile Picture
                     </h4>
-                    <div className="d-flex flex-column flex-sm-row align-items-sm-center gap-3">
+                    <p className="text-secondary mb-3" style={{ fontSize: '12.5px', lineHeight: 1.5 }}>
+                      Max size of 5MB allowed. Image size of 640x640 is recommended. Images with a height or width of less than 192px may cause issues.
+                    </p>
+                    <div className="d-flex flex-wrap align-items-center gap-3">
                       <img
                         src={profileData?.profilePictureUrl || iconImg}
                         alt="WhatsApp Business Logo"
                         className="rounded-circle border shadow-xs flex-shrink-0"
-                        style={{ width: '76px', height: '76px', objectFit: 'cover', backgroundColor: '#f8fafc' }}
+                        style={{ width: '68px', height: '68px', objectFit: 'cover', backgroundColor: '#f8fafc' }}
                       />
-                      <div>
-                        <p className="text-secondary mb-2" style={{ fontSize: '13px', lineHeight: 1.5 }}>
-                          This is the picture WhatsApp shows your customers. Use a clear, square image of your business logo.
-                        </p>
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          className="d-none"
-                          onChange={handleProfilePictureChange}
-                        />
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="d-none"
+                        onChange={handleProfilePictureChange}
+                      />
+                      <div className="d-flex align-items-center gap-2">
                         <button
                           type="button"
-                          className="btn btn-success btn-sm fw-semibold px-3 py-2 d-inline-flex align-items-center gap-2"
-                          style={{ backgroundColor: '#10b981', borderColor: '#10b981', borderRadius: '8px' }}
+                          className="btn btn-sm fw-semibold px-3 py-1"
+                          style={{ backgroundColor: '#0f4c45', borderColor: '#0f4c45', color: '#ffffff', borderRadius: '8px', fontSize: '13px' }}
                           onClick={() => fileInputRef.current?.click()}
                           disabled={uploadingPicture}
                         >
-                          <i className="bi bi-upload"></i>
-                          <span>{uploadingPicture ? 'Uploading...' : 'Change Picture'}</span>
+                          {uploadingPicture ? 'Uploading...' : 'Change'}
                         </button>
+                        {profileData?.profilePictureUrl && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-secondary fw-semibold px-3 py-1"
+                            style={{ borderRadius: '8px', fontSize: '13px' }}
+                            onClick={handleRemoveProfilePicture}
+                            disabled={uploadingPicture}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Card 2: Business Information */}
+                  {/* Card 2: Editable Business Information */}
                   <div className="bg-white rounded-4 border p-4 shadow-sm">
-                    <div className="d-flex align-items-center justify-content-between gap-2 mb-4">
-                      <h4 className="fw-bold text-dark mb-0" style={{ fontSize: '16.5px' }}>
-                        Business Information
-                      </h4>
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-3 pb-3 border-bottom">
+                      <div>
+                        <h4 className="fw-bold text-dark mb-0" style={{ fontSize: '16.5px' }}>
+                          Business Information
+                        </h4>
+                        <div className="text-muted small">
+                          {profileData?.businessName || 'Not set'} &middot; {profileData?.phoneNumber || 'Not set'}
+                        </div>
+                      </div>
                       <span
                         className={`badge px-2 py-1 ${profileData?.connected ? 'bg-success' : 'bg-secondary'}`}
                         style={{ fontSize: '12px', borderRadius: '6px' }}
@@ -275,77 +365,153 @@ export default function Settings() {
                       </span>
                     </div>
 
-                    <div className="row g-4">
-                      <div className="col-sm-6">
-                        <div className="text-secondary small mb-1">Business Name</div>
-                        <div className="fw-medium text-dark" style={{ fontSize: '14.5px' }}>
-                          {profileData?.businessName || 'Not set'}
+                    <form onSubmit={handleSaveBusinessProfile}>
+                      <div className="row g-3">
+                        <div className="col-md-6">
+                          <label className="form-label fw-semibold text-dark mb-1" style={{ fontSize: '14px' }}>Description</label>
+                          <div className="text-secondary mb-2" style={{ fontSize: '12px' }}>
+                            Description of the business. Maximum of 256 characters.
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={256}
+                            className="form-control bg-light border-0"
+                            placeholder="Enter Description"
+                            value={profileForm.description}
+                            onChange={(e) => setProfileForm({ ...profileForm, description: e.target.value })}
+                          />
                         </div>
-                        <div className="text-muted" style={{ fontSize: '12px' }}>
-                          Managed by Meta &mdash; changed in Business Manager.
+
+                        <div className="col-md-6">
+                          <label className="form-label fw-semibold text-dark mb-1" style={{ fontSize: '14px' }}>Address</label>
+                          <div className="text-secondary mb-2" style={{ fontSize: '12px' }}>
+                            Address of the business. Maximum of 256 characters.
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={256}
+                            className="form-control bg-light border-0"
+                            placeholder="Enter Address"
+                            value={profileForm.address}
+                            onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                          />
+                        </div>
+
+                        <div className="col-md-6">
+                          <label className="form-label fw-semibold text-dark mb-1" style={{ fontSize: '14px' }}>Email</label>
+                          <div className="text-secondary mb-2" style={{ fontSize: '12px' }}>
+                            Email address (in valid email format) to contact the business. Maximum of 128 characters.
+                          </div>
+                          <input
+                            type="email"
+                            maxLength={128}
+                            className="form-control bg-light border-0"
+                            placeholder="Enter Email"
+                            value={profileForm.email}
+                            onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                          />
+                        </div>
+
+                        <div className="col-md-6">
+                          <label className="form-label fw-semibold text-dark mb-1" style={{ fontSize: '14px' }}>Vertical</label>
+                          <div className="text-secondary mb-2" style={{ fontSize: '12px' }}>
+                            Industry of the business.
+                          </div>
+                          <select
+                            className="form-select bg-light border-0"
+                            value={profileForm.vertical}
+                            onChange={(e) => setProfileForm({ ...profileForm, vertical: e.target.value })}
+                          >
+                            {WHATSAPP_VERTICALS.map((v) => (
+                              <option key={v} value={v}>{v}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="col-md-6">
+                          <label className="form-label fw-semibold text-dark mb-1" style={{ fontSize: '14px' }}>About</label>
+                          <div className="text-secondary mb-2" style={{ fontSize: '12px' }}>
+                            Short status shown under your business name. Maximum of 139 characters.
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={139}
+                            className="form-control bg-light border-0"
+                            placeholder="Enter About"
+                            value={profileForm.about}
+                            onChange={(e) => setProfileForm({ ...profileForm, about: e.target.value })}
+                          />
+                        </div>
+
+                        <div className="col-md-6">
+                          <label className="form-label fw-semibold text-dark mb-1" style={{ fontSize: '14px' }}>Websites</label>
+                          <div className="text-secondary mb-2" style={{ fontSize: '12px' }}>
+                            URLs (including http:// or https://). Maximum of 2 websites with 256 characters each.
+                          </div>
+                          <div className="d-flex flex-column gap-2">
+                            {(profileForm.websites || ['']).map((site, idx) => (
+                              <div key={idx} className="d-flex align-items-center gap-2">
+                                <input
+                                  type="url"
+                                  maxLength={256}
+                                  className="form-control bg-light border-0"
+                                  placeholder="https://yourwebsite.com"
+                                  value={site}
+                                  onChange={(e) => {
+                                    const next = [...(profileForm.websites || [''])];
+                                    next[idx] = e.target.value;
+                                    setProfileForm({ ...profileForm, websites: next });
+                                  }}
+                                />
+                                {idx === (profileForm.websites?.length || 1) - 1 && (profileForm.websites?.length || 1) < 2 && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-secondary"
+                                    title="Add second website"
+                                    onClick={() => setProfileForm({ ...profileForm, websites: [...(profileForm.websites || ['']), ''] })}
+                                  >
+                                    <i className="bi bi-plus-lg"></i>
+                                  </button>
+                                )}
+                                {(profileForm.websites?.length || 1) > 1 && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-danger"
+                                    title="Remove website"
+                                    onClick={() => {
+                                      const next = (profileForm.websites || []).filter((_, i) => i !== idx);
+                                      setProfileForm({ ...profileForm, websites: next.length ? next : [''] });
+                                    }}
+                                  >
+                                    <i className="bi bi-x-lg"></i>
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="col-sm-6">
-                        <div className="text-secondary small mb-1">Phone Number</div>
-                        <div className="fw-medium text-dark" style={{ fontSize: '14.5px' }}>
-                          {profileData?.phoneNumber || 'Not set'}
-                        </div>
-                        <div className="text-muted" style={{ fontSize: '12px' }}>
-                          Managed by Meta &mdash; changed in Business Manager.
-                        </div>
+                      <div className="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-secondary px-3 py-2"
+                          style={{ borderRadius: '8px' }}
+                          disabled={savingProfile}
+                          onClick={() => syncFormFromProfile(profileData)}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="btn btn-sm fw-semibold px-4 py-2"
+                          style={{ backgroundColor: '#0f4c45', borderColor: '#0f4c45', color: '#ffffff', borderRadius: '8px' }}
+                          disabled={savingProfile}
+                        >
+                          {savingProfile ? 'Saving...' : 'Save'}
+                        </button>
                       </div>
-
-                      <div className="col-sm-6">
-                        <div className="text-secondary small mb-1">About</div>
-                        <div className="fw-medium text-dark" style={{ fontSize: '14px' }}>
-                          {profileData?.about || 'Not set'}
-                        </div>
-                      </div>
-
-                      <div className="col-sm-6">
-                        <div className="text-secondary small mb-1">Category</div>
-                        <div className="fw-medium text-dark" style={{ fontSize: '14px' }}>
-                          {profileData?.vertical || 'OTHER'}
-                        </div>
-                      </div>
-
-                      <div className="col-sm-6">
-                        <div className="text-secondary small mb-1">Description</div>
-                        <div className="fw-medium text-dark" style={{ fontSize: '14px' }}>
-                          {profileData?.description || 'Not set'}
-                        </div>
-                      </div>
-
-                      <div className="col-sm-6">
-                        <div className="text-secondary small mb-1">Email</div>
-                        <div className="fw-medium text-dark" style={{ fontSize: '14px' }}>
-                          {profileData?.email || 'Not set'}
-                        </div>
-                      </div>
-
-                      <div className="col-sm-6">
-                        <div className="text-secondary small mb-1">Address</div>
-                        <div className="fw-medium text-dark" style={{ fontSize: '14px' }}>
-                          {profileData?.address || 'Not set'}
-                        </div>
-                      </div>
-
-                      <div className="col-sm-6">
-                        <div className="text-secondary small mb-1">Website</div>
-                        <div className="fw-medium text-dark" style={{ fontSize: '14px', wordBreak: 'break-all' }}>
-                          {profileData?.website || 'Not set'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div
-                      className="mt-4 p-3 rounded-3 d-flex align-items-center gap-2"
-                      style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '13px' }}
-                    >
-                      <i className="bi bi-info-circle"></i>
-                      <span>These details are edited in Meta Business Manager. Profile picture changes can be made here.</span>
-                    </div>
+                    </form>
                   </div>
                 </div>
 

@@ -15,6 +15,8 @@ const profilePictureUpload = multer({
 router.use(authenticate, requireTenant);
 
 router.get('/business-profile', whatsappController.getBusinessProfile);
+router.put('/business-profile', requireRole(['owner', 'admin', 'marketer']), whatsappController.updateBusinessProfile);
+router.delete('/business-profile/picture', requireRole(['owner', 'admin', 'marketer']), whatsappController.removeBusinessProfilePicture);
 router.post('/business-profile/picture', requireRole(['owner', 'admin', 'marketer']), profilePictureUpload.single('picture'), whatsappController.updateBusinessProfilePicture);
 router.get('/health', whatsappController.getHealth);
 

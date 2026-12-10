@@ -402,6 +402,31 @@ export async function getBusinessProfile(req, res, next) {
   }
 }
 
+export async function updateBusinessProfile(req, res, next) {
+  try {
+    const profile = await whatsappService.updateWhatsAppBusinessProfile(
+      req.businessId,
+      req.body || {},
+      req.body?.accountId || req.query?.accountId
+    );
+    res.json({ success: true, message: 'WhatsApp Business Profile updated on Meta!', data: profile });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function removeBusinessProfilePicture(req, res, next) {
+  try {
+    const profile = await whatsappService.removeWhatsAppBusinessProfilePicture(
+      req.businessId,
+      req.query?.accountId
+    );
+    res.json({ success: true, message: 'WhatsApp profile picture removed.', data: profile });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function updateBusinessProfilePicture(req, res, next) {
   try {
     const profile = await whatsappService.updateWhatsAppBusinessProfilePicture(
@@ -434,6 +459,8 @@ export default {
   updateAccountMetaBusiness,
   registerPhoneNumberPin,
   getBusinessProfile,
+  updateBusinessProfile,
+  removeBusinessProfilePicture,
   updateBusinessProfilePicture,
   updateAccountToken,
   listTemplates,

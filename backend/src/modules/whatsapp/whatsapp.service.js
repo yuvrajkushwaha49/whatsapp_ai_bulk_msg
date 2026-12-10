@@ -782,6 +782,9 @@ export async function getWhatsAppBusinessProfile(businessId, accountId = null) {
   }
 
   const isConnected = account.status === 'connected' || account.connection_status === 'CONNECTED';
+  const storedWebsites = account.profile_website
+    ? String(account.profile_website).split(',').map(s => s.trim()).filter(Boolean).slice(0, 2)
+    : [];
   const baseProfile = {
     connected: isConnected,
     accountId: account.id,
@@ -793,7 +796,8 @@ export async function getWhatsAppBusinessProfile(businessId, accountId = null) {
     description: account.profile_description || '',
     email: account.profile_email || '',
     address: account.profile_address || '',
-    website: account.profile_website || '',
+    website: storedWebsites[0] || '',
+    websites: storedWebsites,
     profilePictureUrl: account.profile_picture_url || '',
     lastSyncedAt: account.profile_synced_at || new Date().toISOString()
   };
@@ -817,6 +821,7 @@ export async function getWhatsAppBusinessProfile(businessId, accountId = null) {
     const json = await resp.json();
     const prof = json?.data?.[0];
     if (resp.ok && prof) {
+      const metaWebsites = Array.isArray(prof.websites) ? prof.websites.filter(Boolean).slice(0, 2) : [];
       return {
         ...baseProfile,
         about: prof.about || '',
@@ -824,7 +829,8 @@ export async function getWhatsAppBusinessProfile(businessId, accountId = null) {
         description: prof.description || '',
         email: prof.email || '',
         address: prof.address || '',
-        website: Array.isArray(prof.websites) ? (prof.websites[0] || '') : '',
+        website: metaWebsites[0] || '',
+        websites: metaWebsites,
         profilePictureUrl: prof.profile_picture_url || baseProfile.profilePictureUrl,
         lastSyncedAt: new Date().toISOString()
       };
@@ -956,6 +962,172 @@ export async function updateWhatsAppBusinessProfilePicture(businessId, file, acc
   }
 
   // 4. Read the profile back afterwards to confirm it took
+  return getWhatsAppBusinessProfile(numBusinessId, account.id);
+}
+
+/**
+ * Update WhatsApp Business Profile fields (description, address, email, vertical, websites, about) on Meta Cloud API
+ */
+export async function updateWhatsAppBusinessProfile(businessId, payload = {}, accountId = null) {
+  const numBusinessId = Number(businessId);
+  let account = null;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const list = (store.whatsapp_accounts || []).filter(
+      a => a.business_id === numBusinessId && a.admin_status !== 'DEACTIVE'
+    );
+    account = accountId
+      ? list.find(a => a.id === resolveAccountId(accountId))
+      : (list.find(a => a.is_primary) || list[0]);
+  } else {
+    const rows = await executeQuery(
+      `SELECT * FROM whatsapp_accounts
+       WHERE business_id = ? AND (admin_status IS NULL OR admin_status != 'DEACTIVE')
+       ORDER BY is_primary DESC, id ASC`,
+      [numBusinessId]
+    );
+    account = accountId
+      ? (rows || []).find(a => a.id === resolveAccountId(accountId))
+      : rows?.[0];
+  }
+
+  if (!account) {
+    const err = new Error('No connected WhatsApp account found. Connect a WhatsApp number first.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const description = String(payload.description ?? '').trim().slice(0, 256);
+  const address = String(payload.address ?? '').trim().slice(0, 256);
+  const email = String(payload.email ?? '').trim().slice(0, 128);
+  const about = String(payload.about ?? '').trim().slice(0, 139);
+  const vertical = String(payload.vertical || 'OTHER').trim().toUpperCase();
+  const rawWebsites = Array.isArray(payload.websites)
+    ? payload.websites
+    : (payload.website ? [payload.website] : []);
+  const websites = rawWebsites
+    .map(w => String(w || '').trim())
+    .filter(Boolean)
+    .slice(0, 2);
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const err = new Error('Please enter a valid email address.');
+    err.statusCode = 400;
+    throw err;
+  }
+  for (const url of websites) {
+    if (!/^https?:\/\//i.test(url) || url.length > 256) {
+      const err = new Error('Each website URL must start with http:// or https:// and be at most 256 characters.');
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  const encryptedVal = account.access_token_encrypted || account.encrypted_access_token;
+  const token = encryptedVal ? decryptToken(encryptedVal) : '';
+  const isLive = Boolean(token && account.phone_number_id && !token.startsWith('mock_') && !String(account.phone_number_id).startsWith('mock'));
+
+  if (isLive) {
+    const metaBody = {
+      messaging_product: 'whatsapp',
+      vertical
+    };
+    if (description) metaBody.description = description;
+    if (address) metaBody.address = address;
+    if (email) metaBody.email = email;
+    if (about) metaBody.about = about;
+    if (websites.length > 0) metaBody.websites = websites;
+
+    const updateResp = await fetch(
+      `https://graph.facebook.com/v21.0/${account.phone_number_id}/whatsapp_business_profile`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(metaBody),
+        signal: AbortSignal.timeout(12000)
+      }
+    );
+    const updateJson = await updateResp.json();
+    if (!updateResp.ok || updateJson?.error) {
+      const err = new Error(updateJson?.error?.message || 'Meta rejected the WhatsApp Business Profile update.');
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  if (isUsingFallback()) {
+    account.profile_about = about;
+    account.profile_description = description;
+    account.profile_address = address;
+    account.profile_email = email;
+    account.profile_vertical = vertical;
+    account.profile_website = websites.join(', ');
+    account.profile_synced_at = new Date().toISOString();
+    saveMemoryStore();
+  } else {
+    try {
+      await executeQuery(
+        `UPDATE whatsapp_accounts
+         SET profile_about = ?, profile_description = ?, profile_address = ?, profile_email = ?, profile_vertical = ?, profile_website = ?, profile_synced_at = NOW()
+         WHERE id = ?`,
+        [about, description, address, email, vertical, websites.join(', '), account.id]
+      );
+    } catch (_) {}
+  }
+
+  return getWhatsAppBusinessProfile(numBusinessId, account.id);
+}
+
+/**
+ * Remove WhatsApp Business Profile picture
+ */
+export async function removeWhatsAppBusinessProfilePicture(businessId, accountId = null) {
+  const numBusinessId = Number(businessId);
+  let account = null;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const list = (store.whatsapp_accounts || []).filter(
+      a => a.business_id === numBusinessId && a.admin_status !== 'DEACTIVE'
+    );
+    account = accountId
+      ? list.find(a => a.id === resolveAccountId(accountId))
+      : (list.find(a => a.is_primary) || list[0]);
+  } else {
+    const rows = await executeQuery(
+      `SELECT * FROM whatsapp_accounts
+       WHERE business_id = ? AND (admin_status IS NULL OR admin_status != 'DEACTIVE')
+       ORDER BY is_primary DESC, id ASC`,
+      [numBusinessId]
+    );
+    account = accountId
+      ? (rows || []).find(a => a.id === resolveAccountId(accountId))
+      : rows?.[0];
+  }
+
+  if (!account) {
+    const err = new Error('No connected WhatsApp account found.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (isUsingFallback()) {
+    account.profile_picture_url = '';
+    account.profile_synced_at = new Date().toISOString();
+    saveMemoryStore();
+  } else {
+    try {
+      await executeQuery(
+        'UPDATE whatsapp_accounts SET profile_picture_url = NULL, profile_synced_at = NOW() WHERE id = ?',
+        [account.id]
+      );
+    } catch (_) {}
+  }
+
   return getWhatsAppBusinessProfile(numBusinessId, account.id);
 }
 
