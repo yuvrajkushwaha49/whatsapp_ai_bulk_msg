@@ -949,6 +949,7 @@ export async function checkConnection() {
       await ensureCol('ai_platform_settings', 'max_embed_sites', 'INT UNSIGNED NOT NULL DEFAULT 1');
       await ensureCol('businesses', 'max_embed_sites', 'INT UNSIGNED NULL');
       await ensureCol('users', 'hidden_nav_items', 'LONGTEXT NULL');
+      await ensureCol('platform_meta_configs', 'profiles_json', 'LONGTEXT NULL');
       await ensureCol('users', 'daily_token_limit', 'INT UNSIGNED NULL');
       await ensureCol('users', 'weekly_token_limit', 'INT UNSIGNED NULL');
       await p.execute(`CREATE TABLE IF NOT EXISTS user_token_usage (

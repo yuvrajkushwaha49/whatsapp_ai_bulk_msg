@@ -1,9 +1,49 @@
+import crypto from 'crypto';
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { encryptToken, decryptToken } from '../../utils/crypto.js';
 import logger from '../../utils/logger.js';
 import axios from 'axios';
 
 const DEFAULT_API_VERSION = process.env.WHATSAPP_API_VERSION || 'v21.0';
+
+function parseProfiles(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function maskSecretValue(raw) {
+  if (!raw || raw.length < 8) return raw ? '••••' : '';
+  return `${raw.slice(0, 4)}••••${raw.slice(-4)}`;
+}
+
+async function ensureProfilesColumn() {
+  if (isUsingFallback()) return;
+  try {
+    const cols = await executeQuery("SHOW COLUMNS FROM platform_meta_configs LIKE 'profiles_json'");
+    if (!cols || cols.length === 0) {
+      await executeQuery('ALTER TABLE platform_meta_configs ADD COLUMN profiles_json LONGTEXT NULL');
+    }
+  } catch (_) {}
+}
+
+function resolveActiveProfile(rawProfiles = []) {
+  const valid = rawProfiles
+    .filter((p) => p && p.enabled !== false && p.metaAppId)
+    .sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
+  if (valid.length === 0) return null;
+  const candidate = valid[0];
+  const decSecret = candidate.encryptedMetaAppSecret ? decryptToken(candidate.encryptedMetaAppSecret) : '';
+  return {
+    ...candidate,
+    decryptedSecret: decSecret ? String(decSecret).trim() : ''
+  };
+}
 
 /**
  * Retrieve Platform Meta Developer App Configuration (SuperAdmin only)
@@ -70,8 +110,36 @@ export async function getPlatformMetaConfig() {
     dbSecret.length >= 16
   );
 
-  if (!useEnvFallback) {
-    // STRICT DATABASE MODE: Strictly use Database values only! Ignore .env
+  const rawProfiles = parseProfiles(record?.profiles_json);
+  const activeProfile = resolveActiveProfile(rawProfiles);
+
+  const safeProfiles = rawProfiles.map((p) => {
+    const dec = p.encryptedMetaAppSecret ? decryptToken(p.encryptedMetaAppSecret) : '';
+    return {
+      id: p.id,
+      name: p.name,
+      metaAppId: p.metaAppId,
+      appSecretMasked: dec ? maskSecretValue(String(dec).trim()) : '••••',
+      embeddedSignupConfigId: p.embeddedSignupConfigId || '',
+      graphApiVersion: p.graphApiVersion || DEFAULT_API_VERSION,
+      webhookVerifyToken: p.webhookVerifyToken || 'campaignflow_secure_webhook_token_2026',
+      enabled: p.enabled !== false,
+      isDefault: Boolean(p.isDefault),
+      isActive: Boolean(activeProfile && activeProfile.id === p.id),
+      createdAt: p.createdAt || null
+    };
+  });
+
+  if (activeProfile && activeProfile.decryptedSecret) {
+    // ACTIVE PROFILE MODE: Use the selected enabled Meta App profile
+    appId = String(activeProfile.metaAppId).trim();
+    rawSecret = activeProfile.decryptedSecret;
+    configId = (activeProfile.embeddedSignupConfigId || '').trim();
+    apiVersion = (activeProfile.graphApiVersion || DEFAULT_API_VERSION).trim();
+    verifyToken = (activeProfile.webhookVerifyToken || 'campaignflow_secure_webhook_token_2026').trim();
+    activeSource = 'profile';
+  } else if (!useEnvFallback) {
+    // STRICT DATABASE MODE (when all profiles are OFF & env fallback is OFF)
     appId = dbAppId;
     rawSecret = isDbSecretValid ? dbSecret : '';
     configId = dbConfigId;
@@ -79,13 +147,13 @@ export async function getPlatformMetaConfig() {
     verifyToken = dbVerifyToken || 'campaignflow_secure_webhook_token_2026';
     activeSource = dbAppId ? 'database' : 'none';
   } else {
-    // DATABASE WITH .ENV FALLBACK: Prefer SuperAdmin DB values when saved, fallback to .env when empty
-    appId = dbAppId || envAppId || '1504824461464867';
-    rawSecret = isDbSecretValid ? dbSecret : (isEnvSecretValid ? envSecret : '');
-    configId = dbConfigId || envConfigId;
-    apiVersion = dbVersion || envVersion || DEFAULT_API_VERSION;
-    verifyToken = dbVerifyToken || envVerifyToken;
-    activeSource = (dbAppId || isDbSecretValid) ? 'database' : ((envAppId || isEnvSecretValid) ? 'env' : 'none');
+    // ALL PROFILES OFF -> BY DEFAULT USE .ENV (fallback to legacy DB if .env empty)
+    appId = envAppId || dbAppId || '1504824461464867';
+    rawSecret = isEnvSecretValid ? envSecret : (isDbSecretValid ? dbSecret : '');
+    configId = envConfigId || dbConfigId;
+    apiVersion = envVersion || dbVersion || DEFAULT_API_VERSION;
+    verifyToken = envVerifyToken || dbVerifyToken;
+    activeSource = (envAppId || isEnvSecretValid) ? 'env' : (dbAppId ? 'database' : 'none');
   }
 
   const hasSecret = Boolean(rawSecret && rawSecret.length >= 10);
@@ -118,6 +186,9 @@ export async function getPlatformMetaConfig() {
     isEnabled,
     useEnvFallback,
     activeSource,
+    activeProfileId: activeProfile?.id || null,
+    activeProfileName: activeProfile?.name || null,
+    profiles: safeProfiles,
     readinessStatus,
     isReady: readinessStatus === 'ready',
     missingFields,
@@ -413,9 +484,20 @@ export async function getDecryptedPlatformSecret() {
     rec = store.platform_meta_configs?.[0];
   } else {
     try {
-      const [row] = await executeQuery('SELECT encrypted_meta_app_secret, use_env_fallback FROM platform_meta_configs LIMIT 1');
+      const [row] = await executeQuery('SELECT encrypted_meta_app_secret, use_env_fallback, profiles_json FROM platform_meta_configs LIMIT 1');
       rec = row;
-    } catch (_) {}
+    } catch (_) {
+      try {
+        const [row] = await executeQuery('SELECT encrypted_meta_app_secret, use_env_fallback FROM platform_meta_configs LIMIT 1');
+        rec = row;
+      } catch (_) {}
+    }
+  }
+
+  // 1. If an enabled Meta App Profile is active, always use its secret
+  const activeProfile = resolveActiveProfile(parseProfiles(rec?.profiles_json));
+  if (activeProfile?.decryptedSecret) {
+    return activeProfile.decryptedSecret;
   }
 
   const useEnvFallback = rec?.use_env_fallback !== undefined ? Boolean(rec.use_env_fallback) : true;
@@ -443,13 +525,13 @@ export async function getDecryptedPlatformSecret() {
     dbSecret.length >= 16
   );
 
-  // Prefer Database secret when SuperAdmin saved one; fallback to .env only if DB has none and fallback is ON
-  if (isDbSecretValid) {
-    return dbSecret;
-  }
-
+  // 2. When all profiles are OFF and env fallback is ON, use .env by default
   if (useEnvFallback && isEnvValid) {
     return envSecret;
+  }
+
+  if (isDbSecretValid) {
+    return dbSecret;
   }
 
   // Allow sec_test_ ONLY in test environment
@@ -510,4 +592,181 @@ export async function getMetaIntegrationMonitoring() {
     requiresAttention: attentionRequired,
     lastTestedAt: config.lastTestedAt
   };
+}
+
+async function readRawProfiles() {
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    return parseProfiles(store.platform_meta_configs?.[0]?.profiles_json);
+  }
+  await ensureProfilesColumn();
+  try {
+    const rows = await executeQuery('SELECT id, profiles_json FROM platform_meta_configs ORDER BY id ASC LIMIT 1');
+    return parseProfiles(rows?.[0]?.profiles_json);
+  } catch (_) {
+    return [];
+  }
+}
+
+async function persistProfilesList(profiles) {
+  const jsonStr = JSON.stringify(profiles);
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (!Array.isArray(store.platform_meta_configs) || store.platform_meta_configs.length === 0) {
+      store.platform_meta_configs = [{
+        id: 1,
+        meta_app_id: process.env.META_APP_ID || '1504824461464867',
+        encrypted_meta_app_secret: process.env.META_APP_SECRET ? encryptToken(process.env.META_APP_SECRET) : '',
+        embedded_signup_config_id: process.env.META_EMBEDDED_SIGNUP_CONFIG_ID || '',
+        graph_api_version: DEFAULT_API_VERSION,
+        webhook_verify_token: 'campaignflow_secure_webhook_token_2026',
+        is_enabled: 1,
+        use_env_fallback: 1,
+        readiness_status: 'ready',
+        profiles_json: jsonStr,
+        created_at: new Date(),
+        updated_at: new Date()
+      }];
+    } else {
+      store.platform_meta_configs[0].profiles_json = jsonStr;
+      store.platform_meta_configs[0].updated_at = new Date();
+    }
+    saveMemoryStore();
+    return;
+  }
+
+  await ensureProfilesColumn();
+  const existing = await executeQuery('SELECT id FROM platform_meta_configs ORDER BY id ASC LIMIT 1');
+  if (existing && existing.length > 0) {
+    await executeQuery('UPDATE platform_meta_configs SET profiles_json = ?, updated_at = NOW() WHERE id = ?', [
+      jsonStr,
+      existing[0].id
+    ]);
+  } else {
+    await executeQuery(
+      `INSERT INTO platform_meta_configs
+       (meta_app_id, encrypted_meta_app_secret, embedded_signup_config_id, graph_api_version, webhook_verify_token, is_enabled, use_env_fallback, readiness_status, profiles_json, created_at, updated_at)
+       VALUES (?, '', NULL, ?, 'campaignflow_secure_webhook_token_2026', 1, 1, 'ready', ?, NOW(), NOW())`,
+      [process.env.META_APP_ID || '1504824461464867', DEFAULT_API_VERSION, jsonStr]
+    );
+  }
+}
+
+/**
+ * SuperAdmin: Add & Live-Verify a new Platform Meta App Profile
+ */
+export async function addMetaAppProfile(payload = {}, adminUserId = 1) {
+  const {
+    name,
+    metaAppId,
+    metaAppSecret,
+    embeddedSignupConfigId = '',
+    graphApiVersion = DEFAULT_API_VERSION,
+    webhookVerifyToken = 'campaignflow_secure_webhook_token_2026',
+    enabled = true,
+    isDefault = false
+  } = payload;
+
+  if (!name || !String(name).trim()) {
+    const err = new Error('Profile name is required.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const cleanAppId = String(metaAppId || '').trim();
+  if (!/^\d{10,24}$/.test(cleanAppId)) {
+    const err = new Error('A valid numeric Meta App ID is required (10-24 digits).');
+    err.statusCode = 400;
+    throw err;
+  }
+  const cleanSecret = String(metaAppSecret || '').trim();
+  if (!cleanSecret || cleanSecret.includes('••••')) {
+    const err = new Error('Valid Meta App Secret is required.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const cleanVersion = String(graphApiVersion || DEFAULT_API_VERSION).trim();
+
+  // Live verify with Meta Graph API before saving
+  const verification = await testPlatformMetaConfig({
+    metaAppId: cleanAppId,
+    metaAppSecret: cleanSecret,
+    graphApiVersion: cleanVersion
+  });
+  if (!verification.success) {
+    const err = new Error(verification.message || 'Meta App verification failed.');
+    err.statusCode = 422;
+    throw err;
+  }
+
+  const current = await readRawProfiles();
+  const shouldBeDefault = Boolean(isDefault) || current.length === 0;
+  const updated = shouldBeDefault ? current.map((p) => ({ ...p, isDefault: false })) : [...current];
+
+  updated.push({
+    id: crypto.randomUUID(),
+    name: String(name).trim(),
+    metaAppId: cleanAppId,
+    encryptedMetaAppSecret: encryptToken(cleanSecret),
+    embeddedSignupConfigId: embeddedSignupConfigId ? String(embeddedSignupConfigId).trim() : '',
+    graphApiVersion: cleanVersion,
+    webhookVerifyToken: webhookVerifyToken ? String(webhookVerifyToken).trim() : 'campaignflow_secure_webhook_token_2026',
+    enabled: Boolean(enabled),
+    isDefault: shouldBeDefault,
+    createdAt: new Date().toISOString()
+  });
+
+  await persistProfilesList(updated);
+  logger.info(`[PlatformMeta] Added Meta App Profile "${name}" (${cleanAppId}) by Admin ${adminUserId}.`);
+  const summary = await getPlatformMetaConfig();
+  return { ...summary, verification };
+}
+
+/**
+ * SuperAdmin: Toggle ON/OFF or Set Primary Default on a Meta App Profile
+ */
+export async function updateMetaAppProfile(profileId, { enabled, isDefault } = {}) {
+  const current = await readRawProfiles();
+  const idx = current.findIndex((p) => p.id === profileId);
+  if (idx === -1) {
+    const err = new Error('Meta App profile not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const updated = current.map((p, i) => {
+    if (i !== idx) {
+      return isDefault === true ? { ...p, isDefault: false } : p;
+    }
+    return {
+      ...p,
+      ...(enabled !== undefined ? { enabled: Boolean(enabled) } : {}),
+      ...(isDefault !== undefined ? { isDefault: Boolean(isDefault), ...(isDefault ? { enabled: true } : {}) } : {})
+    };
+  });
+
+  await persistProfilesList(updated);
+  return getPlatformMetaConfig();
+}
+
+/**
+ * SuperAdmin: Delete a Meta App Profile
+ */
+export async function deleteMetaAppProfile(profileId) {
+  const current = await readRawProfiles();
+  const target = current.find((p) => p.id === profileId);
+  if (!target) {
+    const err = new Error('Meta App profile not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  let updated = current.filter((p) => p.id !== profileId);
+  if (target.isDefault && updated.length > 0) {
+    const firstEnabledIdx = updated.findIndex((p) => p.enabled !== false);
+    const promoteIdx = firstEnabledIdx >= 0 ? firstEnabledIdx : 0;
+    updated[promoteIdx] = { ...updated[promoteIdx], isDefault: true };
+  }
+
+  await persistProfilesList(updated);
+  return getPlatformMetaConfig();
 }

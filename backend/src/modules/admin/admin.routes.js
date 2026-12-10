@@ -296,6 +296,33 @@ router.post('/meta-integration/test', async (req, res, next) => {
   }
 });
 
+router.post('/meta-integration/profiles', async (req, res, next) => {
+  try {
+    const data = await platformMetaService.addMetaAppProfile(req.body || {}, req.user?.id);
+    res.json({ success: true, message: 'Meta App profile verified and added', data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/meta-integration/profiles/:profileId', async (req, res, next) => {
+  try {
+    const data = await platformMetaService.updateMetaAppProfile(req.params.profileId, req.body || {});
+    res.json({ success: true, message: 'Meta App profile updated', data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/meta-integration/profiles/:profileId', async (req, res, next) => {
+  try {
+    const data = await platformMetaService.deleteMetaAppProfile(req.params.profileId);
+    res.json({ success: true, message: 'Meta App profile deleted', data });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/meta-integration/monitoring', async (req, res, next) => {
   try {
     const monitoring = await platformMetaService.getMetaIntegrationMonitoring();
