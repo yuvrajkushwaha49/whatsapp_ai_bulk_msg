@@ -8,7 +8,6 @@ export const NAV_FEATURE_SECTIONS = [
   {
     heading: 'WHATSAPP',
     items: [
-      { key: 'whatsapp_connect', to: '/whatsapp?tab=connect', label: 'Connect', icon: 'bi-link-45deg' },
       { key: 'whatsapp_numbers', to: '/whatsapp', label: 'Connected Numbers', icon: 'bi-telephone' },
       { key: 'business_profile', to: '/settings?tab=profile', label: 'Business Profile', icon: 'bi-person-vcard' },
       { key: 'templates', to: '/templates', label: 'Templates', icon: 'bi-file-earmark-text' },

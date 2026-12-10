@@ -21,7 +21,14 @@ export default function WhatsAppAccounts() {
   const isConnectView = searchParams.get('tab') === 'connect';
   const isHealthView = searchParams.get('tab') === 'health';
   const isWebhooksView = searchParams.get('tab') === 'webhooks';
-  const isNumbersView = !searchParams.get('tab') || searchParams.get('tab') === 'numbers';
+  const isNumbersView = !isHealthView && !isWebhooksView;
+  const [showConnectPanel, setShowConnectPanel] = useState(searchParams.get('tab') === 'connect');
+
+  useEffect(() => {
+    if (searchParams.get('tab') === 'connect') {
+      setShowConnectPanel(true);
+    }
+  }, [searchParams]);
   const [healthData, setHealthData] = useState(null);
   const [healthLoading, setHealthLoading] = useState(false);
   const [healthRefreshing, setHealthRefreshing] = useState(false);
@@ -583,8 +590,53 @@ export default function WhatsAppAccounts() {
         )}
         */}
 
-        {isConnectView ? (
-          <div className="row g-4 align-items-start">
+        {isNumbersView ? (
+          <div className="d-flex flex-column gap-4">
+            {/* Unified Header + Connected Numbers Card */}
+            <div className="bg-white rounded-4 border p-4 shadow-sm">
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+                <div>
+                  <h2 className="fw-bold text-dark mb-1" style={{ fontSize: '18.5px' }}>
+                    Connected Numbers &amp; Meta Connect
+                  </h2>
+                  <p className="text-muted small mb-0">
+                    Connect new WhatsApp Business numbers and manage active or deregistered accounts in one place.
+                  </p>
+                </div>
+                <div className="d-flex align-items-center gap-2">
+                  {canManageConnections && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-success fw-semibold d-inline-flex align-items-center gap-1 px-3 py-1"
+                      style={{ borderRadius: '8px', backgroundColor: '#10b981', borderColor: '#10b981', fontSize: '13.5px' }}
+                      onClick={() => setShowConnectPanel((prev) => !prev)}
+                    >
+                      <i className={`bi ${showConnectPanel ? 'bi-dash-circle' : 'bi-plus-circle'}`}></i>
+                      <span>{showConnectPanel ? 'Hide Connect Panel' : 'Connect Number'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 px-3 py-1"
+                    style={{
+                      borderRadius: '8px',
+                      border: '1px solid #86efac',
+                      backgroundColor: '#ffffff',
+                      color: '#10b981',
+                      fontSize: '13.5px'
+                    }}
+                    onClick={fetchAccounts}
+                    disabled={loading}
+                  >
+                    <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
+                    <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Embedded Connect Panel (shown when toggled ON, ?tab=connect, or when no numbers exist yet) */}
+              {(showConnectPanel || (!loading && accounts.length === 0)) && (
+                <div className="row g-4 align-items-start mb-4 pb-4 border-bottom">
             {/* Left Column: Connect to Meta / Test Your Connection */}
             <div className="col-12 col-lg-8">
               <div className="bg-white rounded-4 border p-4 shadow-sm">
@@ -849,29 +901,7 @@ export default function WhatsAppAccounts() {
               </div>
             </div>
           </div>
-        ) : isNumbersView ? (
-          <div className="bg-white rounded-4 border p-4 shadow-sm">
-            <div className="d-flex align-items-center justify-content-between gap-3 mb-4">
-              <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
-                Connected Numbers
-              </h2>
-              <button
-                type="button"
-                className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 px-3 py-1"
-                style={{
-                  borderRadius: '8px',
-                  border: '1px solid #86efac',
-                  backgroundColor: '#ffffff',
-                  color: '#10b981',
-                  fontSize: '13.5px'
-                }}
-                onClick={fetchAccounts}
-                disabled={loading}
-              >
-                <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
-                <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
-              </button>
-            </div>
+              )}
 
             {loading ? (
               <div className="text-center py-5">
@@ -879,19 +909,12 @@ export default function WhatsAppAccounts() {
                 <div className="text-muted small mt-2">Loading connected numbers...</div>
               </div>
             ) : accounts.length === 0 ? (
-              <div className="text-center py-5 border rounded-3 bg-light-subtle">
+              <div className="text-center py-4 border rounded-3 bg-light-subtle">
                 <i className="bi bi-whatsapp text-success fs-1 d-block mb-2"></i>
                 <h5 className="fw-bold text-dark mb-1">No Connected Numbers Yet</h5>
-                <p className="text-muted small mb-3">
-                  Connect your WhatsApp Business API number first to view its quality rating and messaging tier.
+                <p className="text-muted small mb-0">
+                  Use the Connect panel above to link your WhatsApp Business API number.
                 </p>
-                <Link
-                  to="/whatsapp?tab=connect"
-                  className="btn btn-success btn-sm fw-semibold px-3 py-2"
-                  style={{ backgroundColor: '#10b981', borderColor: '#10b981' }}
-                >
-                  Connect WhatsApp Number
-                </Link>
               </div>
             ) : (
               <div className="row g-4">
@@ -1027,6 +1050,7 @@ export default function WhatsAppAccounts() {
                 })}
               </div>
             )}
+            </div>
           </div>
         ) : isHealthView ? (
           <div className="d-flex flex-column gap-4">
