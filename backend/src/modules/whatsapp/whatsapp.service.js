@@ -132,10 +132,30 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
 
   // If WABA ID not supplied, discover via Meta debug_token or Graph API
   if (!targetWabaId) {
-    const grantedWabas = await MetaCloudApiClient.getGranularTargetIds(accessToken);
+    const granular = await MetaCloudApiClient.getGranularTargetIds(accessToken);
+    const grantedWabas = Array.isArray(granular) ? granular : (granular?.wabaIds || []);
+    const grantedBizIds = Array.isArray(granular) ? [] : (granular?.businessIds || []);
+
     if (grantedWabas.length > 0) {
       targetWabaId = grantedWabas[0];
       logger.info(`[EmbeddedSignup] Discovered WABA ID ${targetWabaId} from Meta granted permissions`);
+    } else if (grantedBizIds.length > 0) {
+      for (const bizId of grantedBizIds) {
+        for (const edge of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) {
+          try {
+            const wRes = await fetch(`https://graph.facebook.com/v21.0/${bizId}/${edge}?fields=id,name`, {
+              headers: { Authorization: `Bearer ${accessToken}` }
+            });
+            const wData = await wRes.json();
+            if (wData?.data?.length > 0) {
+              targetWabaId = wData.data[0].id;
+              logger.info(`[EmbeddedSignup] Discovered WABA ID ${targetWabaId} from granular business ${bizId} (${edge})`);
+              break;
+            }
+          } catch (_) {}
+        }
+        if (targetWabaId) break;
+      }
     }
   }
 
