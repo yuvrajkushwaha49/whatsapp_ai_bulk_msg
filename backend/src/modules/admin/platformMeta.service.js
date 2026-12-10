@@ -138,14 +138,6 @@ export async function getPlatformMetaConfig() {
     apiVersion = (activeProfile.graphApiVersion || DEFAULT_API_VERSION).trim();
     verifyToken = (activeProfile.webhookVerifyToken || 'campaignflow_secure_webhook_token_2026').trim();
     activeSource = 'profile';
-  } else if (!useEnvFallback) {
-    // STRICT DATABASE MODE (when all profiles are OFF & env fallback is OFF)
-    appId = dbAppId;
-    rawSecret = isDbSecretValid ? dbSecret : '';
-    configId = dbConfigId;
-    apiVersion = dbVersion || DEFAULT_API_VERSION;
-    verifyToken = dbVerifyToken || 'campaignflow_secure_webhook_token_2026';
-    activeSource = dbAppId ? 'database' : 'none';
   } else {
     // ALL PROFILES OFF -> BY DEFAULT USE .ENV (fallback to legacy DB if .env empty)
     appId = envAppId || dbAppId || '1504824461464867';
@@ -157,7 +149,7 @@ export async function getPlatformMetaConfig() {
   }
 
   const hasSecret = Boolean(rawSecret && rawSecret.length >= 10);
-  const isEnabled = record?.is_enabled !== undefined ? Boolean(record.is_enabled) : true;
+  const isEnabled = true;
 
   // Evaluate missing fields
   const missingFields = [];
@@ -461,10 +453,8 @@ export async function checkClientPlatformReadiness() {
   const rawSecret = await getDecryptedPlatformSecret();
 
   const isConfigured = Boolean(
-    config.metaAppId && 
-    rawSecret && 
-    config.isEnabled && 
-    config.readinessStatus !== 'disabled'
+    config.metaAppId &&
+    rawSecret
   );
 
   return {
@@ -536,8 +526,8 @@ export async function getDecryptedPlatformSecret() {
     dbSecret.length >= 16
   );
 
-  // 2. When all profiles are OFF and env fallback is ON, use .env by default
-  if (useEnvFallback && isEnvValid) {
+  // 2. When all profiles are OFF, use .env by default
+  if (isEnvValid) {
     return envSecret;
   }
 
