@@ -129,7 +129,8 @@ export default function MetaSetupWizardModal({ isOpen, onClose, onSuccess }) {
 
       setVerificationLogs(prev => prev.map(l => l.id === 1 ? { ...l, status: 'done' } : (l.id === 2 ? { ...l, status: 'active' } : l)));
 
-      // 2. Open official Meta OAuth popup
+      // 2. Open official Meta OAuth popup (mark popup active in localStorage in case COOP severs window.opener)
+      try { localStorage.setItem('cf_wa_popup_active', String(Date.now())); } catch (_) {}
       const width = 640;
       const height = 720;
       const left = window.screenX + (window.outerWidth - width) / 2;
@@ -152,29 +153,31 @@ export default function MetaSetupWizardModal({ isOpen, onClose, onSuccess }) {
       }, 1000);
 
       // 3. Listen for postMessage from /whatsapp/callback popup & Meta Embedded Signup iframe
-      const handlePopupMessage = async (event) => {
-        // Capture official Meta Embedded Signup sessionInfoListener events from facebook.com
-        if (event.origin && (event.origin.includes('facebook.com') || event.origin.includes('fb.com'))) {
-          try {
-            const parsed = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-            if (parsed?.type === 'WA_EMBEDDED_SIGNUP') {
-              console.log('[MetaEmbeddedSignup:WA_EMBEDDED_SIGNUP]', parsed);
-              if (parsed.event === 'FINISH' && parsed.data) {
-                if (parsed.data.waba_id) lastWabaRef.current = String(parsed.data.waba_id);
-                if (parsed.data.phone_number_id) lastPhoneRef.current = String(parsed.data.phone_number_id);
-              }
-            }
-          } catch (_) { }
-          return;
+      let handled = false;
+      let bc = null;
+
+      const closePopupAndCleanup = () => {
+        try { localStorage.removeItem('cf_wa_popup_active'); } catch (_) {}
+        if (popupRef.current && !popupRef.current.closed) {
+          try { popupRef.current.close(); } catch (_) {}
         }
+        window.removeEventListener('message', handlePopupMessage);
+        window.removeEventListener('storage', handleStorageEvent);
+        if (bc) {
+          try { bc.close(); } catch (_) {}
+          bc = null;
+        }
+      };
 
-        if (event.origin !== window.location.origin) return;
+      const processAuthPayload = async (payload) => {
+        if (!payload || handled) return;
 
-        if (event.data?.type === 'META_SIGNUP_AUTH_CODE' || event.data?.type === 'FB_OAUTH_CODE') {
+        if (payload.type === 'META_SIGNUP_AUTH_CODE' || payload.type === 'FB_OAUTH_CODE') {
+          handled = true;
           isConnectingRef.current = false;
           clearInterval(timerInterval);
-          window.removeEventListener('message', handlePopupMessage);
-          const { code, state: returnedState, wabaId, phoneNumberId, businessName } = event.data;
+          closePopupAndCleanup();
+          const { code, state: returnedState, wabaId, phoneNumberId, businessName } = payload;
 
           const finalWabaId = wabaId || lastWabaRef.current || undefined;
           const finalPhoneId = phoneNumberId || lastPhoneRef.current || undefined;
@@ -215,16 +218,51 @@ export default function MetaSetupWizardModal({ isOpen, onClose, onSuccess }) {
             setError(msg);
             setScreen('welcome');
           }
-        } else if (event.data?.type === 'META_SIGNUP_AUTH_ERROR' || event.data?.type === 'FB_OAUTH_ERROR') {
+        } else if (payload.type === 'META_SIGNUP_AUTH_ERROR' || payload.type === 'FB_OAUTH_ERROR') {
+          handled = true;
           isConnectingRef.current = false;
           clearInterval(timerInterval);
-          window.removeEventListener('message', handlePopupMessage);
-          setError(event.data.error || 'Meta authorization was cancelled or failed.');
+          closePopupAndCleanup();
+          setError(payload.error || 'Meta authorization was cancelled or failed.');
           setScreen('welcome');
         }
       };
 
+      const handlePopupMessage = async (event) => {
+        // Capture official Meta Embedded Signup sessionInfoListener events from facebook.com
+        if (event.origin && (event.origin.includes('facebook.com') || event.origin.includes('fb.com'))) {
+          try {
+            const parsed = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+            if (parsed?.type === 'WA_EMBEDDED_SIGNUP') {
+              console.log('[MetaEmbeddedSignup:WA_EMBEDDED_SIGNUP]', parsed);
+              if (parsed.event === 'FINISH' && parsed.data) {
+                if (parsed.data.waba_id) lastWabaRef.current = String(parsed.data.waba_id);
+                if (parsed.data.phone_number_id) lastPhoneRef.current = String(parsed.data.phone_number_id);
+              }
+            }
+          } catch (_) { }
+          return;
+        }
+
+        if (event.origin !== window.location.origin) return;
+        await processAuthPayload(event.data);
+      };
+
+      const handleStorageEvent = (event) => {
+        if (event.key !== 'cf_fb_oauth_result' || !event.newValue) return;
+        try {
+          processAuthPayload(JSON.parse(event.newValue));
+        } catch (_) {}
+      };
+
       window.addEventListener('message', handlePopupMessage);
+      window.addEventListener('storage', handleStorageEvent);
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          bc = new BroadcastChannel('cf_fb_oauth');
+          bc.onmessage = (e) => processAuthPayload(e.data);
+        }
+      } catch (_) {}
 
       // 4. Actively monitor if user closed popup
       const checkClosedInterval = setInterval(() => {

@@ -17,9 +17,16 @@ export default function WhatsAppOAuthCallback() {
     const error = searchParams.get('error_message') || searchParams.get('error_description') || searchParams.get('error');
 
     const state = searchParams.get('state') || '';
+    let hasRecentPopupFlag = false;
+    try {
+      const ts = Number(localStorage.getItem('cf_wa_popup_active') || 0);
+      hasRecentPopupFlag = ts > 0 && Date.now() - ts < 10 * 60 * 1000;
+    } catch (_) {}
+
     const isPopupFlow = Boolean(
       (window.opener && !window.opener.closed) ||
-      state.startsWith('multi_scan_')
+      state.startsWith('multi_scan_') ||
+      hasRecentPopupFlag
     );
 
     const notifyParentWindow = (payload) => {
