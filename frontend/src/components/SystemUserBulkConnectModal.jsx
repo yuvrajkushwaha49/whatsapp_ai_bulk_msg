@@ -87,16 +87,19 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
     try {
       // 1. Get Platform Meta App ID dynamically from backend
       let appId = null;
+      let configId = null;
       try {
         const readinessRes = await api.get('/meta/setup/client-readiness');
         const rData = readinessRes.data?.data;
         appId = rData?.metaAppId || rData?.appId || rData?.platformAppId || rData?.platformApp?.appId;
+        configId = rData?.configId || rData?.platformApp?.configId || null;
       } catch (_) {}
 
       if (!appId) {
         try {
           const cfgRes = await api.get('/whatsapp/accounts/connect/start');
           appId = cfgRes.data?.data?.appId;
+          if (!configId) configId = cfgRes.data?.data?.configId || null;
         } catch (_) {}
       }
 
@@ -107,8 +110,11 @@ export default function SystemUserBulkConnectModal({ isOpen, onClose, onSuccess,
       const redirectUri = `${window.location.origin}/whatsapp/callback`;
       const scopes = 'whatsapp_business_management,whatsapp_business_messaging,business_management';
       const state = `multi_scan_${Date.now()}`;
+      const cleanConfigId = configId ? String(configId).replace(/[^0-9]/g, '') : '';
 
-      const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scopes)}&response_type=code&auth_type=rerequest&state=${encodeURIComponent(state)}`;
+      const oauthUrl = cleanConfigId
+        ? `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&config_id=${encodeURIComponent(cleanConfigId)}&response_type=code&override_default_response_type=true&state=${encodeURIComponent(state)}`
+        : `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scopes)}&response_type=code&auth_type=rerequest&state=${encodeURIComponent(state)}`;
 
       // 2. Open official Meta popup
       const width = 640;
