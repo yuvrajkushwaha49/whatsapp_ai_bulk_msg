@@ -167,24 +167,31 @@ export async function getRuntimeAiConfig() {
  */
 export async function getPublicAiConfigSummary() {
   const rt = await getRuntimeAiConfig();
+  const primaryProfile = (rt.fallbackProfiles || []).find((p) => p.isDefault) || (rt.fallbackProfiles || [])[0] || null;
   const safeModels = (rt.rawModels || []).map((m) => {
     const dec = safeDecrypt(m.encryptedApiKey);
+    const enabled = m.enabled !== false;
     return {
       id: m.id,
       name: m.name,
       provider: m.provider,
       model: normalizeModelName(m.provider, m.model),
-      enabled: m.enabled !== false,
-      isDefault: Boolean(m.isDefault),
+      enabled,
+      isDefault: Boolean(m.isDefault && enabled),
+      isActive: Boolean(primaryProfile && primaryProfile.id === m.id),
       hasApiKey: Boolean(dec && !isPlaceholderKey(dec)),
       apiKeyMasked: dec ? maskApiKey(dec) : null,
       createdAt: m.createdAt || null
     };
   });
 
+  const envGeminiKey = getEnvApiKey('gemini');
+  const hasEnvKey = !isPlaceholderKey(envGeminiKey);
+
   return {
     aiEnabled: rt.aiEnabled,
     activeProvider: rt.activeProvider,
+    activeProfileName: primaryProfile?.name || null,
     lightModel: rt.lightModel,
     toolModel: rt.toolModel,
     reasoningModel: rt.reasoningModel,
@@ -196,7 +203,16 @@ export async function getPublicAiConfigSummary() {
     apiKeyMasked: rt.apiKey ? maskApiKey(rt.apiKey) : null,
     keySource: rt.keySource,
     mode: !rt.aiEnabled ? 'disabled' : (rt.apiKey ? 'live' : 'offline_grounded'),
-    models: safeModels
+    models: safeModels,
+    envDefault: {
+      id: 'env_default',
+      name: 'Server .env (Default)',
+      provider: 'gemini',
+      model: normalizeModelName('gemini', DEFAULT_CONFIG.tool_model),
+      apiKeyMasked: hasEnvKey ? maskApiKey(envGeminiKey) : 'Not set',
+      isEnvDefault: true,
+      isActive: rt.keySource === 'env'
+    }
   };
 }
 
@@ -337,7 +353,7 @@ export async function addAiModelProfile({
 
   const existing = await readRawRow();
   const models = parseModelsList(existing.models_json);
-  const makeDefault = Boolean(isDefault) || models.length === 0;
+  const makeDefault = Boolean(isDefault) && Boolean(enabled);
   if (makeDefault) {
     for (const m of models) m.isDefault = false;
   }
@@ -379,7 +395,10 @@ export async function updateAiModelProfile({ profileId, enabled, isDefault, upda
     throw err;
   }
 
-  if (typeof enabled === 'boolean') target.enabled = enabled;
+  if (typeof enabled === 'boolean') {
+    target.enabled = enabled;
+    if (!enabled) target.isDefault = false;
+  }
   if (isDefault === true) {
     for (const m of models) m.isDefault = false;
     target.isDefault = true;

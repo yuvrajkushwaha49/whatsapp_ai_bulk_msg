@@ -20,6 +20,8 @@ export default function AdminAiSettings() {
   const [savingTuning, setSavingTuning] = useState(false);
   const [alert, setAlert] = useState(null);
   const [currentMeta, setCurrentMeta] = useState(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [modalAlert, setModalAlert] = useState(null);
 
   const [modelForm, setModelForm] = useState({
     name: '',
@@ -27,7 +29,7 @@ export default function AdminAiSettings() {
     model: 'gemini-3.5-flash-lite',
     apiKey: '',
     enabled: true,
-    isDefault: true
+    isDefault: false
   });
 
   const [tuning, setTuning] = useState({
@@ -98,7 +100,8 @@ export default function AdminAiSettings() {
 
   const handleTestFormOrActive = async (customProfile = null) => {
     setTesting(true);
-    setAlert(null);
+    if (customProfile) setAlert(null);
+    else setModalAlert(null);
     try {
       const payload = customProfile
         ? { activeProvider: customProfile.provider, toolModel: customProfile.model }
@@ -109,15 +112,19 @@ export default function AdminAiSettings() {
           };
       const res = await api.post('/ai-gateway/admin/ai-config/test', payload);
       const d = res.data?.data;
-      setAlert({
+      const msg = {
         type: 'success',
         text: `API Working! ${d?.provider} (${d?.model}) responded in ${d?.latencyMs}ms.`
-      });
+      };
+      if (customProfile) setAlert(msg);
+      else setModalAlert(msg);
     } catch (err) {
-      setAlert({
+      const msg = {
         type: 'danger',
         text: err.response?.data?.error?.message || 'API connection test failed.'
-      });
+      };
+      if (customProfile) setAlert(msg);
+      else setModalAlert(msg);
     } finally {
       setTesting(false);
     }
@@ -126,7 +133,7 @@ export default function AdminAiSettings() {
   const handleAddModelProfile = async (e) => {
     e.preventDefault();
     setAddingModel(true);
-    setAlert(null);
+    setModalAlert(null);
     try {
       const res = await api.post('/ai-gateway/admin/ai-config/models', modelForm);
       const data = res.data?.data;
@@ -139,13 +146,14 @@ export default function AdminAiSettings() {
         enabled: true,
         isDefault: false
       });
+      setShowAddModal(false);
       const ver = data?.verification;
       setAlert({
         type: 'success',
         text: `AI Model Verified & Added! (${ver?.provider || modelForm.provider} / ${ver?.model || modelForm.model} · ${ver?.latencyMs ?? 0}ms)`
       });
     } catch (err) {
-      setAlert({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to verify & add AI model.' });
+      setModalAlert({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to verify & add AI model.' });
     } finally {
       setAddingModel(false);
     }
@@ -304,184 +312,141 @@ export default function AdminAiSettings() {
           </div>
         )}
 
-        {/* 2. Unified AI Models & API Keys Manager */}
+        {/* 2. Multiple AI Model Profiles (Like Multiple Meta App Profiles) */}
         <div className="cf-card mb-4">
-          <div className="cf-card-header d-flex justify-content-between align-items-center">
-            <h6 className="mb-0 fw-bold">
-              <i className="bi bi-layers text-success me-2"></i>
-              AI Models & API Keys ({models.length})
-            </h6>
-            {currentMeta?.hasApiKey && (
+          <div className="cf-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+              <h5 className="mb-0 fw-bold">Multiple AI Model Profiles</h5>
+              <p className="text-muted small mb-0">
+                Add multiple AI models (Gemini, OpenAI, Anthropic), toggle ON/OFF, and choose which one is active. If all are OFF, default <code>.env</code> is used automatically.
+              </p>
+            </div>
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <span className={`badge ${currentMeta?.activeProfileName ? 'bg-success' : 'bg-info text-dark'}`}>
+                {currentMeta?.activeProfileName
+                  ? `Active: ${currentMeta.activeProfileName} (${currentMeta.toolModel})`
+                  : `Default .env Active (${currentMeta?.toolModel || 'gemini-3.5-flash-lite'})`}
+              </span>
+              {currentMeta?.hasApiKey && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-success"
+                  onClick={() => handleTestFormOrActive({ provider: currentMeta.activeProvider, model: currentMeta.toolModel })}
+                  disabled={testing}
+                >
+                  <i className="bi bi-plug me-1"></i>
+                  {testing ? 'Testing...' : 'Test Active Key'}
+                </button>
+              )}
               <button
                 type="button"
-                className="btn btn-sm btn-outline-success"
-                onClick={() => handleTestFormOrActive({ provider: currentMeta.activeProvider, model: currentMeta.toolModel })}
-                disabled={testing}
+                className="btn btn-sm btn-success"
+                onClick={() => {
+                  setModalAlert(null);
+                  setShowAddModal(true);
+                }}
               >
-                <i className="bi bi-plug me-1"></i>
-                {testing ? 'Testing...' : 'Test Active Key'}
+                <i className="bi bi-plus-circle me-1"></i>
+                Add AI Model
               </button>
-            )}
+            </div>
           </div>
           <div className="cf-card-body">
             {loading ? (
               <div className="text-muted small py-3">Loading AI models...</div>
             ) : (
               <>
-                <form onSubmit={handleAddModelProfile} className="border rounded p-3 bg-light mb-3">
-                  <div className="small fw-bold mb-2">Add AI Model (Verified Live Before Saving)</div>
-                  <div className="row g-2 align-items-end">
-                    <div className="col-md-3">
-                      <label className="form-label small mb-1">Profile Name</label>
-                      <input
-                        className="form-control form-control-sm"
-                        placeholder="e.g. Gemini Primary"
-                        value={modelForm.name}
-                        onChange={(e) => setModelForm({ ...modelForm, name: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="col-md-2">
-                      <label className="form-label small mb-1">Provider</label>
-                      <select
-                        className="form-select form-select-sm"
-                        value={modelForm.provider}
-                        onChange={(e) => {
-                          const prov = e.target.value;
-                          setModelForm({
-                            ...modelForm,
-                            provider: prov,
-                            model: PROVIDER_MODELS[prov] || 'gemini-3.5-flash-lite'
-                          });
-                        }}
-                      >
-                        <option value="gemini">Google Gemini</option>
-                        <option value="openai">OpenAI</option>
-                        <option value="anthropic">Anthropic</option>
-                      </select>
-                    </div>
-                    <div className="col-md-3">
-                      <label className="form-label small mb-1">Model Name</label>
-                      <input
-                        className="form-control form-control-sm"
-                        value={modelForm.model}
-                        onChange={(e) => setModelForm({ ...modelForm, model: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small mb-1">API Key (AES-256-GCM Encrypted)</label>
-                      <input
-                        type="password"
-                        className="form-control form-control-sm"
-                        placeholder="Paste API key"
-                        value={modelForm.apiKey}
-                        onChange={(e) => setModelForm({ ...modelForm, apiKey: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-                      <div className="d-flex gap-3">
-                        <label className="form-check small mb-0">
-                          <input
-                            type="checkbox"
-                            className="form-check-input"
-                            checked={modelForm.enabled}
-                            onChange={(e) => setModelForm({ ...modelForm, enabled: e.target.checked })}
-                          />
-                          <span className="form-check-label">Enabled</span>
-                        </label>
-                        <label className="form-check small mb-0">
-                          <input
-                            type="checkbox"
-                            className="form-check-input"
-                            checked={modelForm.isDefault}
-                            onChange={(e) => setModelForm({ ...modelForm, isDefault: e.target.checked })}
-                          />
-                          <span className="form-check-label">Set as Primary Default</span>
-                        </label>
-                      </div>
-                      <div className="d-flex gap-2">
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-success"
-                          onClick={() => handleTestFormOrActive(null)}
-                          disabled={testing || addingModel || !modelForm.apiKey.trim()}
-                        >
-                          <i className="bi bi-plug me-1"></i>
-                          {testing ? 'Testing...' : 'Test Key'}
-                        </button>
-                        <button type="submit" className="btn btn-sm btn-success" disabled={addingModel || testing}>
-                          <i className="bi bi-plus-circle me-1"></i>
-                          {addingModel ? 'Verifying & Adding...' : 'Verify & Add AI Model'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </form>
-
-                {models.length === 0 ? (
-                  <div className="text-muted small text-center py-2">
-                    {currentMeta?.hasApiKey
-                      ? `Legacy key (${currentMeta.apiKeyMasked}) is currently active. Add a model profile above to manage multiple models & fallbacks.`
-                      : 'No AI models added yet. Add Gemini, OpenAI, or Anthropic above — primary Default model runs first, others act as automatic fallbacks.'}
-                  </div>
-                ) : (
-                  <div className="table-responsive">
-                    <table className="table table-sm align-middle mb-0">
-                      <thead>
-                        <tr className="small text-muted">
-                          <th>Name</th>
-                          <th>Provider</th>
-                          <th>Model</th>
-                          <th>Key</th>
-                          <th>Use (ON/OFF)</th>
-                          <th className="text-end">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {models.map((m) => (
-                          <tr key={m.id} className="small">
-                            <td className="fw-semibold">
-                              {m.name} {m.isDefault && <span className="badge bg-success ms-1">Default</span>}
-                            </td>
-                            <td className="text-capitalize">{m.provider}</td>
-                            <td><code>{m.model}</code></td>
-                            <td>{m.apiKeyMasked || '—'}</td>
-                            <td>
-                              <div className="form-check form-switch mb-0">
-                                <input
-                                  className="form-check-input"
-                                  type="checkbox"
-                                  checked={m.enabled}
-                                  onChange={() => handleToggleProfile(m)}
-                                />
-                              </div>
-                            </td>
-                            <td className="text-end">
-                              {!m.isDefault && (
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-outline-success me-1"
-                                  onClick={() => handleSetDefaultProfile(m)}
-                                >
-                                  Set Default
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-danger"
-                                onClick={() => handleDeleteProfile(m.id)}
-                              >
-                                Delete
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                {currentMeta?.keySource === 'env' && models.length > 0 && (
+                  <div className="alert alert-info py-2 px-3 small mb-2">
+                    <i className="bi bi-info-circle me-1"></i>
+                    All saved AI profiles are currently <strong>OFF</strong> — system is automatically using <strong>Server .env (Default)</strong>.
                   </div>
                 )}
+                <div className="table-responsive">
+                  <table className="table table-sm align-middle mb-0">
+                    <thead>
+                      <tr className="small text-muted">
+                        <th>Profile</th>
+                        <th>Provider / Model</th>
+                        <th>Key</th>
+                        <th>Use (ON/OFF)</th>
+                        <th className="text-end">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {models.map((m) => (
+                        <tr key={m.id} className="small">
+                          <td>
+                            <div className="fw-semibold">
+                              {m.name}
+                              {m.isDefault && m.enabled && <span className="badge bg-primary ms-1">Default</span>}
+                              {m.isActive && <span className="badge bg-success ms-1">ACTIVE</span>}
+                            </div>
+                          </td>
+                          <td>
+                            <div className="text-capitalize fw-medium">{m.provider}</div>
+                            <code>{m.model}</code>
+                          </td>
+                          <td className="font-monospace">{m.apiKeyMasked || '—'}</td>
+                          <td>
+                            <div className="form-check form-switch mb-0">
+                              <input
+                                className="form-check-input"
+                                type="checkbox"
+                                checked={m.enabled}
+                                onChange={() => handleToggleProfile(m)}
+                              />
+                            </div>
+                          </td>
+                          <td className="text-end">
+                            {!m.isDefault && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-success me-1"
+                                onClick={() => handleSetDefaultProfile(m)}
+                              >
+                                Set Default
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger"
+                              onClick={() => handleDeleteProfile(m.id)}
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {currentMeta?.envDefault && (
+                        <tr className="small table-light">
+                          <td>
+                            <div className="fw-semibold">
+                              {currentMeta.envDefault.name}
+                              <span className="badge bg-secondary ms-1">.env</span>
+                              {currentMeta.envDefault.isActive && (
+                                <span className="badge bg-success ms-1">ACTIVE</span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <div className="text-capitalize fw-medium">{currentMeta.envDefault.provider}</div>
+                            <code>{currentMeta.envDefault.model}</code>
+                          </td>
+                          <td className="font-monospace">{currentMeta.envDefault.apiKeyMasked}</td>
+                          <td>
+                            <span className={`badge ${currentMeta.envDefault.isActive ? 'bg-success-subtle text-success border border-success' : 'bg-light text-muted border'}`}>
+                              {currentMeta.envDefault.isActive ? 'Fallback Active' : 'Auto Standby'}
+                            </span>
+                          </td>
+                          <td className="text-end text-muted" style={{ fontSize: 11 }}>
+                            System Default
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </>
             )}
           </div>
@@ -602,6 +567,164 @@ export default function AdminAiSettings() {
           </div>
         </div>
       </div>
+
+      {/* Add AI Model Profile Modal Popup */}
+      {showAddModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(3px)',
+            zIndex: 1055,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+          onClick={() => !addingModel && setShowAddModal(false)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '640px',
+              background: '#ffffff',
+              borderRadius: '14px',
+              boxShadow: '0 24px 48px rgba(15, 23, 42, 0.22)',
+              overflow: 'hidden'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="d-flex justify-content-between align-items-center px-4 py-3 border-bottom">
+              <div>
+                <h5 className="fw-bold mb-0 text-dark" style={{ fontSize: '1.05rem' }}>
+                  <i className="bi bi-plus-circle text-success me-2"></i>
+                  Add AI Model Profile (Verified Live Before Saving)
+                </h5>
+                <div className="small text-muted">Provider key is tested live and AES-256-GCM encrypted at rest.</div>
+              </div>
+              <button
+                type="button"
+                className="btn-close"
+                disabled={addingModel}
+                onClick={() => setShowAddModal(false)}
+              />
+            </div>
+
+            <form onSubmit={handleAddModelProfile}>
+              <div className="p-4">
+                {modalAlert && (
+                  <div className={`alert alert-${modalAlert.type} py-2 px-3 small mb-3`}>
+                    {modalAlert.text}
+                  </div>
+                )}
+
+                <div className="row g-3">
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold mb-1">Profile Name <span className="text-danger">*</span></label>
+                    <input
+                      className="form-control form-control-sm"
+                      placeholder="e.g. Gemini Primary"
+                      value={modelForm.name}
+                      onChange={(e) => setModelForm({ ...modelForm, name: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold mb-1">Provider</label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={modelForm.provider}
+                      onChange={(e) => {
+                        const prov = e.target.value;
+                        setModelForm({
+                          ...modelForm,
+                          provider: prov,
+                          model: PROVIDER_MODELS[prov] || 'gemini-3.5-flash-lite'
+                        });
+                      }}
+                    >
+                      <option value="gemini">Google Gemini</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="anthropic">Anthropic</option>
+                    </select>
+                  </div>
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold mb-1">Model Name <span className="text-danger">*</span></label>
+                    <input
+                      className="form-control form-control-sm font-monospace"
+                      name="ai_model_name_profile"
+                      autoComplete="off"
+                      value={modelForm.model}
+                      onChange={(e) => setModelForm({ ...modelForm, model: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold mb-1">API Key (AES-256-GCM Encrypted) <span className="text-danger">*</span></label>
+                    <input
+                      type="password"
+                      className="form-control form-control-sm font-monospace"
+                      name="ai_api_key_profile"
+                      autoComplete="new-password"
+                      placeholder="Paste API key"
+                      value={modelForm.apiKey}
+                      onChange={(e) => setModelForm({ ...modelForm, apiKey: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="col-12 d-flex flex-wrap gap-4 pt-1">
+                    <label className="form-check small mb-0">
+                      <input
+                        type="checkbox"
+                        className="form-check-input"
+                        checked={modelForm.enabled}
+                        onChange={(e) => setModelForm({ ...modelForm, enabled: e.target.checked })}
+                      />
+                      <span className="form-check-label">Enabled (ON)</span>
+                    </label>
+                    <label className="form-check small mb-0">
+                      <input
+                        type="checkbox"
+                        className="form-check-input"
+                        checked={modelForm.isDefault}
+                        onChange={(e) => setModelForm({ ...modelForm, isDefault: e.target.checked })}
+                      />
+                      <span className="form-check-label">Set as Primary Default</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-top bg-light">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  onClick={() => handleTestFormOrActive(null)}
+                  disabled={testing || addingModel || !modelForm.apiKey.trim()}
+                >
+                  <i className="bi bi-plug me-1"></i>
+                  {testing ? 'Testing...' : 'Test Key'}
+                </button>
+                <div className="d-flex gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary"
+                    disabled={addingModel}
+                    onClick={() => setShowAddModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-sm btn-success fw-semibold" disabled={addingModel || testing}>
+                    <i className="bi bi-plus-circle me-1"></i>
+                    {addingModel ? 'Verifying & Adding...' : 'Verify & Add AI Model'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
