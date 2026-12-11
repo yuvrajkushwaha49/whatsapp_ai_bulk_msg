@@ -289,15 +289,38 @@
   flex-shrink: 0;
 }
 
+.kpi-icon-blue {
+  background-color: #eff6ff;
+  color: #3b82f6;
+}
+
 .kpi-icon-purple {
-  background-color: #f0fdf4;
-  color: #25d366;
+  background-color: #f3e8ff;
+  color: #9333ea;
+}
+
+.kpi-icon-indigo {
+  background-color: #eef2ff;
+  color: #5c5cf2;
+}
+
+.kpi-icon-green {
+  background-color: #dcfce7;
+  color: #16a34a;
 }
 
 .kpi-icon-red {
-  background-color: #ffe4e6;
+  background-color: #fee2e2;
   color: #ef4444;
 }
+
+.kpi-card-contacts { border-color: #dbeafe; border-left: 3px solid #3b82f6; }
+.kpi-card-campaigns { border-color: #e9d5ff; border-left: 3px solid #9333ea; }
+.kpi-card-sent { border-color: #c7d2fe; border-left: 3px solid #5c5cf2; }
+.kpi-card-numbers { border-color: #bbf7d0; border-left: 3px solid #16a34a; }
+.kpi-card-delivered { border-color: #bbf7d0; border-left: 3px solid #16a34a; }
+.kpi-card-failed { border-color: #fecaca; border-left: 3px solid #ef4444; background-color: #fffafa; }
+.kpi-card-failed .kpi-value { color: #b91c1c; }
 
 .kpi-details {
   flex: 1;
@@ -334,14 +357,14 @@
 
 /* Right Card: DELIVERY Summary Card */
 .dashboard-delivery-card {
-  background: linear-gradient(150deg, #27063f 0%, #450c77 50%, #6817a8 100%);
+  background: linear-gradient(150deg, #064e3b 0%, #047857 55%, #10b981 100%);
   border-radius: 18px;
   padding: 24px;
   color: #ffffff;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  box-shadow: 0 8px 24px rgba(42, 8, 69, 0.25);
+  box-shadow: 0 8px 24px rgba(4, 120, 87, 0.25);
 }
 
 .delivery-header {
