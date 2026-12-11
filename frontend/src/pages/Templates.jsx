@@ -160,9 +160,10 @@ export default function Templates() {
   const fetchInteractivePresets = async () => {
     try {
       const res = await interactiveButtonsService.getButtons();
-      if (res?.success && Array.isArray(res.data)) {
-        setInteractivePresets(res.data);
-      }
+      const list = Array.isArray(res?.data)
+        ? res.data
+        : (Array.isArray(res?.data?.buttons) ? res.data.buttons : []);
+      setInteractivePresets(list);
     } catch (_) {}
   };
 
