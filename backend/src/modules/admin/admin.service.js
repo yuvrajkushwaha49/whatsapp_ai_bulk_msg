@@ -133,7 +133,7 @@ export async function getSuperAdminDashboard() {
         month,
         revenue: rev,
         rawRevenue: rev,
-        fill: isCurrent ? '#7c3aed' : '#c084fc',
+        fill: isCurrent ? '#16a34a' : '#86efac',
         isCurrent
       };
     });

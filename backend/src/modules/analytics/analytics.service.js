@@ -389,7 +389,7 @@ export async function getDashboardStats(businessId, timeRange = 'Last 7 Days', u
       failedPct: failedRate
     },
     statusDistribution: [
-      { name: 'Sent', value: totalSent, color: '#6366f1' },
+      { name: 'Sent', value: totalSent, color: '#16a34a' },
       { name: 'Delivered', value: totalDelivered, color: '#10b981' },
       { name: 'Read', value: totalRead, color: '#06b6d4' },
       { name: 'Failed', value: totalFailed, color: '#ef4444' }
