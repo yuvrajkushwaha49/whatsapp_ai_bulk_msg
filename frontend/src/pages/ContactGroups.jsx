@@ -9,7 +9,7 @@ import '../styles/dashboard.css';
 const PRESET_COLORS = [
   '#0d6efd', // Blue
   '#198754', // Green
-  '#6f42c1', // Purple
+  '#16a34a', // Purple
   '#fd7e14', // Orange
   '#d63384', // Pink
   '#20c997', // Teal

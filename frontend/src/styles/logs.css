@@ -170,7 +170,7 @@
 }
 
 .logs-stat-icon.stat-team {
-  background: #f5f3ff;
+  background: #f0fdf4;
   color: #25d366;
 }
 
@@ -438,9 +438,9 @@
 }
 
 .log-action-pill.act-team {
-  background: #f5f3ff;
+  background: #f0fdf4;
   color: #16a34a;
-  border: 1px solid #ddd6fe;
+  border: 1px solid #bbf7d0;
 }
 
 .log-action-pill.act-billing {

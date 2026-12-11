@@ -34,7 +34,7 @@ const TEMPLATE_THEMES = {
   },
   support_menu: {
     icon: 'bi-headset',
-    iconBg: '#f5f3ff',
+    iconBg: '#f0fdf4',
     iconColor: '#16a34a',
     badgeClass: 'badge-assistance'
   }

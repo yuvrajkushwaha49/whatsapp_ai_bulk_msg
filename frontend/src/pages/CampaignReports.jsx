@@ -217,9 +217,9 @@ export default function CampaignReports() {
   );
 
   const formatDateTime = (val) => {
-    if (!val) return 'â€”';
+    if (!val) return 'Ã¢â‚¬â€';
     const d = new Date(val);
-    if (Number.isNaN(d.getTime())) return 'â€”';
+    if (Number.isNaN(d.getTime())) return 'Ã¢â‚¬â€';
     return d.toLocaleString('en-GB', {
       day: 'numeric',
       month: 'short',
@@ -262,7 +262,7 @@ export default function CampaignReports() {
           {renderTintedKpi('Total Campaigns', campaigns.length.toLocaleString(), 'bi-megaphone', '#25d366', '#faf5ff', '#dcfce7', '#16a34a')}
         </div>
         <div className="col-6 col-md-4 col-lg-2">
-          {renderTintedKpi('Messages Sent', totalSent.toLocaleString(), 'bi-send', '#818cf8', '#eef2ff', '#e0e7ff', '#15803d')}
+          {renderTintedKpi('Messages Sent', totalSent.toLocaleString(), 'bi-send', '#25d366', '#eef2ff', '#e0e7ff', '#15803d')}
         </div>
         <div className="col-6 col-md-4 col-lg-2">
           {renderTintedKpi('Delivered', totalDelivered.toLocaleString(), 'bi-check-circle', '#22c55e', '#f0fdf4', '#dcfce7', '#16a34a')}
@@ -460,8 +460,8 @@ export default function CampaignReports() {
                           {c.name}
                         </Link>
                       </td>
-                      <td className="py-3 text-dark">{c.template_name || 'â€”'}</td>
-                      <td className="py-3 text-dark">{c.phone_number || c.account_name || c.whatsapp_account_id || 'â€”'}</td>
+                      <td className="py-3 text-dark">{c.template_name || 'Ã¢â‚¬â€'}</td>
+                      <td className="py-3 text-dark">{c.phone_number || c.account_name || c.whatsapp_account_id || 'Ã¢â‚¬â€'}</td>
                       <td className="py-3 text-dark">{c.created_by_name || user?.business_name || user?.name || 'Workspace'}</td>
                       <td className="py-3 text-secondary" style={{ minWidth: '115px' }}>
                         {formatDateTime(c.created_at)}

@@ -501,7 +501,7 @@ export default function Contacts() {
                         minute: '2-digit',
                         hour12: true
                       })
-                    : 'â€”';
+                    : 'Ã¢â‚¬â€';
 
                   return (
                     <tr key={c.id}>
@@ -543,7 +543,7 @@ export default function Contacts() {
                               </span>
                             ))
                           ) : (
-                            <span className="text-muted">â€”</span>
+                            <span className="text-muted">Ã¢â‚¬â€</span>
                           )}
                         </div>
                       </td>
@@ -565,7 +565,7 @@ export default function Contacts() {
                               </span>
                             ))
                           ) : (
-                            <span className="text-muted">â€”</span>
+                            <span className="text-muted">Ã¢â‚¬â€</span>
                           )}
                         </div>
                       </td>
@@ -1320,7 +1320,7 @@ export default function Contacts() {
                               }) && (
                                 <div
                                   className="dropdown-item py-2 px-3 text-primary d-flex align-items-center gap-2 border-top"
-                                  style={{ cursor: 'pointer', fontSize: '0.82rem', backgroundColor: '#f5f3ff' }}
+                                  style={{ cursor: 'pointer', fontSize: '0.82rem', backgroundColor: '#f0fdf4' }}
                                   onClick={() => {
                                     handleAddTagToNewContact(tagSearch.trim());
                                     setTagSearch('');

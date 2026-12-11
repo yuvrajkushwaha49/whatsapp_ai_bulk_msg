@@ -90,7 +90,7 @@ export default function SuperAdminDashboard() {
       if (res.data?.success) {
         setFeedback({
           type: 'success',
-          text: `WhatsApp number status changed to ${newStatus}. ${newStatus === 'ACTIVE' ? 'ðŸŸ¢ It is now VISIBLE to the client.' : 'ðŸ”´ It is now DEACTIVATED and hidden from the client.'}`
+          text: `WhatsApp number status changed to ${newStatus}. ${newStatus === 'ACTIVE' ? 'Ã°Å¸Å¸Â¢ It is now VISIBLE to the client.' : 'Ã°Å¸â€Â´ It is now DEACTIVATED and hidden from the client.'}`
         });
 
         // Instant local state update for immediate UI feedback
@@ -351,7 +351,7 @@ export default function SuperAdminDashboard() {
       const res = await api.post('/admin/meta-integration/test');
       setTestResult(res.data?.data);
       if (res.data?.data?.success) {
-        setFeedback({ type: 'success', text: `âœ… Meta Graph API connection verified! Connected as "${res.data.data.appName}".` });
+        setFeedback({ type: 'success', text: `Ã¢Å“â€¦ Meta Graph API connection verified! Connected as "${res.data.data.appName}".` });
       } else {
         setFeedback({ type: 'warning', text: `Verification failed: ${res.data?.data?.message}` });
       }
@@ -391,7 +391,7 @@ export default function SuperAdminDashboard() {
       if (res.data?.success) {
         setFeedback({
           type: 'success',
-          text: `ðŸŽ‰ Business "${newBusinessForm.businessName}" created successfully! Owner login: ${newBusinessForm.email}`
+          text: `Ã°Å¸Å½â€° Business "${newBusinessForm.businessName}" created successfully! Owner login: ${newBusinessForm.email}`
         });
         setShowAddBusinessModal(false);
         setNewBusinessForm({
@@ -716,7 +716,7 @@ export default function SuperAdminDashboard() {
                       onChange={(e) => setMetaConfig({ ...metaConfig, metaAppId: e.target.value })}
                       required
                     />
-                    <div className="form-text small">Meta Developer Dashboard â†’ App Settings â†’ Basic â†’ App ID</div>
+                    <div className="form-text small">Meta Developer Dashboard Ã¢â€ â€™ App Settings Ã¢â€ â€™ Basic Ã¢â€ â€™ App ID</div>
                   </div>
 
                   <div className="mb-3">
@@ -725,7 +725,7 @@ export default function SuperAdminDashboard() {
                       <input
                         type={showSecret ? 'text' : 'password'}
                         className="form-control font-monospace"
-                        placeholder={metaConfigStatus?.appSecretConfigured ? 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢ (Encrypted at Rest)' : 'Paste 32-character Meta App Secret'}
+                        placeholder={metaConfigStatus?.appSecretConfigured ? 'Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢ (Encrypted at Rest)' : 'Paste 32-character Meta App Secret'}
                         value={metaConfig.metaAppSecret}
                         onChange={(e) => setMetaConfig({ ...metaConfig, metaAppSecret: e.target.value })}
                       />
@@ -826,21 +826,21 @@ export default function SuperAdminDashboard() {
                 </p>
 
                 <div className="mb-3">
-                  <label className="small text-muted fw-bold">1. App Domains (Settings â†’ Basic)</label>
+                  <label className="small text-muted fw-bold">1. App Domains (Settings Ã¢â€ â€™ Basic)</label>
                   <div className="p-2 bg-light rounded font-monospace small border">
                     bhaktisong.fun, whatsapp.bhaktisong.fun
                   </div>
                 </div>
 
                 <div className="mb-3">
-                  <label className="small text-muted fw-bold">2. Valid OAuth Redirect URIs (Facebook Login â†’ Settings)</label>
+                  <label className="small text-muted fw-bold">2. Valid OAuth Redirect URIs (Facebook Login Ã¢â€ â€™ Settings)</label>
                   <div className="p-2 bg-light rounded font-monospace small border">
                     https://whatsapp.bhaktisong.fun/whatsapp/callback
                   </div>
                 </div>
 
                 <div className="mb-3">
-                  <label className="small text-muted fw-bold">3. Webhook Callback URL (WhatsApp â†’ Configuration)</label>
+                  <label className="small text-muted fw-bold">3. Webhook Callback URL (WhatsApp Ã¢â€ â€™ Configuration)</label>
                   <div className="p-2 bg-light rounded font-monospace small border">
                     {webhookCallbackUrl}
                   </div>
@@ -993,7 +993,7 @@ export default function SuperAdminDashboard() {
                         <div className="small text-muted">{wa.display_phone_number || 'No phone verified'}</div>
                       </td>
                       <td>
-                        <code className="small text-muted">{wa.phone_number_id || 'â€”'}</code>
+                        <code className="small text-muted">{wa.phone_number_id || 'Ã¢â‚¬â€'}</code>
                       </td>
                       <td>
                         <code className="small text-muted">{wa.waba_id}</code>
@@ -1312,7 +1312,7 @@ export default function SuperAdminDashboard() {
                                                 </span>
                                                 {isPreApproved && (
                                                   <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: '0.60rem' }} title="Pre-Approved for 1-Click Discovery">
-                                                    âš¡ Discovery OK
+                                                    Ã¢Å¡Â¡ Discovery OK
                                                   </span>
                                                 )}
                                               </div>
@@ -1349,7 +1349,7 @@ export default function SuperAdminDashboard() {
                                               className="p-2 rounded-2 border d-inline-flex align-items-center gap-2 shadow-sm"
                                               style={{
                                                 backgroundColor: isAlreadyConnected ? '#eef2ff' : '#faf5ff',
-                                                borderColor: isAlreadyConnected ? '#818cf8' : '#86efac',
+                                                borderColor: isAlreadyConnected ? '#25d366' : '#86efac',
                                                 color: '#1e1b4b',
                                                 fontSize: '0.82rem'
                                               }}
@@ -1357,11 +1357,11 @@ export default function SuperAdminDashboard() {
                                             >
                                               <i className={`bi ${isAlreadyConnected ? 'bi-shield-fill-check text-primary' : 'bi-lightning-charge-fill text-warning'}`}></i>
                                               <div>
-                                                <div className="fw-bold lh-1 font-monospace" style={{ color: '#3730a3' }}>
+                                                <div className="fw-bold lh-1 font-monospace" style={{ color: '#166534' }}>
                                                   {item.phone}
                                                 </div>
                                                 <div className="small text-muted" style={{ fontSize: '0.68rem' }}>
-                                                  {displayName ? `${displayName} â€¢ ` : ''}1-Click Pre-Approved
+                                                  {displayName ? `${displayName} Ã¢â‚¬Â¢ ` : ''}1-Click Pre-Approved
                                                 </div>
                                               </div>
                                               <span
@@ -1372,7 +1372,7 @@ export default function SuperAdminDashboard() {
                                                 }`}
                                                 style={{ fontSize: '0.65rem' }}
                                               >
-                                                {isAlreadyConnected ? 'ðŸŸ¢ Connected' : 'â³ Awaiting Scan'}
+                                                {isAlreadyConnected ? 'Ã°Å¸Å¸Â¢ Connected' : 'Ã¢ÂÂ³ Awaiting Scan'}
                                               </span>
                                               <button
                                                 type="button"
@@ -1397,7 +1397,7 @@ export default function SuperAdminDashboard() {
                                         {allowsAll && (
                                           <div
                                             className="p-2 rounded-2 border border-dashed d-inline-flex align-items-center gap-2 shadow-sm"
-                                            style={{ backgroundColor: '#f5f3ff', borderColor: '#a78bfa', color: '#4c1d95', fontSize: '0.80rem' }}
+                                            style={{ backgroundColor: '#f0fdf4', borderColor: '#25d366', color: '#4c1d95', fontSize: '0.80rem' }}
                                             title="Wildcard (*) allows this client to discover and import any other phone number from their Meta account"
                                           >
                                             <i className="bi bi-asterisk text-primary fs-6"></i>
@@ -1609,7 +1609,7 @@ export default function SuperAdminDashboard() {
                     </h5>
                     <div className="small text-muted">
                       <span><i className="bi bi-envelope me-1"></i>{selectedClientDetail.owner_email || 'No email'}</span>
-                      <span className="mx-2">â€¢</span>
+                      <span className="mx-2">Ã¢â‚¬Â¢</span>
                       <span><i className="bi bi-building me-1"></i>{selectedClientDetail.name} (Tenant #{selectedClientDetail.id})</span>
                     </div>
                   </div>
@@ -1628,9 +1628,9 @@ export default function SuperAdminDashboard() {
                   <div>
                     <div className="fw-bold mb-1">SuperAdmin Visibility & Approval Rules:</div>
                     <div className="small text-muted">
-                      â€¢ ðŸŸ¢ <strong>ACTIVE Numbers:</strong> Fully approved, visible, and selectable inside <strong>{selectedClientDetail.owner_name || selectedClientDetail.name}'s</strong> dashboard, inbox, and campaign launcher.<br />
-                      â€¢ ðŸ”´ <strong>DEACTIVE Numbers:</strong> Instantly blocked and completely hidden from this client. Even if connected via Multi-App scan, clients will NEVER see deactivated numbers.<br />
-                      â€¢ ðŸŽ¯ <strong>1-Click Multi-App Discovery:</strong> Meta se sare numbers fetch honge, par client ko Step 2 me sirf wahi numbers show honge jo aapne yahan Pre-Approve kiye hain!
+                      Ã¢â‚¬Â¢ Ã°Å¸Å¸Â¢ <strong>ACTIVE Numbers:</strong> Fully approved, visible, and selectable inside <strong>{selectedClientDetail.owner_name || selectedClientDetail.name}'s</strong> dashboard, inbox, and campaign launcher.<br />
+                      Ã¢â‚¬Â¢ Ã°Å¸â€Â´ <strong>DEACTIVE Numbers:</strong> Instantly blocked and completely hidden from this client. Even if connected via Multi-App scan, clients will NEVER see deactivated numbers.<br />
+                      Ã¢â‚¬Â¢ Ã°Å¸Å½Â¯ <strong>1-Click Multi-App Discovery:</strong> Meta se sare numbers fetch honge, par client ko Step 2 me sirf wahi numbers show honge jo aapne yahan Pre-Approve kiye hain!
                     </div>
                   </div>
                 </div>
@@ -1870,7 +1870,7 @@ export default function SuperAdminDashboard() {
                               <td>
                                 <div className="small">
                                   <span className="text-muted">PID: </span>
-                                  <code>{acc.phone_number_id || 'â€”'}</code>
+                                  <code>{acc.phone_number_id || 'Ã¢â‚¬â€'}</code>
                                 </div>
                                 <div className="small">
                                   <span className="text-muted">WABA: </span>
@@ -1945,7 +1945,7 @@ export default function SuperAdminDashboard() {
                                     onChange={(e) => setTargetBusinessMap(prev => ({ ...prev, [acc.id]: e.target.value }))}
                                   >
                                     <option value="">Transfer to...</option>
-                                    <option value="unassign">âš ï¸ Unassign Number</option>
+                                    <option value="unassign">Ã¢Å¡Â Ã¯Â¸Â Unassign Number</option>
                                     {(matrixData.businesses || [])
                                       .filter(b => b.id !== selectedClientDetail.id)
                                       .map(b => (

@@ -400,7 +400,7 @@ export default function Dashboard() {
                     contentStyle={{ backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}
                     formatter={(val) => [`${val} Messages`, 'Count']}
                   />
-                  <Bar dataKey="count" fill="#5c5cf2" radius={[4, 4, 0, 0]} maxBarSize={32} />
+                  <Bar dataKey="count" fill="#16a34a" radius={[4, 4, 0, 0]} maxBarSize={32} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -572,7 +572,7 @@ export default function Dashboard() {
               const sent = Number(c.sent || 0);
               const del = Number(c.delivered || 0);
               const rate = sent > 0 ? Math.round((del / sent) * 100) : (del > 0 ? 100 : 0);
-              const summary = c.summaryText || `${sent} sent â€¢ ${rate}% delivered`;
+              const summary = c.summaryText || `${sent} sent Ã¢â‚¬Â¢ ${rate}% delivered`;
 
               return (
                 <div key={c.id || idx} className="recent-campaign-row">

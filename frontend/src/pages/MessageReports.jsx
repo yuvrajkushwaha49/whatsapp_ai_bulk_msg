@@ -208,9 +208,9 @@ export default function MessageReports() {
   );
 
   const formatSentAt = (val) => {
-    if (!val) return 'â€”';
+    if (!val) return 'Ã¢â‚¬â€';
     const d = new Date(val);
-    if (Number.isNaN(d.getTime())) return 'â€”';
+    if (Number.isNaN(d.getTime())) return 'Ã¢â‚¬â€';
     return d.toLocaleString('en-GB', {
       day: 'numeric',
       month: 'short',
@@ -243,7 +243,7 @@ export default function MessageReports() {
           {renderTintedKpi('Total Campaigns', campaigns.length.toLocaleString(), 'bi-megaphone', '#25d366', '#faf5ff', '#dcfce7', '#16a34a')}
         </div>
         <div className="col-6 col-md-4 col-lg-2">
-          {renderTintedKpi('Messages Sent', totalSent.toLocaleString(), 'bi-send', '#818cf8', '#eef2ff', '#e0e7ff', '#15803d')}
+          {renderTintedKpi('Messages Sent', totalSent.toLocaleString(), 'bi-send', '#25d366', '#eef2ff', '#e0e7ff', '#15803d')}
         </div>
         <div className="col-6 col-md-4 col-lg-2">
           {renderTintedKpi('Delivered', totalDelivered.toLocaleString(), 'bi-check-circle', '#22c55e', '#f0fdf4', '#dcfce7', '#16a34a')}
@@ -438,10 +438,10 @@ export default function MessageReports() {
 
                   return (
                     <tr key={`${msg.id}_${idx}`}>
-                      <td className="py-3 text-dark fw-medium">{msg.recipient_name || 'â€”'}</td>
-                      <td className="py-3 text-dark">{String(msg.customer_phone || '').replace(/^\+/, '') || 'â€”'}</td>
-                      <td className="py-3 text-dark">{msg.campaign_name || 'â€”'}</td>
-                      <td className="py-3 text-dark">{msg.template_name || 'â€”'}</td>
+                      <td className="py-3 text-dark fw-medium">{msg.recipient_name || 'Ã¢â‚¬â€'}</td>
+                      <td className="py-3 text-dark">{String(msg.customer_phone || '').replace(/^\+/, '') || 'Ã¢â‚¬â€'}</td>
+                      <td className="py-3 text-dark">{msg.campaign_name || 'Ã¢â‚¬â€'}</td>
+                      <td className="py-3 text-dark">{msg.template_name || 'Ã¢â‚¬â€'}</td>
                       <td className="py-3">
                         <span
                           className="badge fw-semibold px-2 py-1"
@@ -455,12 +455,12 @@ export default function MessageReports() {
                           {stLower}
                         </span>
                       </td>
-                      <td className="py-3 text-secondary">{msg.response || 'â€”'}</td>
+                      <td className="py-3 text-secondary">{msg.response || 'Ã¢â‚¬â€'}</td>
                       <td className="py-3 text-secondary" style={{ maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {msg.meta_message_id || 'â€”'}
+                        {msg.meta_message_id || 'Ã¢â‚¬â€'}
                       </td>
                       <td className="py-3 text-secondary" style={{ whiteSpace: 'nowrap' }}>
-                        {stLower === 'failed' && !msg.meta_message_id ? 'â€”' : formatSentAt(msg.created_at)}
+                        {stLower === 'failed' && !msg.meta_message_id ? 'Ã¢â‚¬â€' : formatSentAt(msg.created_at)}
                       </td>
                     </tr>
                   );

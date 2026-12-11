@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Aiveexa â€” Master Stylesheet & Centralized Design Tokens
+   Aiveexa Ã¢â‚¬â€ Master Stylesheet & Centralized Design Tokens
    Meta Developer-Inspired Premium White UI Theme
    ========================================================================== */
 
@@ -577,7 +577,7 @@ h6,
 
 .stat-icon-purple {
   background-color: rgba(111, 66, 193, 0.12);
-  color: #6f42c1;
+  color: #16a34a;
 }
 
 .stat-icon-orange {
@@ -648,7 +648,7 @@ h6,
 
 .badge-completed {
   background-color: #e0e7ff;
-  color: #3730a3;
+  color: #166534;
 }
 
 .badge-running {

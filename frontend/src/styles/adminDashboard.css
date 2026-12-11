@@ -386,7 +386,7 @@
 }
 
 .admin-action-purple {
-  background: #f5f3ff;
+  background: #f0fdf4;
   color: #15803d;
 }
 
@@ -1650,7 +1650,7 @@
   margin: 10px 0 0 0;
 }
 
-/* â”€â”€ Webhooks Status Grid View â”€â”€ */
+/* Ã¢â€â‚¬Ã¢â€â‚¬ Webhooks Status Grid View Ã¢â€â‚¬Ã¢â€â‚¬ */
 .config-webhooks-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1718,7 +1718,7 @@
   margin: 16px 0 0 0;
 }
 
-/* â”€â”€ Email Service View â”€â”€ */
+/* Ã¢â€â‚¬Ã¢â€â‚¬ Email Service View Ã¢â€â‚¬Ã¢â€â‚¬ */
 .config-email-input-wrap {
   position: relative;
   display: flex;
@@ -1820,7 +1820,7 @@
   color: #475569;
 }
 
-/* â”€â”€ Lead Management Config View â”€â”€ */
+/* Ã¢â€â‚¬Ã¢â€â‚¬ Lead Management Config View Ã¢â€â‚¬Ã¢â€â‚¬ */
 .config-lm-header {
   display: flex;
   align-items: flex-start;
@@ -1991,7 +1991,7 @@
   transform: scale(1.1);
 }
 
-/* â”€â”€ Security Module Styles â”€â”€ */
+/* Ã¢â€â‚¬Ã¢â€â‚¬ Security Module Styles Ã¢â€â‚¬Ã¢â€â‚¬ */
 .config-sec-danger-btn {
   display: inline-flex;
   align-items: center;

@@ -79,7 +79,7 @@ export default function WhatsAppAccountDetail() {
       { name: 'Sent', count: totalSent, fill: '#0d6efd' },
       { name: 'Delivered', count: totalDelivered, fill: '#25D366' },
       { name: 'Read', count: totalRead, fill: '#198754' },
-      { name: 'Conversations', count: totalConversations, fill: '#6f42c1' },
+      { name: 'Conversations', count: totalConversations, fill: '#16a34a' },
       { name: 'Failed', count: totalFailed, fill: '#dc3545' }
     ];
   }, [totalSent, totalDelivered, totalRead, totalConversations, totalFailed]);
@@ -161,7 +161,7 @@ export default function WhatsAppAccountDetail() {
       setFeedback({ type: '', text: '' });
       const res = await api.post(`/whatsapp/accounts/${id}/verify`);
       if (res.data?.success) {
-        setFeedback({ type: 'success', text: '✅ Meta Graph API connection verified and status updated!' });
+        setFeedback({ type: 'success', text: 'âœ… Meta Graph API connection verified and status updated!' });
         await fetchAccountDetail();
       }
     } catch (err) {
@@ -177,7 +177,7 @@ export default function WhatsAppAccountDetail() {
       setFeedback({ type: '', text: '' });
       const res = await api.post(`/whatsapp/accounts/${id}/primary`);
       if (res.data?.success) {
-        setFeedback({ type: 'success', text: `⭐ ${account.phone_number || account.display_name} is now your Primary Default sender!` });
+        setFeedback({ type: 'success', text: `â­ ${account.phone_number || account.display_name} is now your Primary Default sender!` });
         await fetchAccountDetail();
       }
     } catch (err) {
@@ -193,7 +193,7 @@ export default function WhatsAppAccountDetail() {
       setFeedback({ type: '', text: '' });
       const res = await api.post('/whatsapp/templates/sync');
       if (res.data?.success) {
-        setFeedback({ type: 'success', text: `✅ Templates synced with Meta! Total: ${res.data.data?.syncedCount || 0}` });
+        setFeedback({ type: 'success', text: `âœ… Templates synced with Meta! Total: ${res.data.data?.syncedCount || 0}` });
         await fetchAccountDetail();
       }
     } catch (err) {
@@ -331,7 +331,7 @@ export default function WhatsAppAccountDetail() {
                   </h3>
                   {account.is_primary ? (
                     <span className="badge bg-warning text-dark border border-warning shadow-xs">
-                      ⭐ Primary Default Sender
+                      â­ Primary Default Sender
                     </span>
                   ) : (
                     <button
@@ -354,7 +354,7 @@ export default function WhatsAppAccountDetail() {
 
                 <div className="text-secondary small">
                   <strong>Verified Name:</strong> {account.verified_name || account.display_name || 'WhatsApp Business Account'}
-                  <span className="mx-2">•</span>
+                  <span className="mx-2">â€¢</span>
                   <span><strong>WABA ID:</strong> <code>{account.waba_id}</code></span>
                 </div>
               </div>
@@ -664,7 +664,7 @@ export default function WhatsAppAccountDetail() {
                       <td className="text-muted fw-semibold" style={{ width: '38%' }}>Phone Number ID</td>
                       <td>
                         <div className="d-flex align-items-center justify-content-between bg-light p-2 rounded border">
-                          <code className="text-dark fw-bold font-monospace">{account.phone_number_id || '—'}</code>
+                          <code className="text-dark fw-bold font-monospace">{account.phone_number_id || 'â€”'}</code>
                           <button
                             className="btn btn-sm btn-link text-secondary p-0"
                             onClick={() => copyToClipboard(account.phone_number_id, 'phone_id')}
@@ -681,7 +681,7 @@ export default function WhatsAppAccountDetail() {
                       <td className="text-muted fw-semibold">WhatsApp Business (WABA) ID</td>
                       <td>
                         <div className="d-flex align-items-center justify-content-between bg-light p-2 rounded border">
-                          <code className="text-dark fw-bold font-monospace">{account.waba_id || '—'}</code>
+                          <code className="text-dark fw-bold font-monospace">{account.waba_id || 'â€”'}</code>
                           <button
                             className="btn btn-sm btn-link text-secondary p-0"
                             onClick={() => copyToClipboard(account.waba_id, 'waba_id')}
@@ -939,7 +939,7 @@ export default function WhatsAppAccountDetail() {
                 <button type="button" className="btn-close btn-close-white" onClick={() => setShowDeleteModal(false)}></button>
               </div>
               <div className="modal-body">
-                <p className="text-danger fw-bold">⚠️ Warning: This action cannot be undone!</p>
+                <p className="text-danger fw-bold">âš ï¸ Warning: This action cannot be undone!</p>
                 <p>This will permanently delete <strong>{account.phone_number || account.display_name}</strong> and remove encrypted credentials from the database.</p>
               </div>
               <div className="modal-footer">
