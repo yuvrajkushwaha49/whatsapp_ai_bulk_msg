@@ -261,7 +261,7 @@ export default function CampaignList() {
                       : statusLower === 'draft'
                       ? '#0ea5e9'
                       : statusLower === 'scheduled'
-                      ? '#8b5cf6'
+                      ? '#25d366'
                       : statusLower === 'running' || statusLower === 'processing'
                       ? '#f59e0b'
                       : statusLower === 'cancelled' || statusLower === 'failed'
@@ -270,7 +270,7 @@ export default function CampaignList() {
 
                   const totalRec = Number(camp.total_recipients || 0);
                   const sentRec = Number(camp.sent_count ?? camp.delivered_count ?? 0);
-                  const progressText = totalRec > 0 ? `${sentRec}/${totalRec}` : '—';
+                  const progressText = totalRec > 0 ? `${sentRec}/${totalRec}` : 'â€”';
                   const scheduledText = camp.scheduled_at
                     ? new Date(camp.scheduled_at).toLocaleString('en-GB', {
                         day: 'numeric',
@@ -280,12 +280,12 @@ export default function CampaignList() {
                         minute: '2-digit',
                         hour12: true
                       })
-                    : '—';
+                    : 'â€”';
 
                   return (
                     <tr key={camp.id}>
                       <td className="py-3 text-dark fw-medium">{camp.name}</td>
-                      <td className="py-3 text-dark">{camp.template_name || '—'}</td>
+                      <td className="py-3 text-dark">{camp.template_name || 'â€”'}</td>
                       <td className="py-3">
                         <span
                           className="badge fw-semibold px-2 py-1"

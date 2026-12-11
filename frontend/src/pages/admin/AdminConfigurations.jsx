@@ -37,7 +37,7 @@ const CONFIG_SECTIONS = [
     key: 'leads',
     title: 'Lead Management',
     icon: 'bi-funnel',
-    desc: 'Lead statuses, sources and capture keywords — platform defaults or per company.',
+    desc: 'Lead statuses, sources and capture keywords â€” platform defaults or per company.',
     to: '/admin/settings/leads'
   },
   {
@@ -417,7 +417,7 @@ export default function AdminConfigurations() {
                   {systemHealth?.scheduler?.intervalSeconds ? ` (every ${systemHealth.scheduler.intervalSeconds}s)` : ''}
                 </div>
                 <p className="config-health-desc">
-                  This platform relies on the server background scheduler (<code>campaignScheduler</code> / cron runner) — it drives scheduled campaign sending and this heartbeat check itself. A &ldquo;Healthy&rdquo; status means the last check-in was within the last two minutes; &ldquo;Stale&rdquo; means the scheduler was working before but has stopped recently (a crashed process or server restart without workers enabled); &ldquo;Never run&rdquo; means it has not triggered since startup.
+                  This platform relies on the server background scheduler (<code>campaignScheduler</code> / cron runner) â€” it drives scheduled campaign sending and this heartbeat check itself. A &ldquo;Healthy&rdquo; status means the last check-in was within the last two minutes; &ldquo;Stale&rdquo; means the scheduler was working before but has stopped recently (a crashed process or server restart without workers enabled); &ldquo;Never run&rdquo; means it has not triggered since startup.
                 </p>
               </div>
 
@@ -440,7 +440,7 @@ export default function AdminConfigurations() {
                   <strong>Last fallback to MySQL:</strong> {systemHealth?.queue?.lastFallbackAt ? formatHealthDate(systemHealth.queue.lastFallbackAt) : 'None recorded'}
                 </div>
                 <p className="config-health-desc">
-                  Background work — incoming WhatsApp messages, campaign sends, imports and emails — waits in Redis until a worker picks it up. If Redis stops, new work falls back to MySQL automatically (<code>FOR UPDATE SKIP LOCKED</code>) and a worker processes it, so nothing is lost and the app stays up; this panel turns red until Redis is back.
+                  Background work â€” incoming WhatsApp messages, campaign sends, imports and emails â€” waits in Redis until a worker picks it up. If Redis stops, new work falls back to MySQL automatically (<code>FOR UPDATE SKIP LOCKED</code>) and a worker processes it, so nothing is lost and the app stays up; this panel turns red until Redis is back.
                 </p>
               </div>
 
@@ -457,13 +457,13 @@ export default function AdminConfigurations() {
                   <strong>Last successful backup:</strong> {formatHealthDate(systemHealth?.backup?.lastSuccessAt)}
                 </div>
                 <div className="config-health-meta">
-                  <strong>File:</strong> {systemHealth?.backup?.fileLabel || '—'}
+                  <strong>File:</strong> {systemHealth?.backup?.fileLabel || 'â€”'}
                 </div>
                 <div className="config-health-meta">
-                  <strong>Detail:</strong> {systemHealth?.backup?.detail || '—'}
+                  <strong>Detail:</strong> {systemHealth?.backup?.detail || 'â€”'}
                 </div>
                 <p className="config-health-desc">
-                  Every 72 hours at midnight (UTC) a full recovery bundle should be pushed to a separate backup location: a complete database dump, the <code>.env</code> file, and uploaded media storage (template headers, logos, and chat attachments). All three are needed — a restore without the original <code>.env</code> encryption key cannot decrypt the stored WhatsApp access tokens.
+                  Every 72 hours at midnight (UTC) a full recovery bundle should be pushed to a separate backup location: a complete database dump, the <code>.env</code> file, and uploaded media storage (template headers, logos, and chat attachments). All three are needed â€” a restore without the original <code>.env</code> encryption key cannot decrypt the stored WhatsApp access tokens.
                 </p>
                 <p className="config-health-desc">
                   &ldquo;Overdue&rdquo; or &ldquo;Last backup failed&rdquo; both mean you currently have no recent off-server copy. Check the detail above, or run <code>npm run backup --prefix backend</code> on the server to sync and verify backup status.
@@ -608,14 +608,14 @@ export default function AdminConfigurations() {
               <div className="config-webhook-box">
                 <div className="config-webhook-box-title">Last Event Type</div>
                 <div className="config-webhook-box-value">
-                  {webhookStatus?.lastEventType || '—'}
+                  {webhookStatus?.lastEventType || 'â€”'}
                 </div>
               </div>
 
               <div className="config-webhook-box">
                 <div className="config-webhook-box-title">Last HTTP Status</div>
                 <div className="config-webhook-box-value">
-                  {webhookStatus?.lastHttpStatus ?? '—'}
+                  {webhookStatus?.lastHttpStatus ?? 'â€”'}
                 </div>
               </div>
 
@@ -625,21 +625,21 @@ export default function AdminConfigurations() {
                   className="config-webhook-box-value"
                   style={{ color: webhookStatus?.lastError ? '#dc2626' : '#475569' }}
                 >
-                  {webhookStatus?.lastError || '—'}
+                  {webhookStatus?.lastError || 'â€”'}
                 </div>
               </div>
 
               <div className="config-webhook-box">
                 <div className="config-webhook-box-title">Webhook Callback URL</div>
                 <div className="config-webhook-box-value" style={{ wordBreak: 'break-all' }}>
-                  {webhookStatus?.webhookCallbackUrl || '—'}
+                  {webhookStatus?.webhookCallbackUrl || 'â€”'}
                 </div>
               </div>
 
               <div className="config-webhook-box">
                 <div className="config-webhook-box-title">Webhook Verify Token</div>
                 <div className="config-webhook-box-value" style={{ wordBreak: 'break-all' }}>
-                  {webhookStatus?.webhookVerifyToken || '—'}
+                  {webhookStatus?.webhookVerifyToken || 'â€”'}
                 </div>
               </div>
             </div>
@@ -680,7 +680,7 @@ export default function AdminConfigurations() {
                         name="apiKey"
                         type={showApiKey ? 'text' : 'password'}
                         className={`form-control pe-5 ${settings.email.apiKeyConfigured && !settings.email.apiKey ? 'config-email-apikey-filled' : ''}`}
-                        placeholder={settings.email.apiKeyConfigured ? '••••••••••••' : 'Enter Brevo API key'}
+                        placeholder={settings.email.apiKeyConfigured ? 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢' : 'Enter Brevo API key'}
                         value={settings.email.apiKey || ''}
                         onChange={(e) => updateGroupField('email', 'apiKey', e.target.value)}
                       />
@@ -1056,7 +1056,7 @@ export default function AdminConfigurations() {
                       <div className="mb-3">
                         <label className="form-label">Badge Color</label>
                         <div className="d-flex align-items-center gap-2 flex-wrap">
-                          {['#2563eb', '#94a3b8', '#f59e0b', '#10b981', '#ef4444', '#475569', '#f97316', '#8b5cf6'].map((col) => (
+                          {['#2563eb', '#94a3b8', '#f59e0b', '#10b981', '#ef4444', '#475569', '#f97316', '#25d366'].map((col) => (
                             <button
                               key={col}
                               type="button"
@@ -1119,7 +1119,7 @@ export default function AdminConfigurations() {
                       value={settings.security.minPasswordLength ?? 6}
                       onChange={(e) => updateGroupField('security', 'minPasswordLength', Number(e.target.value))}
                     />
-                    <p className="config-email-helper">Enforced on signup and password reset (6–32 chars).</p>
+                    <p className="config-email-helper">Enforced on signup and password reset (6â€“32 chars).</p>
                   </div>
 
                   <div className="col-md-4">
@@ -1372,7 +1372,7 @@ export default function AdminConfigurations() {
                 style={{ fontSize: '13.5px' }}
                 onClick={() => navigate('/admin/settings')}
               >
-                ← Configuration
+                â† Configuration
               </button>
             </div>
 

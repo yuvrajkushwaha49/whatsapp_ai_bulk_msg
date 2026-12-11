@@ -128,7 +128,7 @@ export default function Dashboard() {
         color: s.color
       }))
     : [
-        { name: 'Sent', value: delivery.sent || 0, color: '#6366f1' },
+        { name: 'Sent', value: delivery.sent || 0, color: '#16a34a' },
         { name: 'Delivered', value: delivery.delivered || 0, color: '#10b981' },
         { name: 'Read', value: delivery.read || 0, color: '#06b6d4' },
         { name: 'Failed', value: delivery.failed || 0, color: '#ef4444' }
@@ -418,7 +418,7 @@ export default function Dashboard() {
           <div className="chart-card-header">
             <h3 className="chart-card-title">Message Delivery Trend</h3>
             <div className="chart-legend-row">
-              <span><span className="legend-indicator" style={{ backgroundColor: '#6366f1' }}></span>Sent</span>
+              <span><span className="legend-indicator" style={{ backgroundColor: '#16a34a' }}></span>Sent</span>
               <span><span className="legend-indicator" style={{ backgroundColor: '#10b981' }}></span>Delivered</span>
               <span><span className="legend-indicator" style={{ backgroundColor: '#06b6d4' }}></span>Read</span>
             </div>
@@ -444,7 +444,7 @@ export default function Dashboard() {
                   <Tooltip
                     contentStyle={{ backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}
                   />
-                  <Line type="monotone" dataKey="sent" stroke="#6366f1" strokeWidth={2} dot={{ r: 3, fill: '#6366f1' }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="sent" stroke="#16a34a" strokeWidth={2} dot={{ r: 3, fill: '#16a34a' }} activeDot={{ r: 5 }} />
                   <Line type="monotone" dataKey="delivered" stroke="#10b981" strokeWidth={2} dot={{ r: 3, fill: '#10b981' }} activeDot={{ r: 5 }} />
                   <Line type="monotone" dataKey="read" stroke="#06b6d4" strokeWidth={2} dot={{ r: 3, fill: '#06b6d4' }} activeDot={{ r: 5 }} />
                 </LineChart>
@@ -572,7 +572,7 @@ export default function Dashboard() {
               const sent = Number(c.sent || 0);
               const del = Number(c.delivered || 0);
               const rate = sent > 0 ? Math.round((del / sent) * 100) : (del > 0 ? 100 : 0);
-              const summary = c.summaryText || `${sent} sent • ${rate}% delivered`;
+              const summary = c.summaryText || `${sent} sent â€¢ ${rate}% delivered`;
 
               return (
                 <div key={c.id || idx} className="recent-campaign-row">

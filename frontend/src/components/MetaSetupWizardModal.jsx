@@ -455,7 +455,7 @@ export default function MetaSetupWizardModal({ isOpen, onClose, onSuccess }) {
                   </div>
                   <div className="col-12 col-md-4">
                     <div className="p-3 bg-white rounded-3 border h-100 shadow-xs">
-                      <div className="text-purple fs-4 mb-2" style={{ color: '#8b5cf6' }}>
+                      <div className="text-purple fs-4 mb-2" style={{ color: '#25d366' }}>
                         <i className="bi bi-chat-dots-fill"></i>
                       </div>
                       <h6 className="fw-bold mb-1">Team Inbox & Analytics</h6>
@@ -549,7 +549,7 @@ export default function MetaSetupWizardModal({ isOpen, onClose, onSuccess }) {
                       }}
                     >
                       <i className="bi bi-box-arrow-up-right"></i>
-                      <span>Open Official Meta Onboarding Page ↗</span>
+                      <span>Open Official Meta Onboarding Page â†—</span>
                     </button>
 
                     <small className="text-muted">
@@ -753,7 +753,7 @@ export default function MetaSetupWizardModal({ isOpen, onClose, onSuccess }) {
           {/* Modal Footer */}
           <div className="modal-footer bg-white border-top py-3 px-4 d-flex align-items-center justify-content-between">
             <span className="text-muted small">
-              Strict Multi-Tenant Isolation • AES-256 Token Encryption
+              Strict Multi-Tenant Isolation â€¢ AES-256 Token Encryption
             </span>
             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>
               Close

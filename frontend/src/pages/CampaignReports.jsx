@@ -217,9 +217,9 @@ export default function CampaignReports() {
   );
 
   const formatDateTime = (val) => {
-    if (!val) return '—';
+    if (!val) return 'â€”';
     const d = new Date(val);
-    if (Number.isNaN(d.getTime())) return '—';
+    if (Number.isNaN(d.getTime())) return 'â€”';
     return d.toLocaleString('en-GB', {
       day: 'numeric',
       month: 'short',
@@ -259,10 +259,10 @@ export default function CampaignReports() {
       {/* Top 6 KPI Cards */}
       <div className="row g-3 mb-4">
         <div className="col-6 col-md-4 col-lg-2">
-          {renderTintedKpi('Total Campaigns', campaigns.length.toLocaleString(), 'bi-megaphone', '#a855f7', '#faf5ff', '#f3e8ff', '#9333ea')}
+          {renderTintedKpi('Total Campaigns', campaigns.length.toLocaleString(), 'bi-megaphone', '#25d366', '#faf5ff', '#dcfce7', '#16a34a')}
         </div>
         <div className="col-6 col-md-4 col-lg-2">
-          {renderTintedKpi('Messages Sent', totalSent.toLocaleString(), 'bi-send', '#818cf8', '#eef2ff', '#e0e7ff', '#4f46e5')}
+          {renderTintedKpi('Messages Sent', totalSent.toLocaleString(), 'bi-send', '#818cf8', '#eef2ff', '#e0e7ff', '#15803d')}
         </div>
         <div className="col-6 col-md-4 col-lg-2">
           {renderTintedKpi('Delivered', totalDelivered.toLocaleString(), 'bi-check-circle', '#22c55e', '#f0fdf4', '#dcfce7', '#16a34a')}
@@ -442,7 +442,7 @@ export default function CampaignReports() {
                       : statusLower === 'draft'
                       ? '#0ea5e9'
                       : statusLower === 'scheduled'
-                      ? '#8b5cf6'
+                      ? '#25d366'
                       : statusLower === 'running' || statusLower === 'processing'
                       ? '#f59e0b'
                       : statusLower === 'failed' || statusLower === 'cancelled'
@@ -460,8 +460,8 @@ export default function CampaignReports() {
                           {c.name}
                         </Link>
                       </td>
-                      <td className="py-3 text-dark">{c.template_name || '—'}</td>
-                      <td className="py-3 text-dark">{c.phone_number || c.account_name || c.whatsapp_account_id || '—'}</td>
+                      <td className="py-3 text-dark">{c.template_name || 'â€”'}</td>
+                      <td className="py-3 text-dark">{c.phone_number || c.account_name || c.whatsapp_account_id || 'â€”'}</td>
                       <td className="py-3 text-dark">{c.created_by_name || user?.business_name || user?.name || 'Workspace'}</td>
                       <td className="py-3 text-secondary" style={{ minWidth: '115px' }}>
                         {formatDateTime(c.created_at)}

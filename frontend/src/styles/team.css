@@ -50,7 +50,7 @@
 .team-hero-icon {
   width: 48px;
   height: 48px;
-  background: #7c3aed;
+  background: #16a34a;
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -214,7 +214,7 @@
 }
 
 .role-pill.pill-marketing {
-  background: #6366f1;
+  background: #16a34a;
   color: #ffffff;
 }
 
@@ -318,7 +318,7 @@
 .member-role-select.role-sel-marketing {
   background-color: #f5f3ff;
   border-color: #ddd6fe;
-  color: #6d28d9;
+  color: #15803d;
 }
 
 .member-role-select.role-sel-agent {

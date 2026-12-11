@@ -125,7 +125,7 @@ export default function Broadcast() {
                       : statusLower === 'draft'
                       ? '#0ea5e9'
                       : statusLower === 'scheduled'
-                      ? '#8b5cf6'
+                      ? '#25d366'
                       : statusLower === 'running' || statusLower === 'processing'
                       ? '#f59e0b'
                       : statusLower === 'cancelled' || statusLower === 'failed'

@@ -340,7 +340,7 @@ export default function Contacts() {
     const firstLetter = (name || 'A').trim()[0]?.toUpperCase() || 'A';
     const palette = [
       { bg: '#dcfce7', text: '#16a34a' }, // green
-      { bg: '#f3e8ff', text: '#9333ea' }, // purple
+      { bg: '#dcfce7', text: '#16a34a' }, // purple
       { bg: '#e0f2fe', text: '#0284c7' }, // blue
       { bg: '#ffedd5', text: '#ea580c' }, // orange
       { bg: '#fce7f3', text: '#db2777' }, // pink
@@ -501,7 +501,7 @@ export default function Contacts() {
                         minute: '2-digit',
                         hour12: true
                       })
-                    : '—';
+                    : 'â€”';
 
                   return (
                     <tr key={c.id}>
@@ -543,7 +543,7 @@ export default function Contacts() {
                               </span>
                             ))
                           ) : (
-                            <span className="text-muted">—</span>
+                            <span className="text-muted">â€”</span>
                           )}
                         </div>
                       </td>
@@ -565,7 +565,7 @@ export default function Contacts() {
                               </span>
                             ))
                           ) : (
-                            <span className="text-muted">—</span>
+                            <span className="text-muted">â€”</span>
                           )}
                         </div>
                       </td>
@@ -1188,8 +1188,8 @@ export default function Contacts() {
                           minHeight: '40px',
                           cursor: 'pointer',
                           background: '#ffffff',
-                          borderColor: isTagDropdownOpen ? '#7c3aed' : '#dee2e6',
-                          boxShadow: isTagDropdownOpen ? '0 0 0 3px rgba(124, 58, 237, 0.15)' : 'none'
+                          borderColor: isTagDropdownOpen ? '#16a34a' : '#dee2e6',
+                          boxShadow: isTagDropdownOpen ? '0 0 0 3px rgba(22, 163, 74, 0.15)' : 'none'
                         }}
                         onClick={() => setIsTagDropdownOpen(prev => !prev)}
                       >
@@ -1199,7 +1199,7 @@ export default function Contacts() {
                               <span
                                 key={idx}
                                 className="badge d-inline-flex align-items-center gap-1 text-white shadow-xs"
-                                style={{ backgroundColor: '#7c3aed', fontSize: '0.76rem', borderRadius: '4px', padding: '0.24rem 0.5rem' }}
+                                style={{ backgroundColor: '#16a34a', fontSize: '0.76rem', borderRadius: '4px', padding: '0.24rem 0.5rem' }}
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <i className="bi bi-tag-fill" style={{ fontSize: '0.65rem' }}></i>
@@ -1265,7 +1265,7 @@ export default function Contacts() {
                                 <button
                                   type="button"
                                   className="btn btn-primary btn-sm px-2 fw-semibold text-white"
-                                  style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed' }}
+                                  style={{ backgroundColor: '#16a34a', borderColor: '#16a34a' }}
                                   onClick={() => {
                                     handleAddTagToNewContact(tagSearch.trim());
                                     setTagSearch('');

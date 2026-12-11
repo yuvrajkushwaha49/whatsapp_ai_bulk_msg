@@ -116,7 +116,7 @@
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: #7c3aed;
+  background: #16a34a;
   color: #ffffff;
   font-weight: 600;
   display: flex;
@@ -187,8 +187,8 @@
 }
 
 .admin-kpi-card-purple:hover {
-  border-color: #d8b4fe;
-  box-shadow: 0 4px 14px rgba(147, 51, 234, 0.08);
+  border-color: #86efac;
+  box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
 }
 
 .admin-kpi-card-green {
@@ -227,8 +227,8 @@
 }
 
 .admin-kpi-card-violet:hover {
-  border-color: #d8b4fe;
-  box-shadow: 0 4px 14px rgba(147, 51, 234, 0.08);
+  border-color: #86efac;
+  box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
 }
 
 .admin-kpi-card-amber {
@@ -344,7 +344,7 @@
 .admin-card-link {
   font-size: 0.78rem;
   font-weight: 500;
-  color: #6366f1;
+  color: #16a34a;
   text-decoration: none;
   cursor: pointer;
   display: flex;
@@ -353,7 +353,7 @@
 }
 
 .admin-card-link:hover {
-  color: #4f46e5;
+  color: #15803d;
   text-decoration: underline;
 }
 
@@ -387,7 +387,7 @@
 
 .admin-action-purple {
   background: #f5f3ff;
-  color: #6d28d9;
+  color: #15803d;
 }
 
 .admin-action-green {
@@ -492,8 +492,8 @@
 }
 
 .admin-plan-premium {
-  background: #f3e8ff;
-  color: #7c3aed;
+  background: #dcfce7;
+  color: #16a34a;
 }
 
 .admin-plan-standard {
@@ -574,8 +574,8 @@
 
 /* KPI Card Icon Colors */
 .admin-kpi-icon-purple {
-  background: #ede9fe;
-  color: #7c3aed;
+  background: #dcfce7;
+  color: #16a34a;
 }
 
 .admin-kpi-icon-green {
@@ -594,8 +594,8 @@
 }
 
 .admin-kpi-icon-violet {
-  background: #f3e8ff;
-  color: #9333ea;
+  background: #dcfce7;
+  color: #16a34a;
 }
 
 .admin-kpi-icon-amber {
@@ -605,7 +605,7 @@
 
 /* Icon Color Utilities */
 .admin-icon-purple {
-  color: #7c3aed;
+  color: #16a34a;
 }
 
 .admin-icon-green {
@@ -641,20 +641,20 @@
   position: absolute;
   top: 12px;
   right: 20px;
-  background: #7c3aed;
+  background: #16a34a;
   color: #ffffff;
   font-size: 0.72rem;
   font-weight: 500;
   padding: 0.2rem 0.6rem;
   border-radius: 6px;
-  box-shadow: 0 2px 6px rgba(124, 58, 237, 0.3);
+  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.3);
 }
 
 .admin-revenue-floating-badge {
   position: absolute;
   top: 0px;
   right: 20px;
-  background: #6d28d9;
+  background: #15803d;
   color: #ffffff;
   font-size: 0.72rem;
   font-weight: 500;
@@ -735,8 +735,8 @@
 }
 
 .admin-activity-purple {
-  background-color: #f3e8ff;
-  color: #7c3aed;
+  background-color: #dcfce7;
+  color: #16a34a;
 }
 
 .admin-activity-cyan {
@@ -811,30 +811,30 @@
 
 .admin-sidebar-workspace-card,
 .admin-sidebar-workspace-card * {
-  color: #7c3aed;
+  color: #16a34a;
 }
 
 .admin-sidebar-workspace-icon {
-  color: #7c3aed !important;
+  color: #16a34a !important;
 }
 
 .admin-sidebar-workspace-title {
-  color: #7c3aed !important;
+  color: #16a34a !important;
   font-weight: 700;
   font-size: 0.85rem;
 }
 
 .admin-sidebar-workspace-sub {
   font-size: 0.72rem;
-  color: #7c3aed !important;
+  color: #16a34a !important;
   opacity: 0.8;
 }
 
 .admin-sidebar-workspace-btn {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #7c3aed !important;
-  border: 1px solid #7c3aed !important;
+  color: #16a34a !important;
+  border: 1px solid #16a34a !important;
   background-color: #F0F6FF;
   border-radius: 8px;
   transition: all 0.2s ease;
@@ -842,13 +842,13 @@
 
 .admin-sidebar-workspace-btn i,
 .admin-sidebar-workspace-btn span {
-  color: #7c3aed !important;
+  color: #16a34a !important;
 }
 
 .admin-sidebar-workspace-btn:hover {
-  background-color: #7c3aed !important;
+  background-color: #16a34a !important;
   color: #FFFFFF !important;
-  border-color: #7c3aed !important;
+  border-color: #16a34a !important;
 }
 
 .admin-sidebar-workspace-btn:hover i,
@@ -1650,7 +1650,7 @@
   margin: 10px 0 0 0;
 }
 
-/* ── Webhooks Status Grid View ── */
+/* â”€â”€ Webhooks Status Grid View â”€â”€ */
 .config-webhooks-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1718,7 +1718,7 @@
   margin: 16px 0 0 0;
 }
 
-/* ── Email Service View ── */
+/* â”€â”€ Email Service View â”€â”€ */
 .config-email-input-wrap {
   position: relative;
   display: flex;
@@ -1820,7 +1820,7 @@
   color: #475569;
 }
 
-/* ── Lead Management Config View ── */
+/* â”€â”€ Lead Management Config View â”€â”€ */
 .config-lm-header {
   display: flex;
   align-items: flex-start;
@@ -1991,7 +1991,7 @@
   transform: scale(1.1);
 }
 
-/* ── Security Module Styles ── */
+/* â”€â”€ Security Module Styles â”€â”€ */
 .config-sec-danger-btn {
   display: inline-flex;
   align-items: center;

@@ -449,7 +449,7 @@ export default function TeamManagement() {
                             minute: '2-digit',
                             hour12: true
                           })
-                        : '—';
+                        : 'â€”';
 
                       return (
                         <tr key={m.id}>
@@ -1065,7 +1065,7 @@ export default function TeamManagement() {
                                   <span className="member-name">{m.name}</span>
                                   {isOwner && (
                                     <span className="member-crown" title="Workspace Owner">
-                                      👑
+                                      ðŸ‘‘
                                     </span>
                                   )}
                                 </div>
@@ -1250,7 +1250,7 @@ export default function TeamManagement() {
                       >
                         Cancel
                       </button>
-                      <button type="submit" className="btn px-4 fw-bold text-white" style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed' }}>
+                      <button type="submit" className="btn px-4 fw-bold text-white" style={{ backgroundColor: '#16a34a', borderColor: '#16a34a' }}>
                         Send Invitation
                       </button>
                     </div>

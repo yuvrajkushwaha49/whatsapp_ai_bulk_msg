@@ -76,7 +76,7 @@ export default function AdminNumbers() {
       if (res.data?.success) {
         setFeedback({
           type: 'success',
-          text: `WhatsApp number status changed to ${newStatus}. ${newStatus === 'ACTIVE' ? '🟢 It is now VISIBLE to the client.' : '🔴 It is now DEACTIVATED and hidden from the client.'}`
+          text: `WhatsApp number status changed to ${newStatus}. ${newStatus === 'ACTIVE' ? 'ðŸŸ¢ It is now VISIBLE to the client.' : 'ðŸ”´ It is now DEACTIVATED and hidden from the client.'}`
         });
 
         // Instant local state update
@@ -313,7 +313,7 @@ export default function AdminNumbers() {
           <div className="px-4 py-3 border-bottom d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2" style={{ background: matrixData.numberAllocationEnabled !== false ? '#f0fdf4' : '#f8fafc' }}>
             <div className="d-flex align-items-center gap-2 flex-wrap">
               <span className={`badge ${matrixData.numberAllocationEnabled !== false ? 'bg-success' : 'bg-secondary'}`}>
-                {matrixData.numberAllocationEnabled !== false ? 'ON — Enforcement Active' : 'OFF — Bypassed'}
+                {matrixData.numberAllocationEnabled !== false ? 'ON â€” Enforcement Active' : 'OFF â€” Bypassed'}
               </span>
               <span className="small text-secondary">
                 {matrixData.numberAllocationEnabled !== false
@@ -390,7 +390,7 @@ export default function AdminNumbers() {
                                 style={{
                                   width: '38px',
                                   height: '38px',
-                                  backgroundColor: '#4f46e5',
+                                  backgroundColor: '#15803d',
                                   flexShrink: 0
                                 }}
                               >
@@ -493,7 +493,7 @@ export default function AdminNumbers() {
               <div className="px-4 py-3 border-bottom d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2" style={{ background: matrixData.numberAllocationEnabled !== false ? '#f0fdf4' : '#f8fafc' }}>
             <div className="d-flex align-items-center gap-2 flex-wrap">
               <span className={`badge ${matrixData.numberAllocationEnabled !== false ? 'bg-success' : 'bg-secondary'}`}>
-                {matrixData.numberAllocationEnabled !== false ? 'ON — Enforcement Active' : 'OFF — Bypassed'}
+                {matrixData.numberAllocationEnabled !== false ? 'ON â€” Enforcement Active' : 'OFF â€” Bypassed'}
               </span>
               <span className="small text-secondary">
                 {matrixData.numberAllocationEnabled !== false
@@ -586,7 +586,7 @@ export default function AdminNumbers() {
                       Manage Numbers for {selectedClientDetail.owner_name || selectedClientDetail.name}
                     </h5>
                     <div className="small text-white-50">
-                      Company: {selectedClientDetail.name} ({selectedClientDetail.slug}) • {selectedClientDetail.owner_email}
+                      Company: {selectedClientDetail.name} ({selectedClientDetail.slug}) â€¢ {selectedClientDetail.owner_email}
                     </div>
                   </div>
                 </div>

@@ -237,8 +237,8 @@
 
 .auto-kpi-icon-circle.purple,
 .auto-kpi-icon-box.purple {
-  background: #f5f0ff !important;
-  color: #7c3aed !important;
+  background: #f0fdf4 !important;
+  color: #16a34a !important;
 }
 
 .auto-kpi-icon-circle.blue,
@@ -685,7 +685,7 @@
 
 .template-badge.badge-assistance {
   background: #f5f3ff;
-  color: #7c3aed;
+  color: #16a34a;
   border: 1px solid #ddd6fe;
 }
 

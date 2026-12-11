@@ -38,7 +38,7 @@ const PALETTE_TEMPLATES = [
     title: 'Product Catalogue',
     desc: 'Show products from your product library',
     icon: 'bi-grid-3x3-gap-fill',
-    bg: '#7c3aed',
+    bg: '#16a34a',
     defaultData: {
       messageType: 'product_library',
       content: 'Here is our latest collection. Tap below to view details.'
@@ -334,7 +334,7 @@ export default function FlowCanvasBuilder() {
           updateStepField(source.sourceId, 'buttons', btns);
           setFeedback({
             type: 'success',
-            message: `Connected "${btns[source.btnIndex].text}" → "${targetStep.name}"!`
+            message: `Connected "${btns[source.btnIndex].text}" â†’ "${targetStep.name}"!`
           });
         }
       }
@@ -345,7 +345,7 @@ export default function FlowCanvasBuilder() {
       updateStepField(source.sourceId, 'targetStepId', targetStepId);
       setFeedback({
         type: 'success',
-        message: `Connected "${sourceStep?.name || 'Step'}" → "${targetStep.name}"!`
+        message: `Connected "${sourceStep?.name || 'Step'}" â†’ "${targetStep.name}"!`
       });
     }
   };
@@ -662,7 +662,7 @@ export default function FlowCanvasBuilder() {
         <g key="trig_to_step1" className="flow-wire-group">
           <path d={d} className="flow-wire-path active" markerEnd="url(#arrowhead-green)" />
           <rect x={midX - 48} y={midY - 11} width="96" height="22" rx="11" className="flow-wire-label-rect" />
-          <text x={midX} y={midY + 1} className="flow-wire-label-text">⚡ SENDS FIRST</text>
+          <text x={midX} y={midY + 1} className="flow-wire-label-text">âš¡ SENDS FIRST</text>
         </g>
       );
     }
@@ -699,7 +699,7 @@ export default function FlowCanvasBuilder() {
                     }}
                   >
                     <circle r="10" fill="#ef4444" />
-                    <text textAnchor="middle" dy="4" fill="#ffffff" fontSize="11" fontWeight="bold">✕</text>
+                    <text textAnchor="middle" dy="4" fill="#ffffff" fontSize="11" fontWeight="bold">âœ•</text>
                   </g>
                 </g>
               );
@@ -733,7 +733,7 @@ export default function FlowCanvasBuilder() {
                 }}
               >
                 <circle r="10" fill="#ef4444" />
-                <text textAnchor="middle" dy="4" fill="#ffffff" fontSize="11" fontWeight="bold">✕</text>
+                <text textAnchor="middle" dy="4" fill="#ffffff" fontSize="11" fontWeight="bold">âœ•</text>
               </g>
             </g>
           );
@@ -965,17 +965,17 @@ export default function FlowCanvasBuilder() {
             <div className="flow-journey-guide">
               <div className="flow-journey-step active">
                 <span className="flow-journey-badge">1</span>
-                <span>⚡ Trigger</span>
+                <span>âš¡ Trigger</span>
               </div>
               <i className="bi bi-arrow-right flow-journey-arrow"></i>
               <div className="flow-journey-step active-start">
                 <span className="flow-journey-badge">2</span>
-                <span>💬 1st Message</span>
+                <span>ðŸ’¬ 1st Message</span>
               </div>
               <i className="bi bi-arrow-right flow-journey-arrow"></i>
               <div className="flow-journey-step">
                 <span className="flow-journey-badge">3</span>
-                <span>🔘 Next Step</span>
+                <span>ðŸ”˜ Next Step</span>
               </div>
               <button
                 type="button"
@@ -1023,7 +1023,7 @@ export default function FlowCanvasBuilder() {
                   <polygon points="0 0, 6 3, 0 6" fill="#10b981" />
                 </marker>
                 <marker id="arrowhead-blue" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <polygon points="0 0, 6 3, 0 6" fill="#6366f1" />
+                  <polygon points="0 0, 6 3, 0 6" fill="#16a34a" />
                 </marker>
                 <marker id="arrowhead-slate" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
                   <polygon points="0 0, 6 3, 0 6" fill="#94a3b8" />
@@ -1090,7 +1090,7 @@ export default function FlowCanvasBuilder() {
                 )}
 
                 <div className="flow-start-target-hint">
-                  <span className="text-muted d-block" style={{ fontSize: '0.7rem' }}>🚀 Sends 1st Message:</span>
+                  <span className="text-muted d-block" style={{ fontSize: '0.7rem' }}>ðŸš€ Sends 1st Message:</span>
                   <strong className="text-dark d-block text-truncate" style={{ fontSize: '0.78rem' }}>
                     {definition.steps[0]?.name || 'No message connected'}
                   </strong>
@@ -1450,7 +1450,7 @@ export default function FlowCanvasBuilder() {
                 >
                   {definition.steps.map((st, i) => (
                     <option key={st.id} value={st.id}>
-                      {i === 0 ? '⭐ [Active 1st Step] ' : ''}{st.name} ({st.id})
+                      {i === 0 ? 'â­ [Active 1st Step] ' : ''}{st.name} ({st.id})
                     </option>
                   ))}
                 </select>
@@ -1504,7 +1504,7 @@ export default function FlowCanvasBuilder() {
                   }}
                 >
                   <option value="">Disabled (Don't trigger on template reply)</option>
-                  <option value="ANY">⭐ Any Template (Triggers on reply to any template)</option>
+                  <option value="ANY">â­ Any Template (Triggers on reply to any template)</option>
                   {templates.map(tpl => (
                     <option key={tpl.id} value={tpl.name}>
                       {tpl.name} ({tpl.language || 'en'})

@@ -75,13 +75,13 @@
 }
 
 .template-stat-card.active-filter {
-  border-color: #7c3aed;
+  border-color: #16a34a;
   background: #fcfdfd;
   box-shadow: 0 0 0 2px rgba(8, 102, 255, 0.22), 0 4px 12px rgba(8, 102, 255, 0.06);
 }
 
 .template-stat-card.active-filter::before {
-  background: #7c3aed;
+  background: #16a34a;
 }
 
 .template-stat-card .stat-icon {
@@ -238,7 +238,7 @@
 .badge-category-auth {
   background: #faf5ff;
   color: #6b21a8;
-  border: 1px solid #e9d5ff;
+  border: 1px solid #bbf7d0;
 }
 
 /* Filter Card */
@@ -1149,7 +1149,7 @@
 .mt-hero-icon {
   width: 50px;
   height: 50px;
-  background: #7c3aed;
+  background: #16a34a;
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -1184,8 +1184,8 @@
 
 .mt-btn-sync {
   background: #ffffff;
-  border: 1.5px solid #7c3aed;
-  color: #7c3aed;
+  border: 1.5px solid #16a34a;
+  color: #16a34a;
   font-weight: 600;
   border-radius: 10px;
   padding: 0.55rem 1.15rem;
@@ -1203,9 +1203,9 @@
 }
 
 .mt-btn-create {
-  background: #7c3aed;
+  background: #16a34a;
   color: #ffffff;
-  border: 1px solid #7c3aed;
+  border: 1px solid #16a34a;
   font-weight: 600;
   border-radius: 10px;
   padding: 0.55rem 1.35rem;
@@ -1266,9 +1266,9 @@
 }
 
 .mt-stat-card.active {
-  border-color: #7c3aed;
+  border-color: #16a34a;
   background: #ffffff;
-  box-shadow: 0 0 0 1px #7c3aed;
+  box-shadow: 0 0 0 1px #16a34a;
 }
 
 .mt-stat-icon-wrap {
@@ -1284,7 +1284,7 @@
 
 .mt-stat-icon-green-square {
   background: #EDF4FF;
-  color: #7c3aed;
+  color: #16a34a;
   border-radius: 8px;
 }
 
@@ -1396,7 +1396,7 @@
 }
 
 .mt-filter-select:focus {
-  border-color: #7c3aed;
+  border-color: #16a34a;
 }
 
 .mt-view-toggle {
@@ -1421,8 +1421,8 @@
 }
 
 .mt-view-btn.active {
-  background: #7c3aed;
-  border-color: #7c3aed;
+  background: #16a34a;
+  border-color: #16a34a;
   color: #ffffff;
 }
 
@@ -1496,7 +1496,7 @@
 }
 
 .mt-tpl-name:hover {
-  color: #7c3aed;
+  color: #16a34a;
 }
 
 .mt-status-badge {
@@ -1564,8 +1564,8 @@
 
 .mt-cat-badge.auth {
   background: #faf5ff;
-  border: 1px solid #e9d5ff;
-  color: #7c3aed;
+  border: 1px solid #bbf7d0;
+  color: #16a34a;
 }
 
 .mt-lang-badge {
@@ -1698,7 +1698,7 @@
 
 .mt-btn-quick-test {
   flex: 1;
-  background: #7c3aed;
+  background: #16a34a;
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -1817,8 +1817,8 @@
 
 .td-btn-check-status-top {
   background: #ffffff;
-  border: 1.5px solid #7c3aed;
-  color: #7c3aed;
+  border: 1.5px solid #16a34a;
+  color: #16a34a;
   border-radius: 8px;
   font-weight: 600;
   font-size: 0.85rem;
@@ -1958,7 +1958,7 @@
 }
 
 .td-btn-launch {
-  background: #7c3aed;
+  background: #16a34a;
   border: none;
   color: #ffffff;
   border-radius: 8px;
@@ -2064,7 +2064,7 @@
   left: 30px;
   right: 30px;
   height: 2px;
-  background: #7c3aed;
+  background: #16a34a;
   z-index: 1;
 }
 
@@ -2082,7 +2082,7 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: #7c3aed;
+  background: #16a34a;
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -2229,8 +2229,8 @@
 }
 
 .td-tab-btn.active {
-  color: #7c3aed;
-  border-bottom-color: #7c3aed;
+  color: #16a34a;
+  border-bottom-color: #16a34a;
   font-weight: 700;
 }
 
@@ -2672,9 +2672,9 @@
 }
 
 .tpl-preset-trigger-btn {
-  background: #f5f0ff;
-  border: 1px solid #d8b4fe;
-  color: #7c3aed;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  color: #16a34a;
   font-size: 0.82rem;
   font-weight: 600;
   padding: 0.35rem 0.75rem;
@@ -2687,8 +2687,8 @@
 }
 
 .tpl-preset-trigger-btn:hover {
-  background: #ede9fe;
-  color: #6d28d9;
+  background: #dcfce7;
+  color: #15803d;
   border-color: #c084fc;
 }
 
@@ -2737,8 +2737,8 @@
 }
 
 .tpl-preset-search-input:focus {
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15);
+  border-color: #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
 }
 
 .tpl-preset-list {
@@ -2783,9 +2783,9 @@
   padding: 0.12rem 0.45rem;
   border-radius: 9999px;
   font-weight: 600;
-  background: #f5f0ff;
-  color: #7c3aed;
-  border: 1px solid #e9d5ff;
+  background: #f0fdf4;
+  color: #16a34a;
+  border: 1px solid #bbf7d0;
 }
 
 .tpl-preset-item-btns {
@@ -2824,9 +2824,9 @@
 }
 
 .tpl-preset-trigger-btn {
-  background: #f5f0ff;
-  border: 1px solid #d8b4fe;
-  color: #7c3aed;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  color: #16a34a;
   font-size: 0.82rem;
   font-weight: 600;
   padding: 0.35rem 0.75rem;
@@ -2839,8 +2839,8 @@
 }
 
 .tpl-preset-trigger-btn:hover {
-  background: #ede9fe;
-  color: #6d28d9;
+  background: #dcfce7;
+  color: #15803d;
   border-color: #c084fc;
 }
 
@@ -2889,8 +2889,8 @@
 }
 
 .tpl-preset-search-input:focus {
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15);
+  border-color: #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
 }
 
 .tpl-preset-list {
@@ -2935,9 +2935,9 @@
   padding: 0.12rem 0.45rem;
   border-radius: 9999px;
   font-weight: 600;
-  background: #f5f0ff;
-  color: #7c3aed;
-  border: 1px solid #e9d5ff;
+  background: #f0fdf4;
+  color: #16a34a;
+  border: 1px solid #bbf7d0;
 }
 
 .tpl-preset-item-btns {
@@ -3024,7 +3024,7 @@
   }
 }
 
-/* ── WhatsApp Templates Clean Reference Shell ── */
+/* â”€â”€ WhatsApp Templates Clean Reference Shell â”€â”€ */
 .wt-shell-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
@@ -3175,8 +3175,8 @@
 .wt-kpi-red { background: #fef2f2; border-color: #fecaca; border-left-color: #ef4444; }
 .wt-kpi-red .wt-kpi-icon { background: #fee2e2; color: #dc2626; }
 
-.wt-kpi-purple { background: #f5f3ff; border-color: #ddd6fe; border-left-color: #8b5cf6; }
-.wt-kpi-purple .wt-kpi-icon { background: #ede9fe; color: #7c3aed; }
+.wt-kpi-purple { background: #f5f3ff; border-color: #ddd6fe; border-left-color: #25d366; }
+.wt-kpi-purple .wt-kpi-icon { background: #dcfce7; color: #16a34a; }
 
 .wt-last-synced {
   font-size: 12.5px;

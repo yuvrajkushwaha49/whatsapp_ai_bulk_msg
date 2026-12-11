@@ -208,9 +208,9 @@ export default function MessageReports() {
   );
 
   const formatSentAt = (val) => {
-    if (!val) return '—';
+    if (!val) return 'â€”';
     const d = new Date(val);
-    if (Number.isNaN(d.getTime())) return '—';
+    if (Number.isNaN(d.getTime())) return 'â€”';
     return d.toLocaleString('en-GB', {
       day: 'numeric',
       month: 'short',
@@ -240,10 +240,10 @@ export default function MessageReports() {
       {/* Top 6 KPI Cards */}
       <div className="row g-3 mb-4">
         <div className="col-6 col-md-4 col-lg-2">
-          {renderTintedKpi('Total Campaigns', campaigns.length.toLocaleString(), 'bi-megaphone', '#a855f7', '#faf5ff', '#f3e8ff', '#9333ea')}
+          {renderTintedKpi('Total Campaigns', campaigns.length.toLocaleString(), 'bi-megaphone', '#25d366', '#faf5ff', '#dcfce7', '#16a34a')}
         </div>
         <div className="col-6 col-md-4 col-lg-2">
-          {renderTintedKpi('Messages Sent', totalSent.toLocaleString(), 'bi-send', '#818cf8', '#eef2ff', '#e0e7ff', '#4f46e5')}
+          {renderTintedKpi('Messages Sent', totalSent.toLocaleString(), 'bi-send', '#818cf8', '#eef2ff', '#e0e7ff', '#15803d')}
         </div>
         <div className="col-6 col-md-4 col-lg-2">
           {renderTintedKpi('Delivered', totalDelivered.toLocaleString(), 'bi-check-circle', '#22c55e', '#f0fdf4', '#dcfce7', '#16a34a')}
@@ -438,10 +438,10 @@ export default function MessageReports() {
 
                   return (
                     <tr key={`${msg.id}_${idx}`}>
-                      <td className="py-3 text-dark fw-medium">{msg.recipient_name || '—'}</td>
-                      <td className="py-3 text-dark">{String(msg.customer_phone || '').replace(/^\+/, '') || '—'}</td>
-                      <td className="py-3 text-dark">{msg.campaign_name || '—'}</td>
-                      <td className="py-3 text-dark">{msg.template_name || '—'}</td>
+                      <td className="py-3 text-dark fw-medium">{msg.recipient_name || 'â€”'}</td>
+                      <td className="py-3 text-dark">{String(msg.customer_phone || '').replace(/^\+/, '') || 'â€”'}</td>
+                      <td className="py-3 text-dark">{msg.campaign_name || 'â€”'}</td>
+                      <td className="py-3 text-dark">{msg.template_name || 'â€”'}</td>
                       <td className="py-3">
                         <span
                           className="badge fw-semibold px-2 py-1"
@@ -455,12 +455,12 @@ export default function MessageReports() {
                           {stLower}
                         </span>
                       </td>
-                      <td className="py-3 text-secondary">{msg.response || '—'}</td>
+                      <td className="py-3 text-secondary">{msg.response || 'â€”'}</td>
                       <td className="py-3 text-secondary" style={{ maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {msg.meta_message_id || '—'}
+                        {msg.meta_message_id || 'â€”'}
                       </td>
                       <td className="py-3 text-secondary" style={{ whiteSpace: 'nowrap' }}>
-                        {stLower === 'failed' && !msg.meta_message_id ? '—' : formatSentAt(msg.created_at)}
+                        {stLower === 'failed' && !msg.meta_message_id ? 'â€”' : formatSentAt(msg.created_at)}
                       </td>
                     </tr>
                   );

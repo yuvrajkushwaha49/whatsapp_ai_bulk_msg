@@ -18,7 +18,7 @@ export default function Landing() {
   const faqs = [
     {
       q: 'Does Aiveexa use the Official Meta WhatsApp Business Cloud API?',
-      a: 'Yes, 100%. Aiveexa is built directly on Meta’s official WhatsApp Cloud API infrastructure. All messages are dispatched directly through Meta servers with zero ban risk, end-to-end encryption, and verified green tick compatibility.'
+      a: 'Yes, 100%. Aiveexa is built directly on Metaâ€™s official WhatsApp Cloud API infrastructure. All messages are dispatched directly through Meta servers with zero ban risk, end-to-end encryption, and verified green tick compatibility.'
     },
     {
       q: 'Can I use my existing WhatsApp phone number?',
@@ -351,7 +351,7 @@ export default function Landing() {
 
             {/* Feature 5 */}
             <div className="col-12 col-md-6 col-lg-4">
-              <div className="feature-card" style={{ borderTop: '3px solid #7c3aed' }}>
+              <div className="feature-card" style={{ borderTop: '3px solid #16a34a' }}>
                 <div className="feature-icon-wrapper bg-primary-subtle text-primary">
                   <i className="bi bi-file-code-fill"></i>
                 </div>
@@ -743,9 +743,9 @@ export default function Landing() {
             </div>
             <div className="d-flex align-items-center gap-3">
               <Link to="/privacy" className="text-muted">Privacy Policy</Link>
-              <span>•</span>
+              <span>â€¢</span>
               <Link to="/terms" className="text-muted">Terms of Service</Link>
-              <span>•</span>
+              <span>â€¢</span>
               <a href="mailto:support@aiveexa.com" className="text-muted">support@aiveexa.com</a>
             </div>
           </div>

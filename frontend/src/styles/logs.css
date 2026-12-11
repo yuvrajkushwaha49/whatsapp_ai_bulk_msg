@@ -50,7 +50,7 @@
 .logs-hero-icon {
   width: 48px;
   height: 48px;
-  background: #7c3aed;
+  background: #16a34a;
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -171,7 +171,7 @@
 
 .logs-stat-icon.stat-team {
   background: #f5f3ff;
-  color: #8b5cf6;
+  color: #25d366;
 }
 
 .logs-stat-label {
@@ -439,7 +439,7 @@
 
 .log-action-pill.act-team {
   background: #f5f3ff;
-  color: #7c3aed;
+  color: #16a34a;
   border: 1px solid #ddd6fe;
 }
 

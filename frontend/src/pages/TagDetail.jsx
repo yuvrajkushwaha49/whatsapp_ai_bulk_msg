@@ -7,7 +7,7 @@ import { encodeHashId } from '../utils/hashId';
 import '../styles/dashboard.css';
 
 const PRESET_COLORS = [
-  '#7c3aed', // Purple
+  '#16a34a', // Purple
   '#0d6efd', // Blue
   '#198754', // Green
   '#fd7e14', // Orange
@@ -34,7 +34,7 @@ export default function TagDetail() {
   // Edit Tag Modal
   const [showEditModal, setShowEditModal] = useState(false);
   const [editName, setEditName] = useState('');
-  const [editColor, setEditColor] = useState('#7c3aed');
+  const [editColor, setEditColor] = useState('#16a34a');
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Add Contacts Modal
@@ -89,7 +89,7 @@ export default function TagDetail() {
   const handleOpenEdit = () => {
     if (!tag) return;
     setEditName(tag.name);
-    setEditColor(tag.color || '#7c3aed');
+    setEditColor(tag.color || '#16a34a');
     setShowEditModal(true);
   };
 
@@ -209,7 +209,7 @@ export default function TagDetail() {
     );
   }
 
-  const tagColor = tag.color || '#7c3aed';
+  const tagColor = tag.color || '#16a34a';
 
   return (
     <div className="contact-groups-page pb-5">
@@ -418,7 +418,7 @@ export default function TagDetail() {
                             />
                             <div className="flex-grow-1">
                               <div className="fw-semibold text-dark">{c.name || 'Anonymous Customer'}</div>
-                              <div className="small text-muted">{c.phone} {c.email ? `• ${c.email}` : ''}</div>
+                              <div className="small text-muted">{c.phone} {c.email ? `â€¢ ${c.email}` : ''}</div>
                             </div>
                           </label>
                         );
@@ -445,7 +445,7 @@ export default function TagDetail() {
                     disabled={addingContacts || selectedContactIds.length === 0}
                     onClick={handleAddSelectedContacts}
                     className="btn btn-cf-primary text-white"
-                    style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed' }}
+                    style={{ backgroundColor: '#16a34a', borderColor: '#16a34a' }}
                   >
                     {addingContacts ? 'Adding...' : `Add Selected (${selectedContactIds.length})`}
                   </button>
@@ -519,7 +519,7 @@ export default function TagDetail() {
                     type="submit"
                     disabled={savingEdit}
                     className="btn btn-cf-primary text-white"
-                    style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed' }}
+                    style={{ backgroundColor: '#16a34a', borderColor: '#16a34a' }}
                   >
                     {savingEdit ? 'Saving...' : 'Save Changes'}
                   </button>

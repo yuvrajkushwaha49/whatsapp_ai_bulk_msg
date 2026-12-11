@@ -22,7 +22,7 @@
   box-shadow: 0 4px 12px rgba(8, 102, 255, 0.2);
   width: 56px;
   height: 56px;
-  background: #7c3aed;
+  background: #16a34a;
 }
 
 .auth-card {
@@ -48,7 +48,7 @@
   background: none;
   border: none;
   padding: 0;
-  color: #7c3aed;
+  color: #16a34a;
   font-size: 0.8125rem;
   font-weight: 600;
   text-decoration: none;

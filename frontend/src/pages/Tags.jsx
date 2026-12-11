@@ -6,7 +6,7 @@ import { encodeHashId } from '../utils/hashId';
 import '../styles/dashboard.css';
 
 const PRESET_COLORS = [
-  '#7c3aed', // Purple
+  '#16a34a', // Purple
   '#0d6efd', // Blue
   '#198754', // Green
   '#fd7e14', // Orange
@@ -34,7 +34,7 @@ export default function Tags() {
   const [editingTag, setEditingTag] = useState(null);
   const [formData, setFormData] = useState({
     name: '',
-    color: '#7c3aed'
+    color: '#16a34a'
   });
   const [saving, setSaving] = useState(false);
 
@@ -68,7 +68,7 @@ export default function Tags() {
 
   const openCreateModal = () => {
     setEditingTag(null);
-    setFormData({ name: '', color: '#7c3aed' });
+    setFormData({ name: '', color: '#16a34a' });
     setShowModal(true);
   };
 
@@ -76,7 +76,7 @@ export default function Tags() {
     setEditingTag(tag);
     setFormData({
       name: tag.name,
-      color: tag.color || '#7c3aed'
+      color: tag.color || '#16a34a'
     });
     setShowModal(true);
   };
@@ -499,7 +499,7 @@ export default function Tags() {
                     type="submit"
                     disabled={saving}
                     className="btn btn-cf-primary d-flex align-items-center gap-1 text-white"
-                    style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed' }}
+                    style={{ backgroundColor: '#16a34a', borderColor: '#16a34a' }}
                   >
                     <i className="bi bi-save"></i>
                     <span>{saving ? 'Saving...' : (editingTag ? 'Update Tag' : 'Create Tag')}</span>

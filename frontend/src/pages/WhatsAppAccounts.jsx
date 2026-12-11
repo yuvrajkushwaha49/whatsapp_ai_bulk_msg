@@ -100,7 +100,7 @@ export default function WhatsAppAccounts() {
       const targetId = updateTokenModal.hash_id || encodeHashId(updateTokenModal.id);
       const res = await api.post(`/whatsapp/accounts/${targetId}/update-token`, { accessToken: newTokenInput.trim() });
       if (res.data?.success) {
-        setFeedback({ type: 'success', text: '✅ Meta Access Token updated and verified with Meta Cloud API successfully!' });
+        setFeedback({ type: 'success', text: 'âœ… Meta Access Token updated and verified with Meta Cloud API successfully!' });
         setUpdateTokenModal(null);
         setNewTokenInput('');
         fetchAccounts();
@@ -155,9 +155,9 @@ export default function WhatsAppAccounts() {
         const d = res.data.data || {};
         setTestConnResult({
           success: d.isConnected !== false,
-          displayPhoneNumber: d.phoneNumber || chosen.phone_number || '—',
-          verifiedName: d.displayName || chosen.verified_name || chosen.display_name || '—',
-          wabaId: d.wabaId || chosen.waba_id || '—',
+          displayPhoneNumber: d.phoneNumber || chosen.phone_number || 'â€”',
+          verifiedName: d.displayName || chosen.verified_name || chosen.display_name || 'â€”',
+          wabaId: d.wabaId || chosen.waba_id || 'â€”',
           qualityRating: d.qualityRating || chosen.quality_rating || 'GREEN',
           messagingLimitTier: d.messagingLimitTier || chosen.messaging_limit_tier || 'TIER_250',
           status: d.status || 'CONNECTED'
@@ -276,7 +276,7 @@ export default function WhatsAppAccounts() {
         setWebhookStatus(res.data.data);
         setFeedback({
           type: 'success',
-          text: `✅ Meta Webhook listener is ACTIVE at ${res.data.data.webhookUrl}! Subscribed to messages and template delivery updates.`
+          text: `âœ… Meta Webhook listener is ACTIVE at ${res.data.data.webhookUrl}! Subscribed to messages and template delivery updates.`
         });
       }
     } catch (err) {
@@ -401,7 +401,7 @@ export default function WhatsAppAccounts() {
   const handleOnboardingSuccess = (newAccount) => {
     setFeedback({
       type: 'success',
-      text: `🎉 WhatsApp Business Account "${newAccount.display_name || newAccount.waba_id}" successfully connected and verified with Meta!`
+      text: `ðŸŽ‰ WhatsApp Business Account "${newAccount.display_name || newAccount.waba_id}" successfully connected and verified with Meta!`
     });
     fetchAccounts();
   };
@@ -421,7 +421,7 @@ export default function WhatsAppAccounts() {
       if (res.data?.success) {
         setFeedback({
           type: 'success',
-          text: `⭐ Default primary sender updated! All broadcasts and chats will default to this number.`
+          text: `â­ Default primary sender updated! All broadcasts and chats will default to this number.`
         });
         fetchAccounts();
       }
@@ -924,10 +924,10 @@ export default function WhatsAppAccounts() {
                   const qualityColor = quality === 'RED' ? '#ef4444' : quality === 'YELLOW' ? '#f59e0b' : '#10b981';
                   const qualityDesc =
                     quality === 'RED'
-                      ? 'Low quality — pause non-essential broadcasts and review template blocks.'
+                      ? 'Low quality â€” pause non-essential broadcasts and review template blocks.'
                       : quality === 'YELLOW'
-                      ? 'Medium quality — monitor template feedback to avoid tier reductions.'
-                      : 'High quality — your messages are being well received by recipients.';
+                      ? 'Medium quality â€” monitor template feedback to avoid tier reductions.'
+                      : 'High quality â€” your messages are being well received by recipients.';
                   const tier = acc.messaging_limit_tier || 'TIER_250';
 
                   return (
@@ -1071,7 +1071,7 @@ export default function WhatsAppAccounts() {
                         minute: '2-digit',
                         hour12: true
                       })
-                    : '—'}
+                    : 'â€”'}
                 </div>
               </div>
               <button
@@ -1163,11 +1163,11 @@ export default function WhatsAppAccounts() {
                           </div>
                           <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
                             {q === 'GREEN'
-                              ? 'High quality — your messages are being well received by recipients.'
+                              ? 'High quality â€” your messages are being well received by recipients.'
                               : q === 'YELLOW'
-                              ? 'Medium quality — some recipients have blocked or reported recent messages.'
+                              ? 'Medium quality â€” some recipients have blocked or reported recent messages.'
                               : q === 'RED'
-                              ? 'Low quality — Meta may restrict sending if negative feedback continues.'
+                              ? 'Low quality â€” Meta may restrict sending if negative feedback continues.'
                               : 'Meta has not rated this number yet, usually because it has not sent enough recent messages.'}
                           </p>
                         </div>
@@ -1267,7 +1267,7 @@ export default function WhatsAppAccounts() {
                       <div className="d-flex flex-column gap-2 mb-3" style={{ fontSize: '13px' }}>
                         <div className="d-flex justify-content-between gap-3">
                           <span className="text-muted">Last event</span>
-                          <span className="fw-semibold text-dark">{healthData?.webhookHealth?.lastEvent || '—'}</span>
+                          <span className="fw-semibold text-dark">{healthData?.webhookHealth?.lastEvent || 'â€”'}</span>
                         </div>
                         <div className="d-flex justify-content-between gap-3">
                           <span className="text-muted">Received</span>
@@ -1281,7 +1281,7 @@ export default function WhatsAppAccounts() {
                                   minute: '2-digit',
                                   hour12: true
                                 })
-                              : '—'}
+                              : 'â€”'}
                           </span>
                         </div>
                         <div className="d-flex justify-content-between gap-3">
@@ -1296,7 +1296,7 @@ export default function WhatsAppAccounts() {
                                   minute: '2-digit',
                                   hour12: true
                                 })
-                              : '—'}
+                              : 'â€”'}
                           </span>
                         </div>
                       </div>
@@ -1388,7 +1388,7 @@ export default function WhatsAppAccounts() {
                                   minute: '2-digit',
                                   hour12: true
                                 })
-                              : '—'}
+                              : 'â€”'}
                           </div>
                         </div>
                       ))}
@@ -1439,24 +1439,24 @@ export default function WhatsAppAccounts() {
                             minute: '2-digit',
                             hour12: true
                           })
-                        : '—'}
+                        : 'â€”'}
                     </span>
                   </div>
                   <div>
                     <strong className="text-dark">Status:</strong>{' '}
-                    <span className="text-secondary">{healthData?.webhookHealth?.status || '—'}</span>
+                    <span className="text-secondary">{healthData?.webhookHealth?.status || 'â€”'}</span>
                   </div>
                   <div>
                     <strong className="text-dark">HTTP Status:</strong>{' '}
-                    <span className="text-secondary">{healthData?.webhookHealth?.httpStatus || '—'}</span>
+                    <span className="text-secondary">{healthData?.webhookHealth?.httpStatus || 'â€”'}</span>
                   </div>
                   <div>
                     <strong className="text-dark">Last Event Type:</strong>{' '}
-                    <span className="text-secondary">{healthData?.webhookHealth?.lastEvent || '—'}</span>
+                    <span className="text-secondary">{healthData?.webhookHealth?.lastEvent || 'â€”'}</span>
                   </div>
                   <div>
                     <strong className="text-dark">Last Error:</strong>{' '}
-                    <span className="text-secondary">{healthData?.webhookHealth?.lastError || '—'}</span>
+                    <span className="text-secondary">{healthData?.webhookHealth?.lastError || 'â€”'}</span>
                   </div>
                   <div>
                     <strong className="text-dark">Last Event For Your Templates:</strong>{' '}
@@ -1470,7 +1470,7 @@ export default function WhatsAppAccounts() {
                             minute: '2-digit',
                             hour12: true
                           })
-                        : '—'}
+                        : 'â€”'}
                     </span>
                   </div>
                 </div>
@@ -1512,7 +1512,7 @@ export default function WhatsAppAccounts() {
                   ) : (
                     <i className="bi bi-lightning-charge-fill"></i>
                   )}
-                  <span>⚡ Auto-Connect {detectedMeta.displayName}</span>
+                  <span>âš¡ Auto-Connect {detectedMeta.displayName}</span>
                 </button>
               )}
 
@@ -1566,7 +1566,7 @@ export default function WhatsAppAccounts() {
             </div>
             <div>
               <div className="fw-bold text-dark" style={{ fontSize: '14.5px' }}>
-                Direct Meta Billing Active — You Pay Meta Directly
+                Direct Meta Billing Active â€” You Pay Meta Directly
               </div>
               <div className="text-secondary" style={{ fontSize: '13px', lineHeight: 1.5 }}>
                 WhatsApp conversation &amp; template charges are billed directly to your own Meta Business Manager payment method (not through our wallet).
@@ -1588,7 +1588,7 @@ export default function WhatsAppAccounts() {
                       </span>
                       <span>&middot;</span>
                       <span>
-                        <strong>WABA ID:</strong> <code>{primaryAcc.waba_id || '—'}</code>
+                        <strong>WABA ID:</strong> <code>{primaryAcc.waba_id || 'â€”'}</code>
                       </span>
                       <button
                         type="button"
@@ -1663,7 +1663,7 @@ export default function WhatsAppAccounts() {
 
           {/* 2. Active Numbers */}
           <div className="wa-kpi-card">
-            <div className="wa-kpi-icon-circle" style={{ background: '#f5f3ff', color: '#8b5cf6' }}>
+            <div className="wa-kpi-icon-circle" style={{ background: '#f5f3ff', color: '#25d366' }}>
               <i className="bi bi-people-fill"></i>
             </div>
             <div className="wa-kpi-info">
@@ -1867,10 +1867,10 @@ export default function WhatsAppAccounts() {
                       <div className="col-lg-8">
                         <div className="d-flex align-items-center gap-2 mb-2">
                           <span className="badge bg-success text-white px-3 py-1 fw-bold">
-                            ⚡ LIVE META ACCOUNT DETECTED
+                            âš¡ LIVE META ACCOUNT DETECTED
                           </span>
                           <span className="badge bg-white text-success border border-success fw-semibold">
-                            Quality: {detectedMeta.qualityRating || 'GREEN'} • {detectedMeta.codeVerificationStatus || 'VERIFIED'}
+                            Quality: {detectedMeta.qualityRating || 'GREEN'} â€¢ {detectedMeta.codeVerificationStatus || 'VERIFIED'}
                           </span>
                         </div>
                         <h3 className="fw-bold text-dark mb-2">
@@ -1895,7 +1895,7 @@ export default function WhatsAppAccounts() {
                             ) : (
                               <>
                                 <i className="bi bi-lightning-charge-fill fs-5"></i>
-                                <span>⚡ 1-Click Connect & Activate ({detectedMeta.phoneNumber})</span>
+                                <span>âš¡ 1-Click Connect & Activate ({detectedMeta.phoneNumber})</span>
                               </>
                             )}
                           </button>
@@ -1914,7 +1914,7 @@ export default function WhatsAppAccounts() {
                           <i className="bi bi-whatsapp text-success" style={{ fontSize: '4.5rem' }}></i>
                         </div>
                         <div className="mt-2 fw-bold text-success fs-5">{detectedMeta.phoneNumber}</div>
-                        <div className="text-muted small">{detectedMeta.displayName} • Cloud API v21.0</div>
+                        <div className="text-muted small">{detectedMeta.displayName} â€¢ Cloud API v21.0</div>
                       </div>
                     </div>
                   </div>
@@ -2429,7 +2429,7 @@ export default function WhatsAppAccounts() {
                       <div className="small text-danger-emphasis">
                         <strong>Database Only Deletion:</strong> This action will permanently remove this account's records from our local MySQL database.
                         <div className="mt-1 text-muted" style={{ fontSize: '0.78rem' }}>
-                          ✓ Your WhatsApp Business Account on Meta/Facebook will <u>not</u> be deleted and remains completely safe.
+                          âœ“ Your WhatsApp Business Account on Meta/Facebook will <u>not</u> be deleted and remains completely safe.
                         </div>
                       </div>
                     </div>
@@ -2687,7 +2687,7 @@ export default function WhatsAppAccounts() {
                       >
                         {accounts.map(acc => (
                           <option key={acc.id} value={acc.id}>
-                            {acc.display_name} ({acc.phone_number}) {acc.is_primary ? '★ Primary' : ''}
+                            {acc.display_name} ({acc.phone_number}) {acc.is_primary ? 'â˜… Primary' : ''}
                           </option>
                         ))}
                       </select>
@@ -2749,7 +2749,7 @@ export default function WhatsAppAccounts() {
                                 value={testModal.templateName}
                                 onChange={(e) => setTestModal({ ...testModal, templateName: e.target.value })}
                               >
-                                <option value="welcome_msg">welcome_msg (Language: en, Approved for +91 Indian Numbers) ★ Recommended</option>
+                                <option value="welcome_msg">welcome_msg (Language: en, Approved for +91 Indian Numbers) â˜… Recommended</option>
                                 <option value="hello">hello (Language: en, Approved)</option>
                                 <option value="autumn_flash_sale_v1">autumn_flash_sale_v1 (Language: en_US, Approved)</option>
                                 {isCurrentSandbox && (

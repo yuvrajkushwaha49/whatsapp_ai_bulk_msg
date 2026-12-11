@@ -267,8 +267,8 @@
   background: #f4fffe;
 }
 .cd-metric-tile.campaigns {
-  border-color: #f3e8ff;
-  border-left-color: #a855f7;
+  border-color: #dcfce7;
+  border-left-color: #25d366;
   background: #fcf8ff;
 }
 .cd-metric-tile.templates {
@@ -311,9 +311,9 @@
   flex-shrink: 0;
 }
 
-.cd-metric-tile.members .cd-metric-icon { background: #e0e7ff; color: #6366f1; }
+.cd-metric-tile.members .cd-metric-icon { background: #e0e7ff; color: #16a34a; }
 .cd-metric-tile.contacts .cd-metric-icon { background: #ccfbf1; color: #0d9488; }
-.cd-metric-tile.campaigns .cd-metric-icon { background: #f3e8ff; color: #9333ea; }
+.cd-metric-tile.campaigns .cd-metric-icon { background: #dcfce7; color: #16a34a; }
 .cd-metric-tile.templates .cd-metric-icon { background: #d1fae5; color: #059669; }
 .cd-metric-tile.leads .cd-metric-icon { background: #ffedd5; color: #ea580c; }
 .cd-metric-tile.conversations .cd-metric-icon { background: #dbeafe; color: #2563eb; }

@@ -217,9 +217,9 @@ export default function ContactReports() {
   );
 
   const formatDateTime = (val) => {
-    if (!val) return '—';
+    if (!val) return 'â€”';
     const d = new Date(val);
-    if (Number.isNaN(d.getTime())) return '—';
+    if (Number.isNaN(d.getTime())) return 'â€”';
     return d.toLocaleString('en-GB', {
       day: 'numeric',
       month: 'short',
@@ -261,7 +261,7 @@ export default function ContactReports() {
           {renderTintedKpi('Opted Out', Number(stats.unsubscribed || 0).toLocaleString(), 'bi-slash-circle', '#f97316', '#fff7ed', '#ffedd5', '#ea580c')}
         </div>
         <div className="col">
-          {renderTintedKpi('Contact Groups', groups.length.toLocaleString(), 'bi-tags', '#a855f7', '#faf5ff', '#f3e8ff', '#9333ea')}
+          {renderTintedKpi('Contact Groups', groups.length.toLocaleString(), 'bi-tags', '#25d366', '#faf5ff', '#dcfce7', '#16a34a')}
         </div>
       </div>
 
@@ -426,9 +426,9 @@ export default function ContactReports() {
               ) : (
                 sortedContacts.map((c) => {
                   const cf = getCustom(c);
-                  const groupName = c.groups?.[0]?.name || '—';
+                  const groupName = c.groups?.[0]?.name || 'â€”';
                   const campCount = Array.isArray(c.campaign_names) ? c.campaign_names.length : 0;
-                  const lastBroadcast = cf.last_broadcast_at ? formatDateTime(cf.last_broadcast_at) : '—';
+                  const lastBroadcast = cf.last_broadcast_at ? formatDateTime(cf.last_broadcast_at) : 'â€”';
                   const leadStatus = cf.lead_status || '';
                   const isOptedIn = Boolean(c.is_opted_in);
 
@@ -474,7 +474,7 @@ export default function ContactReports() {
                             {leadStatus}
                           </span>
                         ) : (
-                          <span className="text-muted">—</span>
+                          <span className="text-muted">â€”</span>
                         )}
                       </td>
                       <td className="py-3">
