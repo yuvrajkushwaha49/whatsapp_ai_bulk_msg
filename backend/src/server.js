@@ -1,4 +1,7 @@
 import http from 'http';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import app from './app.js';
 import { checkConnection } from './database/db.js';
 import { initSocketServer } from './socket.js';
@@ -36,10 +39,43 @@ async function startServer() {
     logger.info('ℹ️ [Server] Running in standalone worker mode (Workers handled via dedicated PM2 processes)');
   }
 
-  httpServer.listen(PORT, () => {
-    logger.info(`✨ CampaignFlow Backend API listening on port ${PORT}`);
-    logger.info(`🌐 Health check available at http://localhost:${PORT}/api/health`);
-  });
+  const listenWithFallback = (startPort, maxAttempts = 20) =>
+    new Promise((resolve, reject) => {
+      let currentPort = startPort;
+      let attempts = 0;
+
+      const onError = (err) => {
+        if (err.code === 'EADDRINUSE' && attempts < maxAttempts) {
+          attempts += 1;
+          logger.warn(`⚠️ [Server] Port ${currentPort} is busy (EADDRINUSE), trying port ${currentPort + 1}...`);
+          currentPort += 1;
+          httpServer.listen(currentPort);
+          return;
+        }
+        httpServer.removeListener('listening', onListening);
+        reject(err);
+      };
+
+      const onListening = () => {
+        httpServer.removeListener('error', onError);
+        resolve(currentPort);
+      };
+
+      httpServer.on('error', onError);
+      httpServer.once('listening', onListening);
+      httpServer.listen(currentPort);
+    });
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ACTIVE_PORT_FILE = path.resolve(__dirname, '../.active_port');
+
+const activePort = await listenWithFallback(PORT);
+try {
+  fs.writeFileSync(ACTIVE_PORT_FILE, String(activePort), 'utf8');
+} catch (_) {}
+logger.info(`✨ CampaignFlow Backend API listening on port ${activePort}`);
+logger.info(`🌐 Health check available at http://localhost:${activePort}/api/health`);
 
   const handleShutdown = (signal) => {
     logger.info(`🛑 Received ${signal}. Shutting down gracefully...`);

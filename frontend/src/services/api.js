@@ -1,7 +1,13 @@
 import axios from 'axios';
 
+const envApiUrl = import.meta.env.VITE_API_URL;
+const resolvedBaseUrl =
+  import.meta.env.DEV && (!envApiUrl || /^https?:\/\/(localhost|127\.0\.0\.1):5000\/api\/?$/i.test(envApiUrl))
+    ? '/api'
+    : (envApiUrl || '/api');
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: resolvedBaseUrl,
   headers: {
     'Content-Type': 'application/json'
   }

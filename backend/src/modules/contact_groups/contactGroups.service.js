@@ -40,7 +40,20 @@ export async function getGroup(businessId, groupId) {
       throw err;
     }
     const memberIds = (store.contact_group_members || []).filter(m => m.group_id === numGroupId).map(m => m.contact_id);
-    const members = (store.contacts || []).filter(c => memberIds.includes(c.id));
+    const members = (store.contacts || [])
+      .filter(c => memberIds.includes(c.id))
+      .map(c => {
+        const otherGroupIds = (store.contact_group_members || [])
+          .filter(m => m.contact_id === c.id && m.group_id !== numGroupId)
+          .map(m => m.group_id);
+        const otherGroupNames = (store.contact_groups || [])
+          .filter(g => g.business_id === numBizId && otherGroupIds.includes(g.id))
+          .map(g => g.name);
+        return {
+          ...c,
+          other_groups: otherGroupNames.join(', ')
+        };
+      });
     return { group: { ...group, member_count: members.length }, members };
   }
 
@@ -60,7 +73,11 @@ export async function getGroup(businessId, groupId) {
   }
 
   const members = await executeQuery(
-    `SELECT c.id, c.name, c.phone, c.email, c.status, c.is_opted_in, m.created_at as joined_at
+    `SELECT c.id, c.name, c.phone, c.email, c.status, c.is_opted_in, m.created_at as joined_at,
+            (SELECT GROUP_CONCAT(DISTINCT g2.name ORDER BY g2.name SEPARATOR ', ')
+             FROM contact_group_members m2
+             JOIN contact_groups g2 ON g2.id = m2.group_id
+             WHERE m2.contact_id = c.id AND m2.business_id = m.business_id AND m2.group_id != m.group_id) as other_groups
      FROM contact_group_members m
      JOIN contacts c ON m.contact_id = c.id
      WHERE m.group_id = ? AND m.business_id = ?
@@ -190,16 +207,37 @@ export async function deleteGroup(businessId, groupId) {
 export async function addMembers(businessId, groupId, { contactIds = [] }) {
   const numBizId = Number(businessId);
   const numGroupId = Number(groupId);
+  const cleanIds = Array.isArray(contactIds) ? contactIds.map(Number).filter(Boolean) : [];
 
-  if (!Array.isArray(contactIds) || contactIds.length === 0) {
+  if (cleanIds.length === 0) {
     return getGroup(numBizId, numGroupId);
   }
 
-  for (const cid of contactIds) {
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (!store.contact_group_members) store.contact_group_members = [];
+    for (const cid of cleanIds) {
+      const exists = store.contact_group_members.some(
+        m => m.business_id === numBizId && m.group_id === numGroupId && m.contact_id === cid
+      );
+      if (!exists) {
+        store.contact_group_members.push({
+          id: (store.contact_group_members.length ? Math.max(...store.contact_group_members.map(m => m.id || 0)) : 0) + 1,
+          business_id: numBizId,
+          group_id: numGroupId,
+          contact_id: cid,
+          created_at: new Date()
+        });
+      }
+    }
+    return getGroup(numBizId, numGroupId);
+  }
+
+  for (const cid of cleanIds) {
     await executeQuery(
       `INSERT IGNORE INTO contact_group_members (business_id, group_id, contact_id, created_at)
        VALUES (?, ?, ?, NOW())`,
-      [numBizId, numGroupId, Number(cid)]
+      [numBizId, numGroupId, cid]
     );
   }
 
@@ -211,12 +249,74 @@ export async function removeMember(businessId, groupId, contactId) {
   const numGroupId = Number(groupId);
   const numContactId = Number(contactId);
 
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    store.contact_group_members = (store.contact_group_members || []).filter(
+      m => !(m.business_id === numBizId && m.group_id === numGroupId && m.contact_id === numContactId)
+    );
+    return getGroup(numBizId, numGroupId);
+  }
+
   await executeQuery(
     `DELETE FROM contact_group_members WHERE business_id = ? AND group_id = ? AND contact_id = ?`,
     [numBizId, numGroupId, numContactId]
   );
 
   return getGroup(numBizId, numGroupId);
+}
+
+export async function removeMembersBulk(businessId, groupId, { contactIds = [] }) {
+  const numBizId = Number(businessId);
+  const numGroupId = Number(groupId);
+  const cleanIds = Array.isArray(contactIds) ? contactIds.map(Number).filter(Boolean) : [];
+
+  if (cleanIds.length === 0) {
+    return getGroup(numBizId, numGroupId);
+  }
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    store.contact_group_members = (store.contact_group_members || []).filter(
+      m => !(m.business_id === numBizId && m.group_id === numGroupId && cleanIds.includes(m.contact_id))
+    );
+    return getGroup(numBizId, numGroupId);
+  }
+
+  const placeholders = cleanIds.map(() => '?').join(',');
+  await executeQuery(
+    `DELETE FROM contact_group_members WHERE business_id = ? AND group_id = ? AND contact_id IN (${placeholders})`,
+    [numBizId, numGroupId, ...cleanIds]
+  );
+
+  return getGroup(numBizId, numGroupId);
+}
+
+export async function moveMembers(businessId, sourceGroupId, { contactIds = [], targetGroupId }) {
+  const numBizId = Number(businessId);
+  const numSourceId = Number(sourceGroupId);
+  const numTargetId = Number(targetGroupId);
+  if (!numTargetId || numTargetId === numSourceId) {
+    const err = new Error('Please choose a different target group');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  await addMembers(numBizId, numTargetId, { contactIds });
+  return removeMembersBulk(numBizId, numSourceId, { contactIds });
+}
+
+export async function mergeMembers(businessId, sourceGroupId, { contactIds = [], targetGroupId }) {
+  const numBizId = Number(businessId);
+  const numSourceId = Number(sourceGroupId);
+  const numTargetId = Number(targetGroupId);
+  if (!numTargetId || numTargetId === numSourceId) {
+    const err = new Error('Please choose a different target group');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  await addMembers(numBizId, numTargetId, { contactIds });
+  return getGroup(numBizId, numSourceId);
 }
 
 export default {
@@ -226,6 +326,9 @@ export default {
   updateGroup,
   deleteGroup,
   addMembers,
-  removeMember
+  removeMember,
+  removeMembersBulk,
+  moveMembers,
+  mergeMembers
 };
 

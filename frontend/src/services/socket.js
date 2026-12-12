@@ -13,7 +13,9 @@ export function initSocket() {
   let socketUrl = import.meta.env.VITE_SOCKET_URL;
   if (!socketUrl) {
     if (typeof window !== 'undefined') {
-      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      if (import.meta.env.DEV) {
+        socketUrl = window.location.origin;
+      } else if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
         socketUrl = 'http://localhost:5000';
       } else {
         socketUrl = window.location.origin;

@@ -109,7 +109,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #3b0764;
+  background: rgba(var(--bs-success-rgb), var(--bs-bg-opacity, 1)) !important;
   color: #ffffff;
   border: none;
   display: flex;

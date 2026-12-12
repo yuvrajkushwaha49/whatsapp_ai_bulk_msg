@@ -63,6 +63,33 @@ export async function removeMember(req, res, next) {
   }
 }
 
+export async function removeMembersBulk(req, res, next) {
+  try {
+    const data = await contactGroupsService.removeMembersBulk(req.businessId, req.params.id, req.body);
+    res.json({ success: true, message: 'Members removed from group', data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function moveMembers(req, res, next) {
+  try {
+    const data = await contactGroupsService.moveMembers(req.businessId, req.params.id, req.body);
+    res.json({ success: true, message: 'Members moved to target group', data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function mergeMembers(req, res, next) {
+  try {
+    const data = await contactGroupsService.mergeMembers(req.businessId, req.params.id, req.body);
+    res.json({ success: true, message: 'Members merged into target group', data });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   list,
   details,
@@ -70,6 +97,9 @@ export default {
   update,
   remove,
   addMembers,
-  removeMember
+  removeMember,
+  removeMembersBulk,
+  moveMembers,
+  mergeMembers
 };
 

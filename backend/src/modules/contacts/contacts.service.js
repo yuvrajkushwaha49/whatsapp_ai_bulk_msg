@@ -178,7 +178,7 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
          JOIN contact_groups g ON cgm.group_id = g.id
          WHERE cgm.contact_id = c.id),
         JSON_ARRAY()
-      ) as groups,
+      ) as \`groups\`,
       COALESCE(
         (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', t.id, 'name', t.name, 'color', t.color))
          FROM contact_tags ct
@@ -265,7 +265,7 @@ async function ensureAssignedUserIdColumn() {
   } catch (_) { }
 }
 
-export async function createContact(businessId, { phone, name, email, countryCode = '91', tags = [], tag = '', customFields = {}, consentProof = 'Manual creation by staff' }, user = null) {
+export async function createContact(businessId, { phone, name, email, countryCode = '91', tags = [], tag = '', groupIds = [], customFields = {}, consentProof = 'Manual creation by staff' }, user = null) {
   await ensureAssignedUserIdColumn();
 
   const norm = normalizePhone(phone, countryCode);
@@ -338,13 +338,22 @@ export async function createContact(businessId, { phone, name, email, countryCod
       }
     }
 
+    // Attach to groups if any
+    const cleanGroupIds = Array.isArray(groupIds) ? groupIds.map(Number).filter(Boolean) : [];
+    if (cleanGroupIds.length > 0) {
+      if (!store.contact_group_members) store.contact_group_members = [];
+      for (const gId of cleanGroupIds) {
+        const groupExists = (store.contact_groups || []).some(g => g.id === gId && g.business_id === Number(businessId));
+        if (groupExists && !store.contact_group_members.some(m => m.group_id === gId && m.contact_id === newId)) {
+          store.contact_group_members.push({ group_id: gId, contact_id: newId, added_at: new Date() });
+        }
+      }
+    }
+
     return newContact;
   }
 
   const result = await executeQuery(
-    `INSERT INTO contacts (business_id, phone, country_code, name, email, is_opted_in, status, assigned_user_id, custom_fields)
-     VALUES (?, ?, ?, ?, ?, TRUE, 'active', ?, ?)`,
-    [businessId, cleanPhone, countryCode, name || null, email || null, assignedUserId, JSON.stringify(customFields)]
     `INSERT INTO contacts (business_id, phone, country_code, name, email, is_opted_in, status, assigned_user_id, custom_fields, tags)
      VALUES (?, ?, ?, ?, ?, TRUE, 'active', ?, ?, ?)`,
     [businessId, cleanPhone, countryCode, name || null, email || null, assignedUserId, JSON.stringify(customFields), tagList.length > 0 ? JSON.stringify(tagList) : null]
@@ -376,6 +385,21 @@ export async function createContact(businessId, { phone, name, email, countryCod
         }
       } catch (tErr) {
         console.error('[Contacts] Error attaching tag on create:', tErr.message);
+      }
+    }
+  }
+
+  // Attach to groups if provided
+  const cleanGroupIds = Array.isArray(groupIds) ? groupIds.map(Number).filter(Boolean) : [];
+  if (cleanGroupIds.length > 0) {
+    for (const gId of cleanGroupIds) {
+      try {
+        const gRows = await executeQuery('SELECT id FROM contact_groups WHERE id = ? AND business_id = ? LIMIT 1', [gId, businessId]);
+        if (gRows && gRows.length > 0) {
+          await executeQuery('INSERT IGNORE INTO contact_group_members (group_id, contact_id) VALUES (?, ?)', [gId, contactId]);
+        }
+      } catch (gErr) {
+        console.error('[Contacts] Error attaching group on create:', gErr.message);
       }
     }
   }
@@ -544,7 +568,7 @@ export async function getContactDetails(businessId, contactId, user = null) {
          JOIN contact_groups g ON cgm.group_id = g.id
          WHERE cgm.contact_id = c.id),
         JSON_ARRAY()
-      ) as groups,
+      ) as \`groups\`,
       COALESCE(
         (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', t.id, 'name', t.name, 'color', t.color))
          FROM contact_tags ct
@@ -628,7 +652,7 @@ export async function getContactDetails(businessId, contactId, user = null) {
   };
 }
 
-export async function updateContact(businessId, contactId, { name, email, phone, status, tags, customFields, assigned_user_id, assignedUserId }, user = null) {
+export async function updateContact(businessId, contactId, { name, email, phone, status, tags, groupIds, customFields, assigned_user_id, assignedUserId }, user = null) {
   const numericId = /^\d+$/.test(String(contactId || '').trim())
     ? Number(contactId)
     : decodeHashId(contactId);
@@ -673,6 +697,13 @@ export async function updateContact(businessId, contactId, { name, email, phone,
         ? (() => { try { return JSON.parse(contact.custom_fields); } catch (_) { return {}; } })()
         : (contact.custom_fields || {});
       contact.custom_fields = { ...existingCustom, ...customFields };
+    }
+    if (Array.isArray(groupIds)) {
+      const cleanGIds = groupIds.map(Number).filter(Boolean);
+      store.contact_group_members = (store.contact_group_members || []).filter(m => m.contact_id !== Number(numericId));
+      for (const gId of cleanGIds) {
+        store.contact_group_members.push({ group_id: gId, contact_id: Number(numericId), added_at: new Date() });
+      }
     }
     contact.updated_at = new Date();
     return getContactDetails(businessId, encodeHashId(numericId), user);
@@ -755,6 +786,18 @@ export async function updateContact(businessId, contactId, { name, email, phone,
         tagId = createTagRes.insertId;
       }
       await executeQuery('INSERT IGNORE INTO contact_tags (contact_id, tag_id) VALUES (?, ?)', [numericId, tagId]);
+    }
+  }
+
+  // Handle groups if provided
+  if (Array.isArray(groupIds)) {
+    const cleanGIds = groupIds.map(Number).filter(Boolean);
+    await executeQuery('DELETE FROM contact_group_members WHERE contact_id = ?', [numericId]);
+    for (const gId of cleanGIds) {
+      const gRows = await executeQuery('SELECT id FROM contact_groups WHERE id = ? AND business_id = ? LIMIT 1', [gId, businessId]);
+      if (gRows && gRows.length > 0) {
+        await executeQuery('INSERT IGNORE INTO contact_group_members (group_id, contact_id) VALUES (?, ?)', [gId, numericId]);
+      }
     }
   }
 

@@ -29,6 +29,7 @@ export default function CampaignBuilder() {
   const [submitting, setSubmitting] = useState(false);
   const [showLaunchModal, setShowLaunchModal] = useState(false);
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [accountProfilePic, setAccountProfilePic] = useState('');
   const [toastMsg, setToastMsg] = useState(null);
 
   const showToast = (type, text) => {
@@ -192,6 +193,42 @@ export default function CampaignBuilder() {
     if (!accounts.length) return null;
     return accounts.find((a) => String(a.id) === String(selectedAccountId)) || accounts[0];
   }, [accounts, selectedAccountId]);
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedAccount?.id) {
+      setAccountProfilePic('');
+      return;
+    }
+    if (selectedAccount.profile_picture_url) {
+      setAccountProfilePic(selectedAccount.profile_picture_url);
+      return;
+    }
+    api
+      .get(`/whatsapp/accounts/${selectedAccount.hash_id || selectedAccount.id}/business-profile`)
+      .then((res) => {
+        if (!active) return;
+        const pic = res.data?.data?.profilePictureUrl || '';
+        setAccountProfilePic(pic);
+      })
+      .catch(() => {
+        if (active) setAccountProfilePic('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedAccount]);
+
+  const effectiveHeaderImageUrl = useMemo(() => {
+    if (!parsedTemplate || parsedTemplate.headerFormat !== 'IMAGE') return '';
+    return (
+      variableMappings.headerMediaUrl ||
+      parsedTemplate.header?.example?.header_handle?.[0] ||
+      parsedTemplate.header?.example_url ||
+      parsedTemplate.header?.url ||
+      ''
+    );
+  }, [parsedTemplate, variableMappings.headerMediaUrl]);
 
   // Render preview text with substituted parameter values
   const previewBodyText = useMemo(() => {
@@ -649,7 +686,7 @@ export default function CampaignBuilder() {
                           style={{ backgroundColor: '#075E54', color: '#ffffff' }}
                         >
                           <div
-                            className="d-flex align-items-center justify-content-center rounded-circle fw-bold flex-shrink-0"
+                            className="d-flex align-items-center justify-content-center rounded-circle fw-bold flex-shrink-0 overflow-hidden"
                             style={{
                               width: '34px',
                               height: '34px',
@@ -658,13 +695,22 @@ export default function CampaignBuilder() {
                               fontSize: '0.9rem'
                             }}
                           >
-                            {(selectedAccount?.verified_name || selectedAccount?.display_name || 'W')
-                              .charAt(0)
-                              .toUpperCase()}
+                            {accountProfilePic ? (
+                              <img
+                                src={accountProfilePic}
+                                alt={selectedAccount?.display_name || 'Business'}
+                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                onError={() => setAccountProfilePic('')}
+                              />
+                            ) : (
+                              (selectedAccount?.display_name || selectedAccount?.verified_name || 'W')
+                                .charAt(0)
+                                .toUpperCase()
+                            )}
                           </div>
                           <div style={{ lineHeight: 1.2, minWidth: 0 }}>
                             <div className="fw-semibold text-truncate" style={{ fontSize: '0.9rem' }}>
-                              {selectedAccount?.verified_name || selectedAccount?.display_name || 'WhatsApp Business'}
+                              {selectedAccount?.display_name || selectedAccount?.verified_name || 'WhatsApp Business'}
                             </div>
                             <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.82)' }}>
                               business account
@@ -688,12 +734,12 @@ export default function CampaignBuilder() {
                               <div className="mb-2">
                                 {parsedTemplate.headerFormat === 'TEXT' ? (
                                   <div className="fw-bold">{parsedTemplate.header.text}</div>
-                                ) : parsedTemplate.headerFormat === 'IMAGE' && variableMappings.headerMediaUrl ? (
+                                ) : parsedTemplate.headerFormat === 'IMAGE' && effectiveHeaderImageUrl ? (
                                   <img
-                                    src={variableMappings.headerMediaUrl}
+                                    src={effectiveHeaderImageUrl}
                                     alt="Header preview"
                                     className="img-fluid rounded-2"
-                                    style={{ maxHeight: '140px', width: '100%', objectFit: 'cover' }}
+                                    style={{ maxHeight: '160px', width: '100%', objectFit: 'cover' }}
                                     onError={(e) => {
                                       e.target.style.display = 'none';
                                     }}

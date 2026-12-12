@@ -12,15 +12,20 @@ export default function Contacts() {
   const navigate = useNavigate();
   const isLeadsView = new URLSearchParams(location.search).get('view') === 'leads';
 
-  // Tag Dropdown in Add Single Contact modal
+  // Tag & Group Dropdowns in Add Single Contact modal
   const [isTagDropdownOpen, setIsTagDropdownOpen] = useState(false);
   const tagDropdownRef = useRef(null);
+  const [isGroupDropdownOpen, setIsGroupDropdownOpen] = useState(false);
+  const groupDropdownRef = useRef(null);
 
-  // Close tag dropdown on outside click
+  // Close tag/group dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (tagDropdownRef.current && !tagDropdownRef.current.contains(event.target)) {
         setIsTagDropdownOpen(false);
+      }
+      if (groupDropdownRef.current && !groupDropdownRef.current.contains(event.target)) {
+        setIsGroupDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -64,15 +69,18 @@ export default function Contacts() {
   const [importLimit, setImportLimit] = useState(10);
   const [importPagination, setImportPagination] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
 
-  // Add Contact Modal State
+  // Add / Edit Contact Modal State
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingContact, setEditingContact] = useState(null);
   const [tagSearch, setTagSearch] = useState('');
+  const [groupSearch, setGroupSearch] = useState('');
   const [newContact, setNewContact] = useState({
     name: '',
     phone: '',
     email: '',
     tag: '',
     tags: [],
+    groupIds: [],
     consentProof: 'Explicit opt-in received from customer'
   });
   const [submitting, setSubmitting] = useState(false);
@@ -201,21 +209,105 @@ export default function Contacts() {
     setNewContact({ ...newContact, tags: updated, tag: updated.join(', ') });
   };
 
+  const handleToggleGroupForNewContact = (groupId) => {
+    const numId = Number(groupId);
+    const current = newContact.groupIds || [];
+    const updated = current.includes(numId)
+      ? current.filter(id => id !== numId)
+      : [...current, numId];
+    setNewContact({ ...newContact, groupIds: updated });
+  };
+
+  const openAddContactModal = () => {
+    setEditingContact(null);
+    setTagSearch('');
+    setGroupSearch('');
+    setIsTagDropdownOpen(false);
+    setIsGroupDropdownOpen(false);
+    setNewContact({
+      name: '',
+      phone: '',
+      email: '',
+      tag: '',
+      tags: [],
+      groupIds: [],
+      consentProof: 'Explicit opt-in received from customer'
+    });
+    setShowAddModal(true);
+  };
+
+  const openEditContactModal = (contact) => {
+    let parsedTags = [];
+    if (Array.isArray(contact.tags)) {
+      parsedTags = contact.tags.map(t => (typeof t === 'string' ? t : t?.name)).filter(Boolean);
+    } else if (typeof contact.tags === 'string') {
+      try {
+        const arr = JSON.parse(contact.tags);
+        if (Array.isArray(arr)) parsedTags = arr.map(t => (typeof t === 'string' ? t : t?.name)).filter(Boolean);
+      } catch (_) {}
+    }
+
+    let parsedGroupIds = [];
+    if (Array.isArray(contact.groups)) {
+      parsedGroupIds = contact.groups.map(g => Number(g.id)).filter(Boolean);
+    } else if (typeof contact.groups === 'string') {
+      try {
+        const arr = JSON.parse(contact.groups);
+        if (Array.isArray(arr)) parsedGroupIds = arr.map(g => Number(g.id)).filter(Boolean);
+      } catch (_) {}
+    }
+
+    setEditingContact(contact);
+    setTagSearch('');
+    setGroupSearch('');
+    setIsTagDropdownOpen(false);
+    setIsGroupDropdownOpen(false);
+    setNewContact({
+      name: contact.name || '',
+      phone: contact.phone || '',
+      email: contact.email || '',
+      tag: parsedTags.join(', '),
+      tags: parsedTags,
+      groupIds: parsedGroupIds,
+      consentProof: 'Explicit opt-in received from customer'
+    });
+    setShowAddModal(true);
+  };
+
   const handleCreateContact = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     setFeedbackMsg({ type: '', text: '' });
 
     try {
-      await api.post('/contacts', newContact);
+      if (editingContact) {
+        await api.put(`/contacts/${editingContact.hash_id || encodeHashId(editingContact.id)}`, {
+          name: newContact.name,
+          phone: newContact.phone,
+          email: newContact.email,
+          tags: newContact.tags,
+          groupIds: newContact.groupIds
+        });
+        setFeedbackMsg({ type: 'success', text: 'Contact updated successfully!' });
+      } else {
+        await api.post('/contacts', newContact);
+        setFeedbackMsg({ type: 'success', text: 'Contact created successfully!' });
+      }
       setShowAddModal(false);
+      setEditingContact(null);
       setTagSearch('');
-      setNewContact({ name: '', phone: '', email: '', tag: '', tags: [], consentProof: 'Explicit opt-in received from customer' });
-      setFeedbackMsg({ type: 'success', text: 'Contact created and verifiable consent recorded!' });
+      setGroupSearch('');
+      setIsTagDropdownOpen(false);
+      setIsGroupDropdownOpen(false);
+      setNewContact({ name: '', phone: '', email: '', tag: '', tags: [], groupIds: [], consentProof: 'Explicit opt-in received from customer' });
       fetchContacts();
       fetchTags();
+      fetchGroups();
     } catch (err) {
-      setFeedbackMsg({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to create contact' });
+      setFeedbackMsg({
+        type: 'danger',
+        text: err.response?.data?.error?.message || err.response?.data?.message || (editingContact ? 'Failed to update contact' : 'Failed to create contact')
+      });
     } finally {
       setSubmitting(false);
     }
@@ -384,7 +476,7 @@ export default function Contacts() {
 
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
+            onClick={openAddContactModal}
             className="btn fw-semibold d-inline-flex align-items-center gap-1 px-3 py-2"
             style={{
               backgroundColor: '#22c55e',
@@ -586,38 +678,33 @@ export default function Contacts() {
                         {createdStr}
                       </td>
                       <td className="py-3 text-end">
-                        <div className="cnt-actions-wrap justify-content-end">
-                          <Link
-                            to={`/inbox?contactId=${c.id}&phone=${encodeURIComponent(c.phone || '')}&name=${encodeURIComponent(c.name || '')}`}
-                            className="cnt-btn-chat"
-                            title="Open in WhatsApp Inbox & Send Template"
+                        <div className="d-inline-flex align-items-center justify-content-end gap-3">
+                          <button
+                            type="button"
+                            onClick={() => openEditContactModal(c)}
+                            className="btn btn-link p-0 border-0 text-decoration-none"
+                            style={{ color: '#22c55e', fontSize: '1.05rem', lineHeight: 1 }}
+                            title="Edit Contact"
                           >
-                            <i className="bi bi-whatsapp"></i>
-                            <span>Template / Chat</span>
-                          </Link>
-
-                          <Link
-                            to={`/contacts/${c.hash_id || encodeHashId(c.id)}`}
-                            className="cnt-btn-view"
-                            title="View Contact Profile & History"
-                          >
-                            <i className="bi bi-eye"></i>
-                          </Link>
+                            <i className="bi bi-pencil"></i>
+                          </button>
 
                           <button
                             type="button"
                             onClick={() => handleToggleConsent(c.id, isOptedIn)}
-                            className={isOptedIn ? 'cnt-btn-optout' : 'cnt-btn-optin'}
-                            title={isOptedIn ? 'Mark as Unsubscribed' : 'Restore Consent'}
+                            className="btn btn-link p-0 border-0 text-decoration-none"
+                            style={{ color: isOptedIn ? '#f97316' : '#22c55e', fontSize: '1.05rem', lineHeight: 1 }}
+                            title={isOptedIn ? 'Opt-Out (Mark as Unsubscribed)' : 'Opt-In (Restore Consent)'}
                           >
-                            {isOptedIn ? 'Opt-Out' : 'Opt-In'}
+                            <i className={`bi ${isOptedIn ? 'bi-slash-circle' : 'bi-check-circle'}`}></i>
                           </button>
 
                           {canDelete && (
                             <button
                               type="button"
                               onClick={() => handleDelete(c.id)}
-                              className="cnt-btn-delete"
+                              className="btn btn-link p-0 border-0 text-decoration-none"
+                              style={{ color: '#ef4444', fontSize: '1.05rem', lineHeight: 1 }}
                               title="Delete Contact"
                             >
                               <i className="bi bi-trash3"></i>
@@ -1134,22 +1221,34 @@ export default function Contacts() {
             <div className="modal-dialog modal-dialog-centered">
               <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '16px' }}>
                 <div className="modal-header border-bottom">
-                  <h5 className="modal-title fw-bold">Add Single Contact</h5>
-                  <button type="button" className="btn-close" onClick={() => setShowAddModal(false)}></button>
+                  <h5 className="modal-title fw-bold">{editingContact ? 'Edit Contact' : 'Add Single Contact'}</h5>
+                  <button type="button" className="btn-close" onClick={() => { setShowAddModal(false); setEditingContact(null); }}></button>
                 </div>
                 <form onSubmit={handleCreateContact}>
                   <div className="modal-body p-4">
                     <div className="mb-3">
-                      <label className="form-label small fw-semibold">Mobile Phone (e.g. 9876543210)</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="9876543210 or +919876543210"
-                        value={newContact.phone}
-                        onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })}
-                        required
-                      />
-                      <div className="form-text small">Automatically normalized to standard E.164 format.</div>
+                      <label className="form-label small fw-semibold">
+                        Recipient WhatsApp Phone Number <span className="text-danger">*</span>
+                      </label>
+                      <div className="input-group">
+                        <span className="input-group-text bg-white border-end-0 text-success">
+                          <i className="bi bi-whatsapp"></i>
+                        </span>
+                        <span className="input-group-text bg-white text-dark fw-medium" style={{ fontSize: '0.88rem' }}>
+                          India (+91)
+                        </span>
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="9876543210"
+                          value={newContact.phone}
+                          onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })}
+                          required
+                        />
+                      </div>
+                      <div className="form-text small text-muted">
+                        Only Indian numbers (India +91). Automatically normalized to standard E.164 format.
+                      </div>
                     </div>
 
                     <div className="mb-3">
@@ -1354,27 +1453,144 @@ export default function Contacts() {
                       )}
                     </div>
 
-                    <div className="mb-3">
-                      <label className="form-label small fw-semibold text-danger">Compliance Consent Evidence *</label>
-                      <textarea
-                        className="form-control"
-                        rows="2"
-                        value={newContact.consentProof}
-                        onChange={(e) => setNewContact({ ...newContact, consentProof: e.target.value })}
-                        required
-                      ></textarea>
-                      <div className="form-text text-muted small">
-                        WhatsApp rules require explicit consent evidence (e.g., website opt-in checkbox, store loyalty card).
+                  </div>
+
+                  {/* Add to Groups (Optional) Dropdown */}
+                  <div className="px-4 pb-4" style={{ marginTop: '-0.75rem' }}>
+                    <div ref={groupDropdownRef} style={{ position: 'relative' }}>
+                      <div className="d-flex align-items-center justify-content-between mb-1">
+                        <label className="form-label small fw-semibold mb-0">Add to Groups (Optional)</label>
+                        <span className="badge bg-light text-secondary border" style={{ fontSize: '0.72rem', fontWeight: 500 }}>Optional</span>
                       </div>
+
+                      <div
+                        className="form-control d-flex align-items-center justify-content-between flex-wrap gap-1"
+                        style={{
+                          minHeight: '40px',
+                          cursor: 'pointer',
+                          background: '#ffffff',
+                          borderColor: isGroupDropdownOpen ? '#16a34a' : '#dee2e6',
+                          boxShadow: isGroupDropdownOpen ? '0 0 0 3px rgba(22, 163, 74, 0.15)' : 'none'
+                        }}
+                        onClick={() => setIsGroupDropdownOpen(prev => !prev)}
+                      >
+                        <div className="d-flex align-items-center flex-wrap gap-1 flex-grow-1">
+                          {newContact.groupIds && newContact.groupIds.length > 0 ? (
+                            newContact.groupIds.map((gId) => {
+                              const grp = groups.find(g => Number(g.id) === Number(gId));
+                              const gName = grp?.name || `Group #${gId}`;
+                              return (
+                                <span
+                                  key={gId}
+                                  className="badge d-inline-flex align-items-center gap-1 text-white"
+                                  style={{ backgroundColor: '#0f766e', fontSize: '0.76rem', borderRadius: '4px', padding: '0.24rem 0.5rem' }}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <i className="bi bi-collection-fill" style={{ fontSize: '0.65rem' }}></i>
+                                  <span>{gName}</span>
+                                  <span
+                                    role="button"
+                                    className="ms-1 fw-bold text-white opacity-75"
+                                    style={{ cursor: 'pointer', fontSize: '0.85rem', lineHeight: 1 }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleGroupForNewContact(gId);
+                                    }}
+                                    title={`Remove ${gName}`}
+                                  >
+                                    &times;
+                                  </span>
+                                </span>
+                              );
+                            })
+                          ) : (
+                            <span className="text-muted small">Select contact groups (Optional)...</span>
+                          )}
+                        </div>
+                        <i className={`bi bi-chevron-${isGroupDropdownOpen ? 'up' : 'down'} text-secondary ms-2 small`}></i>
+                      </div>
+
+                      {isGroupDropdownOpen && (
+                        <div
+                          className="dropdown-menu show shadow-lg border w-100 p-0 mt-1"
+                          style={{
+                            position: 'absolute',
+                            top: '100%',
+                            left: 0,
+                            zIndex: 1060,
+                            borderRadius: '10px',
+                            overflow: 'hidden'
+                          }}
+                        >
+                          <div className="p-2 border-bottom bg-light">
+                            <div className="input-group input-group-sm">
+                              <span className="input-group-text bg-white border-end-0">
+                                <i className="bi bi-search text-muted"></i>
+                              </span>
+                              <input
+                                type="text"
+                                className="form-control border-start-0"
+                                placeholder="Search contact groups..."
+                                value={groupSearch}
+                                onChange={(e) => setGroupSearch(e.target.value)}
+                              />
+                            </div>
+                          </div>
+
+                          <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
+                            {groups
+                              .filter(g => !groupSearch.trim() || (g.name || '').toLowerCase().includes(groupSearch.trim().toLowerCase()))
+                              .map((g) => {
+                                const isSelected = newContact.groupIds?.includes(Number(g.id));
+                                return (
+                                  <div
+                                    key={g.id}
+                                    className={`dropdown-item d-flex align-items-center justify-content-between py-2 px-3 ${isSelected ? 'bg-light fw-bold text-success' : 'text-dark'}`}
+                                    style={{ cursor: 'pointer', fontSize: '0.82rem' }}
+                                    onClick={() => handleToggleGroupForNewContact(g.id)}
+                                  >
+                                    <div className="d-flex align-items-center gap-2">
+                                      <i className={`bi bi-collection-fill ${isSelected ? 'text-success' : 'text-secondary'}`}></i>
+                                      <span>{g.name}</span>
+                                    </div>
+                                    {isSelected && <i className="bi bi-check-lg text-success fw-bold fs-6"></i>}
+                                  </div>
+                                );
+                              })}
+                            {groups.length === 0 && (
+                              <div className="text-center py-3 text-muted small">
+                                No contact groups found.
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="px-3 py-1 bg-light border-top d-flex align-items-center justify-content-between text-muted" style={{ fontSize: '0.72rem' }}>
+                            <span>{newContact.groupIds?.length || 0} group(s) selected</span>
+                            <button
+                              type="button"
+                              className="btn btn-link p-0 text-decoration-none text-success fw-semibold"
+                              style={{ fontSize: '0.72rem' }}
+                              onClick={() => setIsGroupDropdownOpen(false)}
+                            >
+                              Done
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   <div className="modal-footer border-top bg-light">
-                    <button type="button" className="btn btn-secondary" onClick={() => setShowAddModal(false)}>
+                    <button type="button" className="btn btn-secondary" onClick={() => { setShowAddModal(false); setEditingContact(null); }}>
                       Cancel
                     </button>
-                    <button type="submit" disabled={submitting} className="btn btn-cf-primary">
-                      {submitting ? 'Saving...' : 'Add & Verify Consent'}
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="btn text-white fw-semibold px-3"
+                      style={{ backgroundColor: '#0f766e', borderColor: '#0f766e' }}
+                    >
+                      {submitting ? 'Saving...' : (editingContact ? 'Save Changes' : 'Add Contact')}
                     </button>
                   </div>
                 </form>

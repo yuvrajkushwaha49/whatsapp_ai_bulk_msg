@@ -325,7 +325,7 @@ export default function Settings() {
                         <button
                           type="button"
                           className="btn btn-sm fw-semibold px-3 py-1"
-                          style={{ backgroundColor: '#0f4c45', borderColor: '#0f4c45', color: '#ffffff', borderRadius: '8px', fontSize: '13px' }}
+                          style={{ backgroundColor: 'rgba(var(--bs-success-rgb), var(--bs-bg-opacity, 1))', borderColor: 'rgba(var(--bs-success-rgb), var(--bs-bg-opacity, 1))', color: '#ffffff', borderRadius: '8px', fontSize: '13px' }}
                           onClick={() => fileInputRef.current?.click()}
                           disabled={uploadingPicture}
                         >
@@ -505,7 +505,7 @@ export default function Settings() {
                         <button
                           type="submit"
                           className="btn btn-sm fw-semibold px-4 py-2"
-                          style={{ backgroundColor: '#0f4c45', borderColor: '#0f4c45', color: '#ffffff', borderRadius: '8px' }}
+                          style={{ backgroundColor: 'rgba(var(--bs-success-rgb), var(--bs-bg-opacity, 1))', borderColor: 'rgba(var(--bs-success-rgb), var(--bs-bg-opacity, 1))', color: '#ffffff', borderRadius: '8px' }}
                           disabled={savingProfile}
                         >
                           {savingProfile ? 'Saving...' : 'Save'}

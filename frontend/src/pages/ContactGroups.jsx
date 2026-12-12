@@ -44,13 +44,24 @@ export default function ContactGroups() {
   // Delete Confirm Modal State
   const [deletingGroup, setDeletingGroup] = useState(null);
 
-  // Group Details Modal / View Members Modal
+  // Group Details Modal / Manage Members Modal
   const [activeGroupDetail, setActiveGroupDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [manageExpanded, setManageExpanded] = useState(false);
+  const [memberSearch, setMemberSearch] = useState('');
+  const [memberPage, setMemberPage] = useState(1);
+  const [memberPageSize, setMemberPageSize] = useState(25);
+  const [selectedMemberIds, setSelectedMemberIds] = useState([]);
+  const [bulkActionLoading, setBulkActionLoading] = useState(false);
+
+  // Move / Merge Target Group Modal
+  const [targetGroupAction, setTargetGroupAction] = useState(null); // { mode: 'move' | 'merge' }
+  const [targetGroupId, setTargetGroupId] = useState('');
 
   // Add Contacts to Group Modal
   const [showAddMembersModal, setShowAddMembersModal] = useState(false);
   const [availableContacts, setAvailableContacts] = useState([]);
+  const [addContactSearch, setAddContactSearch] = useState('');
   const [selectedContactIds, setSelectedContactIds] = useState([]);
   const [loadingContacts, setLoadingContacts] = useState(false);
   const [addingMembers, setAddingMembers] = useState(false);
@@ -169,6 +180,10 @@ export default function ContactGroups() {
   const openGroupDetail = async (groupId) => {
     try {
       setLoadingDetail(true);
+      setMemberSearch('');
+      setMemberPage(1);
+      setSelectedMemberIds([]);
+      setManageExpanded(false);
       const res = await api.get(`/contact-groups/${groupId}`);
       if (res.data?.success) {
         setActiveGroupDetail(res.data.data);
@@ -180,17 +195,57 @@ export default function ContactGroups() {
     }
   };
 
-  const handleRemoveMember = async (groupId, contactId, contactName) => {
-    if (!window.confirm(`Remove ${contactName || 'this contact'} from the group?`)) return;
+  const handleBulkRemoveMembers = async () => {
+    if (!activeGroupDetail?.group || selectedMemberIds.length === 0) return;
     try {
-      const res = await api.delete(`/contact-groups/${groupId}/members/${contactId}`);
+      setBulkActionLoading(true);
+      const res = await api.post(`/contact-groups/${activeGroupDetail.group.id}/members/remove`, {
+        contactIds: selectedMemberIds
+      });
       if (res.data?.success) {
-        showToast('success', 'Contact removed from group.');
+        showToast('success', `${selectedMemberIds.length} contact(s) removed from group.`);
+        setSelectedMemberIds([]);
         setActiveGroupDetail(res.data.data);
         fetchGroups();
       }
     } catch (err) {
-      showToast('danger', err.response?.data?.message || 'Failed to remove member');
+      showToast('danger', err.response?.data?.message || 'Failed to remove members');
+    } finally {
+      setBulkActionLoading(false);
+    }
+  };
+
+  const openTargetGroupPicker = (mode) => {
+    const otherGroups = groups.filter(g => g.id !== activeGroupDetail?.group?.id);
+    if (otherGroups.length === 0) {
+      showToast('warning', 'Create another group first to move or merge contacts.');
+      return;
+    }
+    setTargetGroupId(String(otherGroups[0].id));
+    setTargetGroupAction({ mode });
+  };
+
+  const handleTargetGroupSubmit = async () => {
+    if (!activeGroupDetail?.group || !targetGroupAction || !targetGroupId || selectedMemberIds.length === 0) return;
+    const endpoint = targetGroupAction.mode === 'move' ? 'move' : 'merge';
+    try {
+      setBulkActionLoading(true);
+      const res = await api.post(`/contact-groups/${activeGroupDetail.group.id}/members/${endpoint}`, {
+        contactIds: selectedMemberIds,
+        targetGroupId: Number(targetGroupId)
+      });
+      if (res.data?.success) {
+        const verb = targetGroupAction.mode === 'move' ? 'moved' : 'merged';
+        showToast('success', `${selectedMemberIds.length} contact(s) ${verb} successfully!`);
+        setTargetGroupAction(null);
+        setSelectedMemberIds([]);
+        setActiveGroupDetail(res.data.data);
+        fetchGroups();
+      }
+    } catch (err) {
+      showToast('danger', err.response?.data?.message || `Failed to ${targetGroupAction.mode} members`);
+    } finally {
+      setBulkActionLoading(false);
     }
   };
 
@@ -199,8 +254,9 @@ export default function ContactGroups() {
     try {
       setLoadingContacts(true);
       setSelectedContactIds([]);
+      setAddContactSearch('');
       setShowAddMembersModal(true);
-      const res = await api.get('/contacts?limit=100');
+      const res = await api.get('/contacts?limit=500');
       if (res.data?.success) {
         const currentMemberIds = (activeGroupDetail.members || []).map(m => m.id);
         const unassigned = (res.data.contacts || []).filter(c => !currentMemberIds.includes(c.id));
@@ -424,99 +480,7 @@ export default function ContactGroups() {
             )}
           </div>
 
-      {/* Selected Group Drawer / Detail Section */}
-      {activeGroupDetail && (
-        <div className="cg-card">
-          <div className="d-flex justify-content-between align-items-center mb-3">
-            <div className="d-flex align-items-center gap-2">
-              <span
-                className="rounded-circle d-inline-block"
-                style={{ width: '14px', height: '14px', backgroundColor: activeGroupDetail.group.color || '#00a859' }}
-              ></span>
-              <h3 className="cg-card-title mb-0">
-                {activeGroupDetail.group.name} ({activeGroupDetail.members.length} Members)
-              </h3>
-            </div>
-            <div className="d-flex align-items-center gap-2">
-              <button
-                type="button"
-                onClick={openAddMembersModal}
-                className="cg-hero-btn-create py-2 px-3"
-              >
-                <i className="bi bi-person-plus-fill"></i>
-                <span>Add Contacts to Group</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveGroupDetail(null)}
-                className="btn-close"
-                title="Close member view"
-              ></button>
-            </div>
-          </div>
-
-          <div className="table-responsive">
-            <table className="table cf-table mb-0 align-middle">
-              <thead>
-                <tr>
-                  <th>Contact Name</th>
-                  <th>Phone Number</th>
-                  <th>Email</th>
-                  <th>Consent Status</th>
-                  <th>Joined Group At</th>
-                  <th className="text-end">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeGroupDetail.members.length === 0 ? (
-                  <tr>
-                    <td colSpan="6" className="text-center py-4 text-muted">
-                      No contacts in this group yet. Click <strong>"Add Contacts to Group"</strong> above to assign contacts!
-                    </td>
-                  </tr>
-                ) : (
-                  activeGroupDetail.members.map(member => (
-                    <tr key={member.id}>
-                      <td>
-                        <Link to={`/contacts/${member.hash_id || encodeHashId(member.id)}`} className="fw-semibold text-dark text-decoration-none">
-                          {member.name || 'Anonymous Customer'}
-                        </Link>
-                      </td>
-                      <td>
-                        <code className="text-dark fw-bold">{member.phone}</code>
-                      </td>
-                      <td className="small text-muted">{member.email || '-'}</td>
-                      <td>
-                        {member.is_opted_in ? (
-                          <span className="badge bg-success-subtle text-success border border-success-subtle">
-                            Opted In
-                          </span>
-                        ) : (
-                          <span className="badge bg-secondary-subtle text-secondary border">
-                            Opted Out
-                          </span>
-                        )}
-                      </td>
-                      <td className="small text-muted">
-                        {member.joined_at ? new Date(member.joined_at).toLocaleDateString() : 'N/A'}
-                      </td>
-                      <td className="text-end">
-                        <button
-                          onClick={() => handleRemoveMember(activeGroupDetail.group.id, member.id, member.name)}
-                          className="btn btn-sm btn-outline-danger py-0 px-2"
-                          title="Remove from group"
-                        >
-                          <i className="bi bi-x-lg"></i>
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {/* Manage Group Modal (replaces inline card) */}
         </div>
 
         {/* Right Column: What are groups for? */}
@@ -709,104 +673,535 @@ export default function ContactGroups() {
         </div>
       )}
 
-      {/* Add Contacts Modal */}
-      {showAddMembersModal && (
-        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-dialog-centered modal-lg">
-            <div className="modal-content border-0 shadow">
-              <div className="modal-header">
-                <h5 className="modal-title fw-bold">
-                  Add Contacts to "{activeGroupDetail?.group?.name}"
-                </h5>
+      {/* Manage Group Modal */}
+      {activeGroupDetail && (() => {
+        const allMembers = activeGroupDetail.members || [];
+        const q = memberSearch.trim().toLowerCase();
+        const filteredMembers = q
+          ? allMembers.filter(m =>
+              (m.name || '').toLowerCase().includes(q) ||
+              (m.phone || '').toLowerCase().includes(q) ||
+              (m.other_groups || '').toLowerCase().includes(q)
+            )
+          : allMembers;
+        const mTotalPages = Math.max(1, Math.ceil(filteredMembers.length / memberPageSize));
+        const mSafePage = Math.min(memberPage, mTotalPages);
+        const pagedMembers = filteredMembers.slice((mSafePage - 1) * memberPageSize, mSafePage * memberPageSize);
+        const allPagedSelected = pagedMembers.length > 0 && pagedMembers.every(m => selectedMemberIds.includes(m.id));
+
+        return (
+          <div
+            className="modal fade show d-block"
+            tabIndex="-1"
+            style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)', zIndex: 1050 }}
+          >
+            <div
+              className={`modal-dialog modal-dialog-centered ${manageExpanded ? 'modal-xl' : 'modal-lg'}`}
+              style={manageExpanded ? { maxWidth: '94vw' } : undefined}
+            >
+              <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px' }}>
+                {/* Header */}
+                <div className="modal-header border-bottom-0 pb-2 pt-4 px-4">
+                  <h5 className="modal-title fw-bold text-dark" style={{ fontSize: '1.1rem' }}>
+                    Manage &quot;{activeGroupDetail.group.name}&quot;
+                  </h5>
+                  <div className="d-flex align-items-center gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-link text-secondary p-1"
+                      onClick={() => setManageExpanded(v => !v)}
+                      title={manageExpanded ? 'Restore size' : 'Expand'}
+                    >
+                      <i className={`bi ${manageExpanded ? 'bi-arrows-angle-contract' : 'bi-arrows-angle-expand'}`}></i>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-close"
+                      onClick={() => {
+                        setActiveGroupDetail(null);
+                        setSelectedMemberIds([]);
+                      }}
+                      aria-label="Close"
+                    ></button>
+                  </div>
+                </div>
+
+                {/* Body */}
+                <div className="modal-body px-4 pt-2 pb-4">
+                  {/* Search + Member Count + Add Contacts Button */}
+                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <div className="position-relative" style={{ minWidth: '230px', maxWidth: '280px', flex: '1 1 230px' }}>
+                      <i
+                        className="bi bi-search position-absolute top-50 translate-middle-y text-muted"
+                        style={{ left: '12px', fontSize: '0.85rem' }}
+                      ></i>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="Search in this group"
+                        value={memberSearch}
+                        onChange={(e) => {
+                          setMemberSearch(e.target.value);
+                          setMemberPage(1);
+                        }}
+                        style={{
+                          paddingLeft: '34px',
+                          height: '38px',
+                          borderRadius: '8px',
+                          borderColor: '#cbd5e1'
+                        }}
+                      />
+                    </div>
+
+                    <div className="d-flex align-items-center gap-3">
+                      <span className="text-muted small">
+                        {allMembers.length} member{allMembers.length === 1 ? '' : 's'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={openAddMembersModal}
+                        className="btn btn-sm text-white fw-semibold px-3 d-inline-flex align-items-center gap-1"
+                        style={{
+                          backgroundColor: '#22c55e',
+                          borderColor: '#22c55e',
+                          height: '36px',
+                          borderRadius: '8px'
+                        }}
+                      >
+                        <i className="bi bi-plus-lg"></i>
+                        <span>Add contacts</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bulk Selection Action Bar */}
+                  {selectedMemberIds.length > 0 && (
+                    <div
+                      className="d-flex flex-wrap align-items-center gap-2 p-3 mb-3 rounded-3"
+                      style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0' }}
+                    >
+                      <span className="small text-secondary fw-medium me-1">
+                        {selectedMemberIds.length} selected
+                      </span>
+                      <button
+                        type="button"
+                        disabled={bulkActionLoading}
+                        onClick={handleBulkRemoveMembers}
+                        className="btn btn-sm d-inline-flex align-items-center gap-1 fw-medium"
+                        style={{
+                          color: '#ef4444',
+                          border: '1px solid #fca5a5',
+                          backgroundColor: '#ffffff',
+                          borderRadius: '8px'
+                        }}
+                      >
+                        <i className="bi bi-x"></i>
+                        <span>Remove from group</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkActionLoading}
+                        onClick={() => openTargetGroupPicker('move')}
+                        className="btn btn-sm d-inline-flex align-items-center gap-1 fw-medium"
+                        style={{
+                          color: '#16a34a',
+                          border: '1px solid #86efac',
+                          backgroundColor: '#ffffff',
+                          borderRadius: '8px'
+                        }}
+                      >
+                        <i className="bi bi-arrow-right"></i>
+                        <span>Move to another group</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkActionLoading}
+                        onClick={() => openTargetGroupPicker('merge')}
+                        className="btn btn-sm d-inline-flex align-items-center gap-1 fw-medium"
+                        style={{
+                          color: '#16a34a',
+                          border: '1px solid #86efac',
+                          backgroundColor: '#ffffff',
+                          borderRadius: '8px'
+                        }}
+                      >
+                        <i className="bi bi-copy"></i>
+                        <span>Merge into another group</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMemberIds([])}
+                        className="btn btn-link btn-sm text-decoration-none fw-medium d-inline-flex align-items-center gap-1"
+                        style={{ color: '#16a34a' }}
+                      >
+                        <i className="bi bi-x"></i>
+                        <span>Clear</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Members Table */}
+                  <div className="table-responsive border-top">
+                    <table className="table mb-0 align-middle">
+                      <thead>
+                        <tr style={{ backgroundColor: '#f8fafc', fontSize: '0.82rem', color: '#334155' }}>
+                          <th style={{ width: '44px' }} className="ps-3 py-2">
+                            <input
+                              type="checkbox"
+                              className="form-check-input"
+                              checked={allPagedSelected}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  const merged = Array.from(new Set([...selectedMemberIds, ...pagedMembers.map(m => m.id)]));
+                                  setSelectedMemberIds(merged);
+                                } else {
+                                  const pagedIds = new Set(pagedMembers.map(m => m.id));
+                                  setSelectedMemberIds(prev => prev.filter(id => !pagedIds.has(id)));
+                                }
+                              }}
+                            />
+                          </th>
+                          <th className="py-2 fw-semibold">Name</th>
+                          <th className="py-2 fw-semibold">Phone</th>
+                          <th className="py-2 fw-semibold">Other groups</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagedMembers.length === 0 ? (
+                          <tr>
+                            <td colSpan="4" className="text-center py-4 text-muted small">
+                              {memberSearch.trim()
+                                ? 'No matching contacts in this group.'
+                                : 'No contacts in this group yet. Click "+ Add contacts" above to add members.'}
+                            </td>
+                          </tr>
+                        ) : (
+                          pagedMembers.map(member => {
+                            const isSelected = selectedMemberIds.includes(member.id);
+                            return (
+                              <tr
+                                key={member.id}
+                                onClick={() => {
+                                  setSelectedMemberIds(prev =>
+                                    prev.includes(member.id)
+                                      ? prev.filter(id => id !== member.id)
+                                      : [...prev, member.id]
+                                  );
+                                }}
+                                style={{
+                                  cursor: 'pointer',
+                                  backgroundColor: isSelected ? '#f0fdf4' : '#ffffff',
+                                  color: isSelected ? '#16a34a' : '#334155',
+                                  fontSize: '0.88rem'
+                                }}
+                              >
+                                <td className="ps-3 py-2" onClick={(e) => e.stopPropagation()}>
+                                  <input
+                                    type="checkbox"
+                                    className="form-check-input"
+                                    checked={isSelected}
+                                    style={isSelected ? { backgroundColor: '#22c55e', borderColor: '#22c55e' } : undefined}
+                                    onChange={() => {
+                                      setSelectedMemberIds(prev =>
+                                        prev.includes(member.id)
+                                          ? prev.filter(id => id !== member.id)
+                                          : [...prev, member.id]
+                                      );
+                                    }}
+                                  />
+                                </td>
+                                <td className="py-2 fw-medium" style={{ color: isSelected ? '#16a34a' : '#0f172a' }}>
+                                  {member.name || 'Anonymous Customer'}
+                                </td>
+                                <td className="py-2" style={{ color: isSelected ? '#16a34a' : '#334155' }}>
+                                  {member.phone}
+                                </td>
+                                <td className="py-2" style={{ color: '#64748b' }}>
+                                  {member.other_groups ? member.other_groups : '—'}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Pagination Footer */}
+                  <div className="d-flex align-items-center justify-content-center gap-2 pt-3 mt-2 border-top">
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm text-secondary text-decoration-none px-2"
+                      disabled={mSafePage <= 1}
+                      onClick={() => setMemberPage(1)}
+                    >
+                      &laquo;
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm text-secondary text-decoration-none px-2"
+                      disabled={mSafePage <= 1}
+                      onClick={() => setMemberPage(p => Math.max(1, p - 1))}
+                    >
+                      &lsaquo;
+                    </button>
+                    <span
+                      className="d-inline-flex align-items-center justify-content-center rounded-circle fw-semibold small"
+                      style={{
+                        width: '32px',
+                        height: '32px',
+                        backgroundColor: '#dcfce7',
+                        color: '#15803d'
+                      }}
+                    >
+                      {mSafePage}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm text-secondary text-decoration-none px-2"
+                      disabled={mSafePage >= mTotalPages}
+                      onClick={() => setMemberPage(p => Math.min(mTotalPages, p + 1))}
+                    >
+                      &rsaquo;
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm text-secondary text-decoration-none px-2"
+                      disabled={mSafePage >= mTotalPages}
+                      onClick={() => setMemberPage(mTotalPages)}
+                    >
+                      &raquo;
+                    </button>
+                    <select
+                      className="form-select form-select-sm ms-2"
+                      style={{ width: '74px', borderRadius: '8px' }}
+                      value={memberPageSize}
+                      onChange={(e) => {
+                        setMemberPageSize(Number(e.target.value));
+                        setMemberPage(1);
+                      }}
+                    >
+                      <option value={10}>10</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Move / Merge Target Group Picker Modal */}
+      {targetGroupAction && (
+        <div
+          className="modal fade show d-block"
+          tabIndex="-1"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)', zIndex: 1065 }}
+        >
+          <div className="modal-dialog modal-dialog-centered modal-sm">
+            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px' }}>
+              <div className="modal-header border-bottom-0 pb-1">
+                <h6 className="modal-title fw-bold">
+                  {targetGroupAction.mode === 'move' ? 'Move to another group' : 'Merge into another group'}
+                </h6>
                 <button
                   type="button"
                   className="btn-close"
-                  onClick={() => setShowAddMembersModal(false)}
+                  onClick={() => setTargetGroupAction(null)}
                 ></button>
               </div>
-              <div className="modal-body">
-                {loadingContacts ? (
-                  <div className="text-center py-4">
-                    <div className="spinner-border text-success" role="status"></div>
-                    <div className="text-muted small mt-2">Loading available contacts...</div>
-                  </div>
-                ) : availableContacts.length === 0 ? (
-                  <div className="text-center py-4 text-muted">
-                    All contacts in your workspace are already in this group or no contacts exist.
-                  </div>
-                ) : (
-                  <div>
-                    <div className="d-flex justify-content-between align-items-center mb-2">
-                      <span className="small text-muted">Select contacts to assign:</span>
-                      <button
-                        type="button"
-                        className="btn btn-xs btn-link text-decoration-none"
-                        onClick={() => {
-                          if (selectedContactIds.length === availableContacts.length) {
-                            setSelectedContactIds([]);
-                          } else {
-                            setSelectedContactIds(availableContacts.map(c => c.id));
-                          }
-                        }}
-                      >
-                        {selectedContactIds.length === availableContacts.length ? 'Deselect All' : 'Select All'}
-                      </button>
-                    </div>
-
-                    <div style={{ maxHeight: '320px', overflowY: 'auto' }} className="border rounded p-2">
-                      {availableContacts.map(c => (
-                        <div
-                          key={c.id}
-                          className="d-flex align-items-center justify-content-between p-2 border-bottom cursor-pointer hover-bg-light"
-                          onClick={() => {
-                            setSelectedContactIds(prev =>
-                              prev.includes(c.id) ? prev.filter(x => x !== c.id) : [...prev, c.id]
-                            );
-                          }}
-                        >
-                          <div className="d-flex align-items-center gap-2">
-                            <input
-                              type="checkbox"
-                              className="form-check-input mt-0"
-                              checked={selectedContactIds.includes(c.id)}
-                              onChange={() => {}}
-                            />
-                            <div>
-                              <div className="fw-semibold text-dark">{c.name || 'Anonymous Customer'}</div>
-                              <div className="small text-muted">{c.phone}</div>
-                            </div>
-                          </div>
-                          <span className={`badge ${c.is_opted_in ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>
-                            {c.is_opted_in ? 'Opted In' : 'Opted Out'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+              <div className="modal-body pt-2">
+                <p className="small text-muted mb-2">
+                  {targetGroupAction.mode === 'move'
+                    ? `Move ${selectedMemberIds.length} selected contact(s) out of "${activeGroupDetail?.group?.name}" into:`
+                    : `Also add ${selectedMemberIds.length} selected contact(s) to:`}
+                </p>
+                <select
+                  className="form-select form-select-sm"
+                  value={targetGroupId}
+                  onChange={(e) => setTargetGroupId(e.target.value)}
+                >
+                  {groups
+                    .filter(g => g.id !== activeGroupDetail?.group?.id)
+                    .map(g => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                </select>
               </div>
-              <div className="modal-footer">
+              <div className="modal-footer border-top-0 pt-1">
                 <button
                   type="button"
-                  className="btn btn-outline-secondary"
-                  onClick={() => setShowAddMembersModal(false)}
+                  className="btn btn-light btn-sm"
+                  onClick={() => setTargetGroupAction(null)}
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  disabled={addingMembers || selectedContactIds.length === 0}
-                  onClick={handleAddMembersSubmit}
-                  className="btn btn-success d-flex align-items-center gap-1"
+                  disabled={bulkActionLoading || !targetGroupId}
+                  onClick={handleTargetGroupSubmit}
+                  className="btn btn-sm text-white fw-semibold"
+                  style={{ backgroundColor: '#22c55e', borderColor: '#22c55e' }}
                 >
-                  <i className="bi bi-check-lg"></i>
-                  <span>{addingMembers ? 'Adding...' : `Add Selected (${selectedContactIds.length})`}</span>
+                  {bulkActionLoading ? 'Processing...' : targetGroupAction.mode === 'move' ? 'Move' : 'Merge'}
                 </button>
               </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Add Contacts Modal */}
+      {showAddMembersModal && (() => {
+        const q = addContactSearch.trim().toLowerCase();
+        const filteredAvailable = q
+          ? availableContacts.filter(c =>
+              (c.name || '').toLowerCase().includes(q) ||
+              (c.phone || '').toLowerCase().includes(q)
+            )
+          : availableContacts;
+        const allFilteredSelected =
+          filteredAvailable.length > 0 && filteredAvailable.every(c => selectedContactIds.includes(c.id));
+
+        return (
+          <div
+            className="modal fade show d-block"
+            tabIndex="-1"
+            style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)', zIndex: 1060 }}
+          >
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px' }}>
+                <div className="modal-header border-bottom-0 pt-4 px-4 pb-2">
+                  <h5 className="modal-title fw-bold text-dark" style={{ fontSize: '1.05rem' }}>
+                    Add contacts
+                  </h5>
+                  <button
+                    type="button"
+                    className="btn-close"
+                    onClick={() => setShowAddMembersModal(false)}
+                    aria-label="Close"
+                  ></button>
+                </div>
+                <div className="modal-body px-4 pt-2 pb-4">
+                  {/* Search contacts */}
+                  <div className="position-relative mb-3">
+                    <i
+                      className="bi bi-search position-absolute top-50 translate-middle-y text-muted"
+                      style={{ left: '12px', fontSize: '0.85rem' }}
+                    ></i>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="Search contacts"
+                      value={addContactSearch}
+                      onChange={(e) => setAddContactSearch(e.target.value)}
+                      style={{ paddingLeft: '36px', height: '40px', borderRadius: '8px', borderColor: '#cbd5e1' }}
+                    />
+                  </div>
+
+                  {loadingContacts ? (
+                    <div className="text-center py-4">
+                      <div className="spinner-border text-success" role="status"></div>
+                      <div className="text-muted small mt-2">Loading contacts...</div>
+                    </div>
+                  ) : filteredAvailable.length === 0 ? (
+                    <div className="text-center py-4 text-muted small border rounded-3">
+                      {addContactSearch.trim()
+                        ? 'No matching contacts found.'
+                        : 'All contacts in your workspace are already in this group.'}
+                    </div>
+                  ) : (
+                    <div className="border rounded-3 overflow-hidden">
+                      <div style={{ maxHeight: '290px', overflowY: 'auto' }}>
+                        <table className="table table-hover mb-0 align-middle">
+                          <thead className="sticky-top bg-light" style={{ fontSize: '0.82rem' }}>
+                            <tr>
+                              <th style={{ width: '42px' }} className="ps-3 py-2">
+                                <input
+                                  type="checkbox"
+                                  className="form-check-input"
+                                  checked={allFilteredSelected}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedContactIds(
+                                        Array.from(new Set([...selectedContactIds, ...filteredAvailable.map(c => c.id)]))
+                                      );
+                                    } else {
+                                      const fIds = new Set(filteredAvailable.map(c => c.id));
+                                      setSelectedContactIds(prev => prev.filter(id => !fIds.has(id)));
+                                    }
+                                  }}
+                                />
+                              </th>
+                              <th className="py-2 fw-semibold">Name</th>
+                              <th className="py-2 fw-semibold">Phone</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredAvailable.map(c => {
+                              const checked = selectedContactIds.includes(c.id);
+                              return (
+                                <tr
+                                  key={c.id}
+                                  style={{ cursor: 'pointer', fontSize: '0.88rem' }}
+                                  onClick={() => {
+                                    setSelectedContactIds(prev =>
+                                      prev.includes(c.id) ? prev.filter(x => x !== c.id) : [...prev, c.id]
+                                    );
+                                  }}
+                                >
+                                  <td className="ps-3 py-2" onClick={(e) => e.stopPropagation()}>
+                                    <input
+                                      type="checkbox"
+                                      className="form-check-input"
+                                      checked={checked}
+                                      onChange={() => {
+                                        setSelectedContactIds(prev =>
+                                          prev.includes(c.id) ? prev.filter(x => x !== c.id) : [...prev, c.id]
+                                        );
+                                      }}
+                                    />
+                                  </td>
+                                  <td className="py-2 text-dark">{c.name || 'Anonymous Customer'}</td>
+                                  <td className="py-2 text-secondary">{c.phone}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="text-secondary mt-3 mb-2" style={{ fontSize: '0.78rem' }}>
+                    {selectedContactIds.length} selected. Contacts keep every group they are already in.
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={addingMembers || selectedContactIds.length === 0}
+                    onClick={handleAddMembersSubmit}
+                    className="btn w-100 text-white fw-semibold py-2 d-flex align-items-center justify-content-center gap-2"
+                    style={{
+                      backgroundColor: selectedContactIds.length > 0 ? '#22c55e' : '#86efac',
+                      borderColor: selectedContactIds.length > 0 ? '#22c55e' : '#86efac',
+                      borderRadius: '8px'
+                    }}
+                  >
+                    <i className="bi bi-check2"></i>
+                    <span>{addingMembers ? 'Applying...' : 'Apply'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
