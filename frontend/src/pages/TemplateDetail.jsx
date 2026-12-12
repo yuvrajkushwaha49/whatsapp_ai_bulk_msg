@@ -438,36 +438,6 @@ export default function TemplateDetail() {
                   </button>
                 )
               )}
-
-              <div className="dropdown">
-                <button className="td-btn-more" data-bs-toggle="dropdown">
-                  <i className="bi bi-three-dots-vertical"></i>
-                </button>
-                <ul className="dropdown-menu dropdown-menu-end shadow-sm">
-                  <li>
-                    <Link to="/templates" className="dropdown-item small">
-                      <i className="bi bi-grid me-2"></i>All Templates
-                    </Link>
-                  </li>
-                  {template.meta_template_id && (
-                    <li>
-                      <button className="dropdown-item small" onClick={() => copyToClipboard(template.meta_template_id, 'drop_meta_id')}>
-                        <i className="bi bi-clipboard me-2"></i>Copy Meta Template ID
-                      </button>
-                    </li>
-                  )}
-                  {canDelete && (
-                    <>
-                      <li><hr className="dropdown-divider" /></li>
-                      <li>
-                        <button className="dropdown-item small text-danger" onClick={() => setShowDeleteModal(true)}>
-                          <i className="bi bi-trash me-2"></i>Delete Template
-                        </button>
-                      </li>
-                    </>
-                  )}
-                </ul>
-              </div>
             </div>
           </div>
 
@@ -1043,8 +1013,7 @@ export default function TemplateDetail() {
                 </div>
                 <div className="flex-grow-1 text-start ms-1" style={{ lineHeight: 1.2 }}>
                   <div className="fw-bold small d-flex align-items-center gap-1 text-white">
-                    <span>WhatsApp Business</span>
-                    <i className="bi bi-patch-check-fill text-warning" style={{ fontSize: '0.85rem' }}></i>
+                    <span>{template.account?.verified_name || template.account?.display_name || template.account?.account_name || 'WhatsApp Business'}</span>
                   </div>
                   <div style={{ fontSize: '0.64rem', color: '#bbf7d0' }}>
                     <span className="badge rounded-pill bg-success-subtle text-success py-0 px-1 me-1" style={{ fontSize: '0.58rem' }}>● Online</span>
