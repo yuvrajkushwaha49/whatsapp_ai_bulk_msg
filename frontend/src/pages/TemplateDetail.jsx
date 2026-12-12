@@ -485,24 +485,6 @@ export default function TemplateDetail() {
           </div>
 
           <div className="td-hero-meta-row">
-            {template.meta_template_id && (
-              <span>
-                Meta ID: <code>{template.meta_template_id}</code>{' '}
-                <button
-                  type="button"
-                  className="td-hero-copy-icon ms-1"
-                  title="Copy Meta ID"
-                  onClick={() => copyToClipboard(template.meta_template_id, 'meta_id_copy')}
-                >
-                  <i className={`bi ${copiedKey === 'meta_id_copy' ? 'bi-check2 text-success' : 'bi-copy'}`}></i>
-                </button>
-              </span>
-            )}
-            <span>•</span>
-            <span>
-              WABA ID: <span className="td-hero-meta-waba">{template.account?.waba_id || '1763651071618866'}</span>
-            </span>
-            <span>•</span>
             <span>
               Last Synced: {template.last_synced_at ? new Date(template.last_synced_at).toLocaleDateString() : '11/5/2026'}
             </span>
@@ -640,14 +622,7 @@ export default function TemplateDetail() {
                 <i className="bi bi-layers-fill"></i>
                 <span>Components Blueprint</span>
               </button>
-              <button
-                type="button"
-                className={`td-tab-btn ${activeTab === 'specs' ? 'active' : ''}`}
-                onClick={() => setActiveTab('specs')}
-              >
-                <i className="bi bi-box"></i>
-                <span>Meta Cloud API Specs</span>
-              </button>
+              {/* Meta Cloud API Specs tab hidden per request */}
               <button
                 type="button"
                 className={`td-tab-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
@@ -871,55 +846,7 @@ export default function TemplateDetail() {
               </div>
             )}
 
-            {/* Tab 2: Meta Cloud API Specs */}
-            {activeTab === 'specs' && (
-              <div className="td-blueprint-card">
-                <div className="d-flex align-items-center justify-content-between mb-3">
-                  <h6 className="fw-bold text-dark mb-0">Meta Cloud API Specifications</h6>
-                  <span className="badge bg-light text-secondary border small">Cloud API v21.0</span>
-                </div>
-                <div className="table-responsive border rounded-3 mb-3">
-                  <table className="table table-sm table-striped align-middle mb-0">
-                    <tbody>
-                      <tr>
-                        <td className="fw-semibold text-secondary w-25">Meta Template ID</td>
-                        <td><code>{template.meta_template_id}</code></td>
-                      </tr>
-                      <tr>
-                        <td className="fw-semibold text-secondary">Local Database ID</td>
-                        <td><code>#{template.id}</code></td>
-                      </tr>
-                      <tr>
-                        <td className="fw-semibold text-secondary">Secure Hash ID (URL)</td>
-                        <td>
-                          <code>{template.hash_id || encodeHashId(template.id)}</code>
-                          <span className="badge bg-success-subtle text-success ms-2 small">Protected Salt</span>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="fw-semibold text-secondary">Template Name</td>
-                        <td><code>{template.name}</code></td>
-                      </tr>
-                      <tr>
-                        <td className="fw-semibold text-secondary">Category</td>
-                        <td>{template.category}</td>
-                      </tr>
-                      <tr>
-                        <td className="fw-semibold text-secondary">Language Code</td>
-                        <td><code>{template.language}</code></td>
-                      </tr>
-                      <tr>
-                        <td className="fw-semibold text-secondary">Target WABA ID</td>
-                        <td><code>{template.account?.waba_id}</code></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <pre className="p-3 bg-dark text-light rounded-3 small mb-0" style={{ maxHeight: '250px', overflowY: 'auto' }}>
-                  {JSON.stringify(template.components, null, 2)}
-                </pre>
-              </div>
-            )}
+            {/* Tab 2: Meta Cloud API Specs hidden per request */}
 
             {/* Tab 3: Campaigns */}
             {activeTab === 'campaigns' && (

@@ -1858,30 +1858,14 @@ export default function Templates() {
                   )}
 
                   <div className="row g-4 align-items-center">
-                    {/* Meta Details Metadata */}
+                    {/* Template Details Metadata */}
                     <div className="col-12 col-md-6">
                       <h6 className="fw-bold mb-3 border-bottom pb-2 text-dark">
                         <i className="bi bi-info-circle me-1 text-success"></i>
-                        Meta Cloud API Specifications
+                        Template Specifications
                       </h6>
 
                       <div className="card bg-light border p-3 rounded-3 mb-3">
-                        <div className="mb-2">
-                          <span className="text-muted small d-block">Meta Template ID:</span>
-                          <div className="d-flex align-items-center gap-2">
-                            <code className="text-dark fw-bold">{detailTemplate.meta_template_id || 'Not assigned'}</code>
-                            {detailTemplate.meta_template_id && (
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-link p-0 text-muted"
-                                title="Copy ID"
-                                onClick={() => copyToClipboard(detailTemplate.meta_template_id, 'modal')}
-                              >
-                                <i className={`bi ${copiedId === 'modal' ? 'bi-check2 text-success' : 'bi-clipboard'}`}></i>
-                              </button>
-                            )}
-                          </div>
-                        </div>
 
                         <div className="row g-2 mb-2">
                           <div className="col-6">
