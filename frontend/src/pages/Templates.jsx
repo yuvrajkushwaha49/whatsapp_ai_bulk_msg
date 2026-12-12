@@ -800,6 +800,18 @@ export default function Templates() {
       btnList = btnsComp?.buttons || [];
     }
 
+    const targetAccId = isForm ? formAccountId : tplOrForm?.whatsapp_account_id;
+    const simAccount =
+      accounts.find(a => String(a.id) === String(targetAccId)) ||
+      accounts.find(a => a.is_primary) ||
+      accounts[0] ||
+      null;
+    const simDisplayName =
+      simAccount?.display_name ||
+      simAccount?.verified_name ||
+      simAccount?.account_name ||
+      'WhatsApp Business';
+
     return (
       <div className="wa-phone-mockup">
         <div className="wa-screen">
@@ -809,8 +821,7 @@ export default function Templates() {
             </div>
             <div className="flex-grow-1 text-start">
               <div className="fw-bold small d-flex align-items-center gap-1 text-white">
-                <span>WhatsApp Business</span>
-                <i className="bi bi-patch-check-fill text-warning" style={{ fontSize: '0.85rem' }}></i>
+                <span>{simDisplayName}</span>
               </div>
               <div style={{ fontSize: '0.68rem', color: '#bbf7d0' }}>
                 <span className="badge rounded-pill bg-success-subtle text-success py-0 px-1 me-1" style={{ fontSize: '0.6rem' }}>● Online</span>
@@ -1243,7 +1254,7 @@ export default function Templates() {
                     {/* Left Column: Form Controls (Scrollable) */}
                     <div className="col-12 col-lg-7 tpl-modal-form-scroll">
                       <form onSubmit={handleCreateSubmit}>
-                        {/* Target WhatsApp Account */}
+                        {/* Target WhatsApp Account (Hidden by request)
                         <div className="mb-3">
                           <label className="form-label small fw-bold">
                             Target WhatsApp Business Account <span className="text-danger">*</span>
@@ -1272,6 +1283,7 @@ export default function Templates() {
                             This template will be registered under this client's official Meta Business Portfolio.
                           </div>
                         </div>
+                        */}
 
                         {/* Name & Language */}
                         <div className="row g-3 mb-3">
