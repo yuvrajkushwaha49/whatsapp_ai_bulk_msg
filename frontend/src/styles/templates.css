@@ -565,6 +565,7 @@
   font-size: 0.88rem;
   line-height: 1.45;
   color: #111827;
+  text-align: left;
   position: relative;
   align-self: flex-start;
 }
@@ -737,12 +738,14 @@
   font-size: 0.98rem;
   color: #0f172a;
   margin-bottom: 6px;
+  text-align: left;
 }
 
 .wa-bubble-preview .wa-body-text {
   white-space: pre-wrap;
   word-break: break-word;
   color: #1e293b;
+  text-align: left;
 }
 
 .wa-bubble-preview .wa-footer-text {
@@ -750,6 +753,7 @@
   color: #64748b;
   margin-top: 8px;
   font-style: italic;
+  text-align: left;
 }
 
 .wa-bubble-preview .wa-timestamp {

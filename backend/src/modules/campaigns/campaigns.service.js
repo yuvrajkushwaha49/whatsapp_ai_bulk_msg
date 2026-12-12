@@ -103,12 +103,15 @@ export async function previewAudience(businessId, { tagIds = [], contactIds = []
     if (Array.isArray(contactIds) && contactIds.length > 0) {
       const cIdNums = contactIds.map(Number);
       eligible = eligible.filter(c => cIdNums.includes(c.id));
-    } else if (Array.isArray(groupIds) && groupIds.length > 0) {
+    }
+    if (Array.isArray(groupIds) && groupIds.length > 0) {
       const gIdNums = groupIds.map(Number);
       const matchContactIds = (store.contact_group_members || []).filter(m => gIdNums.includes(m.group_id)).map(m => m.contact_id);
       eligible = eligible.filter(c => matchContactIds.includes(c.id));
-    } else if (Array.isArray(tagIds) && tagIds.length > 0) {
-      const matchContactIds = (store.contact_tags || []).filter(ct => tagIds.includes(ct.tag_id)).map(ct => ct.contact_id);
+    }
+    if (Array.isArray(tagIds) && tagIds.length > 0) {
+      const tIdNums = tagIds.map(Number);
+      const matchContactIds = (store.contact_tags || []).filter(ct => tIdNums.includes(ct.tag_id)).map(ct => ct.contact_id);
       eligible = eligible.filter(c => matchContactIds.includes(c.id));
     }
 
@@ -129,11 +132,13 @@ export async function previewAudience(businessId, { tagIds = [], contactIds = []
     const cPlaceholders = contactIds.map(() => '?').join(',');
     sql += ` AND c.id IN (${cPlaceholders})`;
     params.push(...contactIds.map(Number));
-  } else if (Array.isArray(groupIds) && groupIds.length > 0) {
+  }
+  if (Array.isArray(groupIds) && groupIds.length > 0) {
     const gPlaceholders = groupIds.map(() => '?').join(',');
     sql += ` AND EXISTS (SELECT 1 FROM contact_group_members gm WHERE gm.contact_id = c.id AND gm.group_id IN (${gPlaceholders}))`;
     params.push(...groupIds.map(Number));
-  } else if (Array.isArray(tagIds) && tagIds.length > 0) {
+  }
+  if (Array.isArray(tagIds) && tagIds.length > 0) {
     const tPlaceholders = tagIds.map(() => '?').join(',');
     sql += ` AND EXISTS (SELECT 1 FROM contact_tags ct WHERE ct.contact_id = c.id AND ct.tag_id IN (${tPlaceholders}))`;
     params.push(...tagIds.map(Number));
@@ -253,13 +258,33 @@ export async function preflightCheck(businessId, { campaignId, whatsappAccountId
   };
 }
 
-export async function createCampaign(businessId, { name, purpose, whatsappAccountId, whatsappAccountIds = [], templateId, tagIds = [], contactIds = [], groupIds = [], variableMappings = {}, scheduledAt = null }, userId = null, ipAddress = '127.0.0.1') {
+export async function createCampaign(businessId, { name, purpose = 'Marketing', whatsappAccountId, whatsappAccountIds = [], templateId, tagIds = [], contactIds = [], groupIds = [], variableMappings = {}, scheduledAt = null }, userId = null, ipAddress = '127.0.0.1') {
+  const safePurpose = purpose || 'Marketing';
   const audience = await previewAudience(businessId, { tagIds, contactIds, groupIds });
 
-  // Support single or multiple sending accounts
-  const accountIdsList = Array.isArray(whatsappAccountIds) && whatsappAccountIds.length > 0 
-    ? whatsappAccountIds.map(Number) 
-    : [Number(whatsappAccountId)];
+  // Support single or multiple sending accounts; auto-fallback to primary connected account if omitted
+  let accountIdsList = Array.isArray(whatsappAccountIds) && whatsappAccountIds.length > 0
+    ? whatsappAccountIds.map(Number).filter(Boolean)
+    : (whatsappAccountId ? [Number(whatsappAccountId)] : []);
+
+  if (accountIdsList.length === 0) {
+    if (isUsingFallback()) {
+      const store = getMemoryStore();
+      const activeAcc = (store.whatsapp_accounts || []).find(a => a.business_id === Number(businessId) && a.admin_status !== 'DEACTIVE');
+      if (activeAcc) accountIdsList = [Number(activeAcc.id)];
+    } else {
+      const accRows = await executeQuery(
+        `SELECT id FROM whatsapp_accounts WHERE business_id = ? AND (admin_status IS NULL OR admin_status != 'DEACTIVE') ORDER BY is_primary DESC, created_at DESC LIMIT 1`,
+        [businessId]
+      );
+      if (accRows.length > 0) accountIdsList = [Number(accRows[0].id)];
+    }
+  }
+
+  if (accountIdsList.length === 0 || !accountIdsList[0]) {
+    throw new Error('No connected WhatsApp account found. Please connect a WhatsApp number first.');
+  }
+
   const primaryAccountId = accountIdsList[0];
 
   const enrichedMappings = {
@@ -281,7 +306,7 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
       template_id: Number(templateId),
       created_by: userId ? Number(userId) : null,
       name,
-      purpose,
+      purpose: safePurpose,
       status: initialStatus,
       total_recipients: audience.estimatedCount,
       sent_count: 0,
@@ -299,11 +324,13 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
     if (Array.isArray(contactIds) && contactIds.length > 0) {
       const cIdNums = contactIds.map(Number);
       eligibleContacts = eligibleContacts.filter(c => cIdNums.includes(c.id));
-    } else if (Array.isArray(groupIds) && groupIds.length > 0) {
+    }
+    if (Array.isArray(groupIds) && groupIds.length > 0) {
       const gIdNums = groupIds.map(Number);
       const matchContactIds = (store.contact_group_members || []).filter(m => gIdNums.includes(m.group_id)).map(m => m.contact_id);
       eligibleContacts = eligibleContacts.filter(c => matchContactIds.includes(c.id));
-    } else if (Array.isArray(tagIds) && tagIds.length > 0) {
+    }
+    if (Array.isArray(tagIds) && tagIds.length > 0) {
       const tIdNums = tagIds.map(Number);
       const matchContactIds = (store.contact_tags || []).filter(ct => tIdNums.includes(ct.tag_id)).map(ct => ct.contact_id);
       eligibleContacts = eligibleContacts.filter(c => matchContactIds.includes(c.id));
@@ -349,7 +376,7 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
   const result = await executeQuery(
     `INSERT INTO campaigns (business_id, whatsapp_account_id, template_id, created_by, name, purpose, status, total_recipients, variable_mappings, scheduled_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [businessId, primaryAccountId, templateId, userId || null, name, purpose, initialStatus, audience.estimatedCount, JSON.stringify(enrichedMappings), parsedScheduledAt]
+    [businessId, primaryAccountId, templateId, userId || null, name, safePurpose, initialStatus, audience.estimatedCount, JSON.stringify(enrichedMappings), parsedScheduledAt]
   );
   const campaignId = result.insertId;
 
@@ -367,11 +394,13 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
     const cPlaceholders = contactIds.map(() => '?').join(',');
     contactSelectSql += ` AND c.id IN (${cPlaceholders})`;
     params.push(...contactIds.map(Number));
-  } else if (Array.isArray(groupIds) && groupIds.length > 0) {
+  }
+  if (Array.isArray(groupIds) && groupIds.length > 0) {
     const gPlaceholders = groupIds.map(() => '?').join(',');
     contactSelectSql += ` AND EXISTS (SELECT 1 FROM contact_group_members gm WHERE gm.contact_id = c.id AND gm.group_id IN (${gPlaceholders}))`;
     params.push(...groupIds.map(Number));
-  } else if (Array.isArray(tagIds) && tagIds.length > 0) {
+  }
+  if (Array.isArray(tagIds) && tagIds.length > 0) {
     const tPlaceholders = tagIds.map(() => '?').join(',');
     contactSelectSql += ` AND EXISTS (SELECT 1 FROM contact_tags ct WHERE ct.contact_id = c.id AND ct.tag_id IN (${tPlaceholders}))`;
     params.push(...tagIds.map(Number));

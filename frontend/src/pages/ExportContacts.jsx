@@ -143,9 +143,9 @@ export default function ExportContacts() {
       {/* Toast Alert */}
       {toastMsg && (
         <div
-          className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm position-fixed top-0 end-0 m-3 z-3`}
+          className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm position-fixed top-0 end-0 m-3`}
           role="alert"
-          style={{ maxWidth: '420px', zIndex: 1080 }}
+          style={{ maxWidth: '420px', zIndex: 9999 }}
         >
           <div className="d-flex align-items-center gap-2">
             <i className={`bi ${toastMsg.type === 'success' ? 'bi-check-circle-fill' : 'bi-info-circle-fill'}`}></i>
