@@ -597,7 +597,7 @@ export default function WhatsAppAccounts() {
               <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
                 <div>
                   <h2 className="fw-bold text-dark mb-1" style={{ fontSize: '18.5px' }}>
-                    Connected Numbers &amp; Meta Connect
+                    Connected Numbers
                   </h2>
                   <p className="text-muted small mb-0">
                     Connect new WhatsApp Business numbers and manage active or deregistered accounts in one place.
@@ -1002,6 +1002,7 @@ export default function WhatsAppAccounts() {
                           <div className="d-flex align-items-center justify-content-between gap-2">
                             {canDisconnectOrDelete && (
                               isConnected ? (
+                                /* Deregister button commented out per request
                                 <button
                                   type="button"
                                   className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3 py-1"
@@ -1017,6 +1018,8 @@ export default function WhatsAppAccounts() {
                                   <i className="bi bi-x-circle"></i>
                                   <span>Deregister</span>
                                 </button>
+                                */
+                                null
                               ) : (
                                 <button
                                   type="button"

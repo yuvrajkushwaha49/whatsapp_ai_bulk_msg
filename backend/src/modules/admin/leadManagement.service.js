@@ -1,5 +1,6 @@
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { emitToTenant } from '../../socket.js';
+import { createNotification } from '../notifications/notifications.service.js';
 import logger from '../../utils/logger.js';
 
 export const DEFAULT_LEAD_MANAGEMENT = {
@@ -293,6 +294,16 @@ export async function captureLeadFromInboundMessage({
       if (contact) {
         if (!Array.isArray(contact.tags)) contact.tags = [];
         if (!contact.tags.includes(greyStatus)) contact.tags.push(greyStatus);
+        const existingCf = typeof contact.custom_fields === 'string'
+          ? (() => { try { return JSON.parse(contact.custom_fields); } catch (_) { return {}; } })()
+          : (contact.custom_fields || {});
+        contact.custom_fields = {
+          ...existingCf,
+          lead_status: greyStatus,
+          source: whatsappSource,
+          matched_keyword: matchedKeyword,
+          last_message: messageText
+        };
       }
       saveMemoryStore();
     } else {
@@ -334,8 +345,64 @@ export async function captureLeadFromInboundMessage({
            WHERE id = ? AND (tags IS NULL OR NOT JSON_CONTAINS(COALESCE(tags, '[]'), JSON_QUOTE(?)))`,
           [greyStatus, contact.id, greyStatus]
         ).catch(() => {});
+
+        await executeQuery(
+          `UPDATE contacts
+           SET custom_fields = JSON_SET(
+                 COALESCE(NULLIF(custom_fields, ''), '{}'),
+                 '$.lead_status', ?,
+                 '$.source', ?,
+                 '$.matched_keyword', ?,
+                 '$.last_message', ?
+               ),
+               updated_at = NOW()
+           WHERE id = ?`,
+          [greyStatus, whatsappSource, matchedKeyword, messageText, contact.id]
+        ).catch(() => {});
       }
     }
+
+    // Notify company owner(s) via persistent Notifications + real-time socket
+    try {
+      let ownerIds = [];
+      if (isUsingFallback()) {
+        const store = getMemoryStore();
+        ownerIds = (store.users || [])
+          .filter((u) => Number(u.business_id) === Number(businessId) && u.role === 'owner')
+          .map((u) => u.id);
+      } else {
+        const ownerRows = await executeQuery(
+          `SELECT id FROM users WHERE business_id = ? AND role = 'owner' LIMIT 5`,
+          [businessId]
+        );
+        ownerIds = (ownerRows || []).map((r) => r.id);
+      }
+
+      const notifTitle = 'New WhatsApp Lead Captured';
+      const notifMsg = `${customerName} (${customerPhone}) replied with "${matchedKeyword}" and was added to Leads Manager as ${greyStatus}.`;
+
+      if (ownerIds.length > 0) {
+        for (const ownerId of ownerIds) {
+          await createNotification({
+            businessId: Number(businessId),
+            userId: ownerId,
+            title: notifTitle,
+            message: notifMsg,
+            type: 'success',
+            link: '/leads'
+          }).catch(() => {});
+        }
+      } else {
+        await createNotification({
+          businessId: Number(businessId),
+          userId: null,
+          title: notifTitle,
+          message: notifMsg,
+          type: 'success',
+          link: '/leads'
+        }).catch(() => {});
+      }
+    } catch (_) {}
 
     logger.info(
       `🎯 [LeadCapture] Captured "${customerName}" (${customerPhone}) as "${greyStatus}" via keyword "${matchedKeyword}" (biz: ${businessId})`

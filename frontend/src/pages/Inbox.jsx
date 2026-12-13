@@ -1075,29 +1075,31 @@ export default function Inbox() {
               </button>
             </div>
 
-            {/* Multi-Account Selection Pill */}
-            <div className="inbox-account-pill">
-              <i className="bi bi-whatsapp inbox-account-icon"></i>
-              <select
-                className="inbox-account-select"
-                value={selectedAccountId}
-                onChange={(e) => {
-                  const newAccId = e.target.value;
-                  setSelectedAccountId(newAccId);
-                  selectedAccountIdRef.current = newAccId;
-                  loadConversations(true, newAccId);
-                  loadStats(newAccId);
-                }}
-              >
-                <option value="all">All WhatsApp Channels ({accounts.length})</option>
-                {accounts.map(acc => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.display_name || acc.verified_name || acc.account_name || 'WhatsApp'} ({acc.phone_number}) {acc.is_primary ? '★ Primary' : ''}
-                  </option>
-                ))}
-              </select>
-              <i className="bi bi-chevron-down inbox-account-chevron"></i>
-            </div>
+            {/* Multi-Account Selection Pill (only shown when more than 1 WhatsApp account is connected) */}
+            {accounts.length > 1 && (
+              <div className="inbox-account-pill">
+                <i className="bi bi-whatsapp inbox-account-icon"></i>
+                <select
+                  className="inbox-account-select"
+                  value={selectedAccountId}
+                  onChange={(e) => {
+                    const newAccId = e.target.value;
+                    setSelectedAccountId(newAccId);
+                    selectedAccountIdRef.current = newAccId;
+                    loadConversations(true, newAccId);
+                    loadStats(newAccId);
+                  }}
+                >
+                  <option value="all">All WhatsApp Channels ({accounts.length})</option>
+                  {accounts.map(acc => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.display_name || acc.verified_name || acc.account_name || 'WhatsApp'} ({acc.phone_number}) {acc.is_primary ? '★ Primary' : ''}
+                    </option>
+                  ))}
+                </select>
+                <i className="bi bi-chevron-down inbox-account-chevron"></i>
+              </div>
+            )}
 
             {/* Search Input */}
             <div className="inbox-search-box">

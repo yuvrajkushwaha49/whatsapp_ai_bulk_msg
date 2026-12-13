@@ -205,25 +205,6 @@ export default function ActivityLogs() {
               <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
               <span>Refresh</span>
             </button>
-
-            <button
-              type="button"
-              onClick={handleExportCSV}
-              disabled={logs.length === 0}
-              className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3"
-              style={{
-                borderRadius: '8px',
-                border: '1px solid #86efac',
-                backgroundColor: '#ffffff',
-                color: '#16a34a',
-                height: '34px',
-                fontSize: '12.5px'
-              }}
-              title="Export CSV"
-            >
-              <i className="bi bi-download"></i>
-              <span>Export CSV</span>
-            </button>
           </div>
         </div>
 
