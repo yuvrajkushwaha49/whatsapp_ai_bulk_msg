@@ -910,7 +910,7 @@ export default function AdminConfigurations() {
                     fetchLeadManagement(nextId);
                   }}
                 >
-                  <option value="">Platform Defaults</option>
+                  <option value="">Defaults</option>
                   {lmCompanies.map((c) => (
                     <option key={c.id} value={String(c.id)}>
                       {c.business_name || c.name || c.company_name || `Company #${c.id}`}
