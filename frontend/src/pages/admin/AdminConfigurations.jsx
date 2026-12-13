@@ -328,7 +328,9 @@ export default function AdminConfigurations() {
     }
   };
 
-  const selectedCompanyName = lmCompanies.find((c) => String(c.id) === String(lmCompanyId))?.business_name || '';
+  const selectedCompanyObj = lmCompanies.find((c) => String(c.id) === String(lmCompanyId));
+  const selectedCompanyName =
+    selectedCompanyObj?.business_name || selectedCompanyObj?.name || selectedCompanyObj?.company_name || '';
 
   const updateGroupField = (group, field, value) => {
     setSettings(prev => ({
@@ -911,7 +913,7 @@ export default function AdminConfigurations() {
                   <option value="">Platform Defaults</option>
                   {lmCompanies.map((c) => (
                     <option key={c.id} value={String(c.id)}>
-                      {c.business_name}
+                      {c.business_name || c.name || c.company_name || `Company #${c.id}`}
                     </option>
                   ))}
                 </select>
