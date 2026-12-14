@@ -508,7 +508,18 @@ export default function LeadManagerView({ canDelete = true }) {
                   <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Assigned To</th>
                   <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Location</th>
                   <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Created</th>
-                  <th className="fw-semibold text-secondary py-3 pe-3 border-bottom text-end text-nowrap">Actions</th>
+                  <th
+                    className="fw-semibold text-secondary py-3 pe-3 ps-3 border-bottom text-end text-nowrap"
+                    style={{
+                      position: 'sticky',
+                      right: 0,
+                      zIndex: 2,
+                      backgroundColor: '#f8fafc',
+                      boxShadow: '-4px 0 8px rgba(15, 23, 42, 0.05)'
+                    }}
+                  >
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -561,7 +572,17 @@ export default function LeadManagerView({ canDelete = true }) {
                       <td className="py-3 text-secondary text-nowrap" style={{ fontSize: '12.5px' }}>
                         {formatLeadDate(lead.created_at)}
                       </td>
-                      <td className="py-3 pe-3 text-end text-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <td
+                        className="py-3 pe-3 ps-3 text-end text-nowrap"
+                        style={{
+                          position: 'sticky',
+                          right: 0,
+                          zIndex: 1,
+                          backgroundColor: '#ffffff',
+                          boxShadow: '-4px 0 8px rgba(15, 23, 42, 0.05)'
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="d-inline-flex align-items-center gap-2">
                           {isGrey && (
                             <>
