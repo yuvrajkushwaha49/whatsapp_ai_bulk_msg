@@ -154,6 +154,22 @@ export default function LeadManagerView({ canDelete = true }) {
     return Array.from(set).sort();
   }, [leads, stateFilter]);
 
+  const leadStats = useMemo(() => {
+    const totalLeads = leads.length;
+    let newAndCallback = 0;
+    let qualifiedAndConverted = 0;
+    let assignedLeads = 0;
+
+    leads.forEach((lead) => {
+      const st = String(getLeadStatus(lead) || '').toLowerCase();
+      if (st === 'new lead' || st === 'callback requested') newAndCallback += 1;
+      if (st === 'qualified' || st === 'converted') qualifiedAndConverted += 1;
+      if (lead.assigned_user_id || lead.assigned_user_name) assignedLeads += 1;
+    });
+
+    return { totalLeads, newAndCallback, qualifiedAndConverted, assignedLeads };
+  }, [leads]);
+
   const filteredLeads = useMemo(() => {
     return leads.filter((lead) => {
       const cf = getCustom(lead);
@@ -320,74 +336,139 @@ export default function LeadManagerView({ canDelete = true }) {
         </div>
       )}
 
-      <div className="bg-white rounded-4 border p-4 shadow-sm" style={{ borderColor: '#e2e8f0' }}>
-        {/* Header */}
-        <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap pb-3 mb-3 border-bottom" style={{ borderColor: '#f1f5f9' }}>
-          <div className="d-flex align-items-center gap-2">
-            <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '19px', letterSpacing: '-0.01em' }}>
-              Lead Manager
-            </h2>
-            <span
-              className="badge rounded-pill fw-semibold"
-              style={{
-                backgroundColor: '#f1f5f9',
-                color: '#475569',
-                fontSize: '12px',
-                padding: '5px 10px'
-              }}
-            >
-              {filteredLeads.length} {filteredLeads.length === 1 ? 'lead' : 'leads'}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
-            style={{
-              backgroundColor: '#22c55e',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '8px',
-              fontSize: '13.5px',
-              boxShadow: '0 1px 3px rgba(34, 197, 94, 0.25)'
-            }}
-            onClick={() => setShowAddModal(true)}
+      {/* Top 4 KPI Stat Cards matching WhatsApp Templates & Reference */}
+      <div
+        className="mb-3"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+          gap: '14px'
+        }}
+      >
+        <div
+          className="bg-white rounded-4 border p-3 d-flex align-items-center gap-3 shadow-sm"
+          style={{ borderColor: '#e2e8f0' }}
+        >
+          <div
+            className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+            style={{ width: '44px', height: '44px', backgroundColor: '#dcfce7', color: '#16a34a', fontSize: '1.2rem' }}
           >
-            <i className="bi bi-plus-lg"></i>
-            <span>Add Lead</span>
-          </button>
+            <i className="bi bi-people-fill"></i>
+          </div>
+          <div>
+            <div className="text-secondary fw-medium" style={{ fontSize: '12.5px' }}>Total Leads</div>
+            <div className="fw-bold text-dark" style={{ fontSize: '22px', lineHeight: 1.15 }}>{leadStats.totalLeads}</div>
+          </div>
         </div>
 
-        {/* Filter Bar */}
         <div
-          className="mb-4 p-3 rounded-3"
+          className="bg-white rounded-4 border p-3 d-flex align-items-center gap-3 shadow-sm"
+          style={{ borderColor: '#e2e8f0' }}
+        >
+          <div
+            className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+            style={{ width: '44px', height: '44px', backgroundColor: '#dcfce7', color: '#16a34a', fontSize: '1.2rem' }}
+          >
+            <i className="bi bi-telephone-inbound-fill"></i>
+          </div>
+          <div>
+            <div className="text-secondary fw-medium" style={{ fontSize: '12.5px' }}>New &amp; Callback</div>
+            <div className="fw-bold text-dark" style={{ fontSize: '22px', lineHeight: 1.15 }}>{leadStats.newAndCallback}</div>
+          </div>
+        </div>
+
+        <div
+          className="bg-white rounded-4 border p-3 d-flex align-items-center gap-3 shadow-sm"
+          style={{ borderColor: '#e2e8f0' }}
+        >
+          <div
+            className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+            style={{ width: '44px', height: '44px', backgroundColor: '#dcfce7', color: '#16a34a', fontSize: '1.2rem' }}
+          >
+            <i className="bi bi-check-circle-fill"></i>
+          </div>
+          <div>
+            <div className="text-secondary fw-medium" style={{ fontSize: '12.5px' }}>Qualified &amp; Converted</div>
+            <div className="fw-bold text-dark" style={{ fontSize: '22px', lineHeight: 1.15 }}>{leadStats.qualifiedAndConverted}</div>
+          </div>
+        </div>
+
+        <div
+          className="bg-white rounded-4 border p-3 d-flex align-items-center gap-3 shadow-sm"
+          style={{ borderColor: '#e2e8f0' }}
+        >
+          <div
+            className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+            style={{ width: '44px', height: '44px', backgroundColor: '#dcfce7', color: '#16a34a', fontSize: '1.2rem' }}
+          >
+            <i className="bi bi-person-check-fill"></i>
+          </div>
+          <div>
+            <div className="text-secondary fw-medium" style={{ fontSize: '12.5px' }}>Assigned Leads</div>
+            <div className="fw-bold text-dark" style={{ fontSize: '22px', lineHeight: 1.15 }}>{leadStats.assignedLeads}</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-4 border p-4 shadow-sm" style={{ borderColor: '#e2e8f0' }}>
+        {/* Header with All Leads (N) on Left + Search & Add Lead on Right */}
+        <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap pb-3 mb-3 border-bottom" style={{ borderColor: '#f1f5f9' }}>
+          <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px', letterSpacing: '-0.01em' }}>
+            All Leads ({filteredLeads.length})
+          </h2>
+
+          <div className="d-flex align-items-center gap-2 flex-wrap">
+            <div className="position-relative" style={{ width: '240px' }}>
+              <i
+                className="bi bi-search text-muted position-absolute"
+                style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
+              ></i>
+              <input
+                type="text"
+                className="form-control form-control-sm bg-white"
+                style={{ paddingLeft: '32px', borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
+                placeholder="Search name, phone, email..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <button
+              type="button"
+              className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3"
+              style={{
+                backgroundColor: '#22c55e',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '8px',
+                height: '38px',
+                fontSize: '13.5px',
+                boxShadow: '0 1px 3px rgba(34, 197, 94, 0.25)'
+              }}
+              onClick={() => setShowAddModal(true)}
+            >
+              <i className="bi bi-plus-lg"></i>
+              <span>Add Lead</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Horizontal Scrollable Filter Bar */}
+        <div
+          className="mb-3"
           style={{
-            backgroundColor: '#f8fafc',
-            border: '1px solid #e2e8f0',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))',
+            display: 'flex',
+            flexWrap: 'nowrap',
+            overflowX: 'auto',
             gap: '10px',
-            alignItems: 'center'
+            paddingBottom: '8px',
+            alignItems: 'center',
+            scrollbarWidth: 'thin'
           }}
         >
-          <div className="position-relative" style={{ gridColumn: 'span 1' }}>
-            <i
-              className="bi bi-search text-muted position-absolute"
-              style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
-            ></i>
-            <input
-              type="text"
-              className="form-control form-control-sm bg-white"
-              style={{ paddingLeft: '32px', borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
-              placeholder="Search name, phone, email..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-
           <select
             className="form-select form-select-sm bg-white"
-            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
+            style={{ flexShrink: 0, width: 'auto', minWidth: '140px', paddingRight: '32px', borderRadius: '8px', height: '36px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -399,7 +480,7 @@ export default function LeadManagerView({ canDelete = true }) {
 
           <select
             className="form-select form-select-sm bg-white"
-            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
+            style={{ flexShrink: 0, width: 'auto', minWidth: '140px', paddingRight: '32px', borderRadius: '8px', height: '36px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value)}
           >
@@ -411,7 +492,7 @@ export default function LeadManagerView({ canDelete = true }) {
 
           <select
             className="form-select form-select-sm bg-white"
-            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
+            style={{ flexShrink: 0, width: 'auto', minWidth: '150px', paddingRight: '32px', borderRadius: '8px', height: '36px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={campaignFilter}
             onChange={(e) => setCampaignFilter(e.target.value)}
           >
@@ -423,7 +504,7 @@ export default function LeadManagerView({ canDelete = true }) {
 
           <select
             className="form-select form-select-sm bg-white"
-            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
+            style={{ flexShrink: 0, width: 'auto', minWidth: '135px', paddingRight: '32px', borderRadius: '8px', height: '36px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={agentFilter}
             onChange={(e) => setAgentFilter(e.target.value)}
           >
@@ -434,27 +515,9 @@ export default function LeadManagerView({ canDelete = true }) {
             ))}
           </select>
 
-          <input
-            type="date"
-            className="form-control form-control-sm bg-white"
-            style={{ borderRadius: '8px', height: '38px', fontSize: '12.5px', borderColor: '#cbd5e1' }}
-            title="Created from"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-          />
-
-          <input
-            type="date"
-            className="form-control form-control-sm bg-white"
-            style={{ borderRadius: '8px', height: '38px', fontSize: '12.5px', borderColor: '#cbd5e1' }}
-            title="Created to"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-          />
-
           <select
             className="form-select form-select-sm bg-white"
-            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
+            style={{ flexShrink: 0, width: 'auto', minWidth: '130px', paddingRight: '32px', borderRadius: '8px', height: '36px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={stateFilter}
             onChange={(e) => {
               setStateFilter(e.target.value);
@@ -469,7 +532,7 @@ export default function LeadManagerView({ canDelete = true }) {
 
           <select
             className="form-select form-select-sm bg-white"
-            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
+            style={{ flexShrink: 0, width: 'auto', minWidth: '140px', paddingRight: '32px', borderRadius: '8px', height: '36px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={districtFilter}
             onChange={(e) => setDistrictFilter(e.target.value)}
             disabled={availableDistricts.length === 0}
@@ -479,6 +542,24 @@ export default function LeadManagerView({ canDelete = true }) {
               <option key={dist} value={dist}>{dist}</option>
             ))}
           </select>
+
+          <input
+            type="date"
+            className="form-control form-control-sm bg-white"
+            style={{ flexShrink: 0, width: '150px', borderRadius: '8px', height: '36px', fontSize: '12.5px', borderColor: '#cbd5e1' }}
+            title="Created from"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+          />
+
+          <input
+            type="date"
+            className="form-control form-control-sm bg-white"
+            style={{ flexShrink: 0, width: '150px', borderRadius: '8px', height: '36px', fontSize: '12.5px', borderColor: '#cbd5e1' }}
+            title="Created to"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+          />
         </div>
 
         {/* Table */}
