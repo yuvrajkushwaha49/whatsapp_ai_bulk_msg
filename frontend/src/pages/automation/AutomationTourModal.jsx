@@ -70,6 +70,42 @@ const BUILDER_TOUR_STEPS = [
   }
 ];
 
+function measureTargetWithBounds(selector) {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+
+  // Determine visible clip container (modal body vs main viewport below sticky navbar)
+  const modalBody = el.closest('.modal-body, .modal-automation-body');
+  let boundTop = 68;
+  let boundBottom = window.innerHeight - 12;
+
+  if (modalBody) {
+    const mb = modalBody.getBoundingClientRect();
+    boundTop = Math.max(12, mb.top + 2);
+    boundBottom = Math.min(window.innerHeight - 12, mb.bottom - 2);
+  }
+
+  const visibleTop = Math.max(r.top, boundTop);
+  const visibleBottom = Math.min(r.bottom, boundBottom);
+  const isVisible = visibleBottom - visibleTop >= 18 && r.right > 0 && r.left < window.innerWidth;
+
+  return {
+    raw: { top: r.top, left: r.left, width: r.width, height: r.height, bottom: r.bottom },
+    clamped: {
+      top: visibleTop,
+      left: Math.max(8, r.left),
+      width: Math.min(r.width, window.innerWidth - 16),
+      height: Math.max(0, visibleBottom - visibleTop),
+      bottom: visibleBottom
+    },
+    bounds: { top: boundTop, bottom: boundBottom },
+    isVisible
+  };
+}
+
 export default function AutomationTourModal({
   isOpen,
   onClose,
@@ -80,7 +116,7 @@ export default function AutomationTourModal({
 }) {
   const steps = mode === 'dashboard' ? DASHBOARD_TOUR_STEPS : BUILDER_TOUR_STEPS;
   const [stepIdx, setStepIdx] = useState(0);
-  const [targetRect, setTargetRect] = useState(null);
+  const [targetInfo, setTargetInfo] = useState(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -108,31 +144,19 @@ export default function AutomationTourModal({
   }, [stepIdx, isOpen]);
 
   const current = steps[stepIdx] || steps[0];
+  const nextStep = stepIdx < steps.length - 1 ? steps[stepIdx + 1] : null;
   const isFirst = stepIdx === 0;
   const isLast = stepIdx === steps.length - 1;
 
-  // Track highlighted target element position on screen
+  // Track highlighted target element position on screen & clamp to visible bounds
   useEffect(() => {
     if (!isOpen || !current?.targetSelector) {
-      setTargetRect(null);
+      setTargetInfo(null);
       return;
     }
 
     const updateRect = () => {
-      const el = document.querySelector(current.targetSelector);
-      if (el) {
-        const r = el.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) {
-          setTargetRect({
-            top: r.top,
-            left: r.left,
-            width: r.width,
-            height: r.height
-          });
-          return;
-        }
-      }
-      setTargetRect(null);
+      setTargetInfo(measureTargetWithBounds(current.targetSelector));
     };
 
     const scrollAndMeasure = () => {
@@ -162,9 +186,25 @@ export default function AutomationTourModal({
   if (!isOpen) return null;
 
   const pillWidth = Math.min(330, window.innerWidth - 32);
-  const showBelow = targetRect ? targetRect.top < 155 : false;
-  const targetCenterX = targetRect
-    ? targetRect.left + targetRect.width / 2
+  const isVisible = Boolean(targetInfo?.isVisible);
+  const rect = targetInfo?.clamped;
+
+  // Decide whether pill sits above target, below target, or docked cleanly when target is scrolled off-screen
+  let placement = 'docked';
+  if (isVisible && rect && targetInfo?.bounds) {
+    const spaceAbove = rect.top - targetInfo.bounds.top;
+    const spaceBelow = targetInfo.bounds.bottom - rect.bottom;
+    if (spaceAbove >= 165) {
+      placement = 'above';
+    } else if (spaceBelow >= 165) {
+      placement = 'below';
+    } else {
+      placement = 'docked';
+    }
+  }
+
+  const targetCenterX = rect
+    ? rect.left + rect.width / 2
     : window.innerWidth / 2;
   const pillLeft = Math.min(
     window.innerWidth - pillWidth - 16,
@@ -175,32 +215,45 @@ export default function AutomationTourModal({
     Math.max(20, targetCenterX - pillLeft - 18)
   );
 
-  const containerStyle = targetRect
-    ? showBelow
-      ? {
-          position: 'fixed',
-          top: `${targetRect.top + targetRect.height + 10}px`,
-          left: `${pillLeft}px`,
-          width: `${pillWidth}px`,
-          pointerEvents: 'none',
-          transition: 'all 0.22s ease'
-        }
-      : {
-          position: 'fixed',
-          bottom: `${Math.max(16, window.innerHeight - targetRect.top + 10)}px`,
-          left: `${pillLeft}px`,
-          width: `${pillWidth}px`,
-          pointerEvents: 'none',
-          transition: 'all 0.22s ease'
-        }
-    : {
-        position: 'fixed',
-        top: '24px',
-        left: `${pillLeft}px`,
-        width: `${pillWidth}px`,
-        pointerEvents: 'none',
-        transition: 'all 0.22s ease'
-      };
+  let containerStyle;
+  if (placement === 'above' && rect) {
+    containerStyle = {
+      position: 'fixed',
+      bottom: `${Math.max(16, window.innerHeight - rect.top + 8)}px`,
+      left: `${pillLeft}px`,
+      width: `${pillWidth}px`,
+      pointerEvents: 'none',
+      transition: 'all 0.18s ease'
+    };
+  } else if (placement === 'below' && rect) {
+    containerStyle = {
+      position: 'fixed',
+      top: `${Math.min(window.innerHeight - 150, rect.bottom + 8)}px`,
+      left: `${pillLeft}px`,
+      width: `${pillWidth}px`,
+      pointerEvents: 'none',
+      transition: 'all 0.18s ease'
+    };
+  } else {
+    // Target is scrolled off-screen (or no vertical room): dock cleanly at bottom-right so Next/Back is NEVER lost or clipped
+    containerStyle = {
+      position: 'fixed',
+      bottom: '20px',
+      right: '20px',
+      width: `${pillWidth}px`,
+      pointerEvents: 'none',
+      transition: 'all 0.18s ease'
+    };
+  }
+
+  const handleFocusTarget = () => {
+    if (!current?.targetSelector) return;
+    const el = document.querySelector(current.targetSelector);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      setTimeout(() => setTargetInfo(measureTargetWithBounds(current.targetSelector)), 260);
+    }
+  };
 
   return (
     <div
@@ -211,42 +264,42 @@ export default function AutomationTourModal({
         zIndex: 10055
       }}
     >
-      {/* Glowing green box around the active target */}
-      {targetRect && (
+      {/* Glowing green box around the active target (strictly clamped inside visible bounds) */}
+      {isVisible && rect && (
         <div
           style={{
             position: 'fixed',
-            top: `${targetRect.top - 5}px`,
-            left: `${targetRect.left - 5}px`,
-            width: `${targetRect.width + 10}px`,
-            height: `${targetRect.height + 10}px`,
+            top: `${rect.top - 4}px`,
+            left: `${rect.left - 4}px`,
+            width: `${rect.width + 8}px`,
+            height: `${rect.height + 8}px`,
             border: '2.5px solid #22c55e',
             borderRadius: '12px',
-            boxShadow: '0 0 0 4px rgba(34, 197, 94, 0.22), 0 0 22px rgba(34, 197, 94, 0.55)',
+            boxShadow: '0 0 0 4px rgba(34, 197, 94, 0.22), 0 0 20px rgba(34, 197, 94, 0.5)',
             pointerEvents: 'none',
-            transition: 'all 0.22s ease'
+            transition: 'all 0.15s ease'
           }}
         />
       )}
 
       {/* Single-Step Inline Pointer Pill + Curved Green Arrow */}
       <div style={containerStyle}>
-        {targetRect && showBelow && (
+        {placement === 'below' && (
           <svg
             width="36"
-            height="22"
-            viewBox="0 0 36 22"
+            height="20"
+            viewBox="0 0 36 20"
             fill="none"
             style={{ marginLeft: `${arrowLeftInPill}px`, marginBottom: '-2px', display: 'block', pointerEvents: 'none' }}
           >
             <path
-              d="M18 20 C18 11, 21 6, 18 3"
+              d="M18 18 C18 10, 21 5, 18 2"
               stroke="#16a34a"
               strokeWidth="2.6"
               strokeLinecap="round"
             />
             <path
-              d="M12 8 L18 2 L24 8"
+              d="M12 7 L18 1 L24 7"
               stroke="#16a34a"
               strokeWidth="2.6"
               strokeLinecap="round"
@@ -260,7 +313,7 @@ export default function AutomationTourModal({
           style={{
             border: '1.5px solid #86efac',
             borderRadius: '16px',
-            padding: '8px 12px',
+            padding: '9px 12px',
             width: '100%',
             pointerEvents: 'auto',
             boxShadow: '0 10px 26px rgba(22, 163, 74, 0.22)'
@@ -297,10 +350,28 @@ export default function AutomationTourModal({
             {current.hintText}
           </div>
 
+          {nextStep && (
+            <div className="mt-1.5 px-2 py-1 rounded-2" style={{ backgroundColor: '#f0fdf4', fontSize: '0.71rem', color: '#15803d' }}>
+              <strong>Up Next:</strong> {nextStep.pointerText}
+            </div>
+          )}
+
           <div className="d-flex align-items-center justify-content-between gap-2 mt-2 pt-1.5 border-top" style={{ borderColor: '#f1f5f9' }}>
-            <span className="text-muted fw-semibold" style={{ fontSize: '0.7rem' }}>
-              {stepIdx + 1} / {steps.length}
-            </span>
+            <div className="d-flex align-items-center gap-2">
+              <span className="text-muted fw-semibold" style={{ fontSize: '0.7rem' }}>
+                {stepIdx + 1} / {steps.length}
+              </span>
+              {!isVisible && current.targetSelector && (
+                <button
+                  type="button"
+                  className="btn btn-link p-0 text-success fw-semibold text-decoration-none"
+                  style={{ fontSize: '0.7rem' }}
+                  onClick={handleFocusTarget}
+                >
+                  <i className="bi bi-crosshair me-1"></i>Show Step
+                </button>
+              )}
+            </div>
 
             <div className="d-flex align-items-center gap-1.5">
               {!isFirst && (
@@ -336,22 +407,22 @@ export default function AutomationTourModal({
           </div>
         </div>
 
-        {targetRect && !showBelow && (
+        {placement === 'above' && (
           <svg
             width="40"
-            height="24"
-            viewBox="0 0 40 24"
+            height="22"
+            viewBox="0 0 40 22"
             fill="none"
             style={{ marginLeft: `${arrowLeftInPill}px`, marginTop: '-1px', display: 'block', pointerEvents: 'none' }}
           >
             <path
-              d="M28 2 C26 10, 20 16, 16 20"
+              d="M28 2 C26 9, 20 15, 16 19"
               stroke="#16a34a"
               strokeWidth="2.6"
               strokeLinecap="round"
             />
             <path
-              d="M11 15 L15 21 L22 18"
+              d="M11 14 L15 20 L22 17"
               stroke="#16a34a"
               strokeWidth="2.6"
               strokeLinecap="round"
