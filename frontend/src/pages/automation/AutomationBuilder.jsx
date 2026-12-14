@@ -6,6 +6,7 @@ import MessagesBuilderTab from './tabs/MessagesBuilderTab';
 import FallbackCallbackTab from './tabs/FallbackCallbackTab';
 import ReviewPublishTab from './tabs/ReviewPublishTab';
 import ResultsTab from './tabs/ResultsTab';
+import AutomationTourModal from './AutomationTourModal';
 import '../../styles/automations.css';
 
 export default function AutomationBuilder() {
@@ -25,6 +26,7 @@ export default function AutomationBuilder() {
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [lastSavedText, setLastSavedText] = useState('Saved just now');
+  const [showTour, setShowTour] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
@@ -235,6 +237,22 @@ export default function AutomationBuilder() {
           </div>
 
           <div className="d-flex align-items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              className="btn btn-sm fw-semibold px-3 d-inline-flex align-items-center gap-1"
+              style={{
+                backgroundColor: '#f0fdf4',
+                color: '#15803d',
+                border: '1px solid #bbf7d0',
+                borderRadius: '8px',
+                height: '38px'
+              }}
+              onClick={() => setShowTour(true)}
+            >
+              <i className="bi bi-compass"></i>
+              <span>Flow Tour</span>
+            </button>
+
             <span className="d-inline-flex align-items-center gap-1 text-secondary me-2" style={{ fontSize: '0.8rem' }}>
               <i className={`bi ${lastSavedText === 'Saved just now' ? 'bi-check-circle-fill text-success' : 'bi-clock text-warning'}`}></i>
               <span>{saving ? 'Saving...' : lastSavedText}</span>
@@ -400,6 +418,12 @@ export default function AutomationBuilder() {
           )}
         </div>
       </div>
+
+      <AutomationTourModal
+        isOpen={showTour}
+        onClose={() => setShowTour(false)}
+        onSelectTab={(tabKey) => setActiveTab(tabKey)}
+      />
     </div>
   );
 }
