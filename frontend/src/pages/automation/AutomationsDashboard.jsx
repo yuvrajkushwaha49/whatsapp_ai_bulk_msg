@@ -131,30 +131,120 @@ export default function AutomationsDashboard() {
         </div>
       )}
 
-      <div className="bg-white rounded-4 border p-4 shadow-sm">
-        {/* Top Header */}
-        <div className="d-flex align-items-start justify-content-between gap-3 flex-wrap mb-4">
+      {/* Top 4 KPI Stat Cards */}
+      <div
+        className="mb-3"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+          gap: '14px'
+        }}
+      >
+        <div
+          className="bg-white rounded-4 border p-3 d-flex align-items-center gap-3 shadow-sm"
+          style={{ borderColor: '#e2e8f0', cursor: 'pointer' }}
+          onClick={() => setStatusFilter('ALL')}
+        >
+          <div
+            className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+            style={{ width: '44px', height: '44px', backgroundColor: '#dcfce7', color: '#16a34a', fontSize: '1.2rem' }}
+          >
+            <i className="bi bi-robot"></i>
+          </div>
           <div>
-            <h2 className="fw-bold text-dark mb-1" style={{ fontSize: '19px' }}>
-              Automation messages
-            </h2>
-            <p className="text-muted mb-1" style={{ fontSize: '13.5px' }}>
-              Automatic WhatsApp conversations that explain your products, answer common questions and collect call-back requests.
-            </p>
-            <div className="text-muted" style={{ fontSize: '12.5px' }}>
-              {automations.length} of {maxAutomations} automations used
+            <div className="text-secondary fw-medium" style={{ fontSize: '12.5px' }}>Total Automations</div>
+            <div className="fw-bold text-dark" style={{ fontSize: '22px', lineHeight: 1.15 }}>
+              {stats.totalAutomations ?? automations.length}
             </div>
           </div>
+        </div>
 
-          <div className="d-flex align-items-center gap-2">
+        <div
+          className="bg-white rounded-4 border p-3 d-flex align-items-center gap-3 shadow-sm"
+          style={{ borderColor: '#e2e8f0', cursor: 'pointer' }}
+          onClick={() => setStatusFilter('published')}
+        >
+          <div
+            className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+            style={{ width: '44px', height: '44px', backgroundColor: '#dcfce7', color: '#16a34a', fontSize: '1.2rem' }}
+          >
+            <i className="bi bi-broadcast"></i>
+          </div>
+          <div>
+            <div className="text-secondary fw-medium" style={{ fontSize: '12.5px' }}>Active (Live)</div>
+            <div className="fw-bold text-dark" style={{ fontSize: '22px', lineHeight: 1.15 }}>
+              {stats.publishedCount ?? 0}
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="bg-white rounded-4 border p-3 d-flex align-items-center gap-3 shadow-sm"
+          style={{ borderColor: '#e2e8f0' }}
+        >
+          <div
+            className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+            style={{ width: '44px', height: '44px', backgroundColor: '#dcfce7', color: '#16a34a', fontSize: '1.2rem' }}
+          >
+            <i className="bi bi-chat-dots-fill"></i>
+          </div>
+          <div>
+            <div className="text-secondary fw-medium" style={{ fontSize: '12.5px' }}>Conversations</div>
+            <div className="fw-bold text-dark" style={{ fontSize: '22px', lineHeight: 1.15 }}>
+              {stats.totalConversations ?? 0}
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="bg-white rounded-4 border p-3 d-flex align-items-center gap-3 shadow-sm"
+          style={{ borderColor: '#e2e8f0' }}
+        >
+          <div
+            className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+            style={{ width: '44px', height: '44px', backgroundColor: '#dcfce7', color: '#16a34a', fontSize: '1.2rem' }}
+          >
+            <i className="bi bi-telephone-inbound-fill"></i>
+          </div>
+          <div>
+            <div className="text-secondary fw-medium" style={{ fontSize: '12.5px' }}>Call Backs</div>
+            <div className="fw-bold text-dark" style={{ fontSize: '22px', lineHeight: 1.15 }}>
+              {stats.totalCallbacks ?? 0}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-4 border p-4 shadow-sm" style={{ borderColor: '#e2e8f0' }}>
+        {/* Top Header */}
+        <div className="d-flex align-items-start justify-content-between gap-3 flex-wrap pb-3 mb-3 border-bottom" style={{ borderColor: '#f1f5f9' }}>
+          <div>
+            <div className="d-flex align-items-center gap-2 flex-wrap mb-1">
+              <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '19px', letterSpacing: '-0.01em' }}>
+                Automation messages
+              </h2>
+              <span
+                className="badge rounded-pill fw-semibold"
+                style={{ backgroundColor: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0', fontSize: '11.5px', padding: '4px 10px' }}
+              >
+                {automations.length} of {maxAutomations} used
+              </span>
+            </div>
+            <p className="text-secondary mb-0" style={{ fontSize: '13px' }}>
+              Automatic WhatsApp conversations that explain your products, answer common questions and collect call-back requests.
+            </p>
+          </div>
+
+          <div className="d-flex align-items-center gap-2 flex-wrap">
             <button
               type="button"
-              className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+              className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3"
               style={{
                 borderRadius: '8px',
                 border: '1px solid #86efac',
                 backgroundColor: '#ffffff',
                 color: '#16a34a',
+                height: '38px',
                 fontSize: '13.5px'
               }}
               onClick={() => navigate('/products')}
@@ -164,13 +254,15 @@ export default function AutomationsDashboard() {
             </button>
             <button
               type="button"
-              className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
+              className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3"
               style={{
                 borderRadius: '8px',
                 border: 'none',
                 backgroundColor: '#22c55e',
                 color: '#ffffff',
-                fontSize: '13.5px'
+                height: '38px',
+                fontSize: '13.5px',
+                boxShadow: '0 1px 3px rgba(34, 197, 94, 0.25)'
               }}
               onClick={() => setShowNewModal(true)}
             >
@@ -181,18 +273,21 @@ export default function AutomationsDashboard() {
         </div>
 
         {/* How this works Box */}
-        <div className="border rounded-3 p-3 mb-4 bg-white">
+        <div className="rounded-3 p-3 mb-4" style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
           <div
             className="d-flex align-items-center justify-content-between"
             style={{ cursor: 'pointer' }}
             onClick={() => setShowHowItWorks(!showHowItWorks)}
           >
-            <h3 className="fw-bold text-dark mb-0" style={{ fontSize: '14.5px' }}>
-              How this works
-            </h3>
+            <div className="d-flex align-items-center gap-2">
+              <i className="bi bi-info-circle-fill text-success"></i>
+              <h3 className="fw-bold text-dark mb-0" style={{ fontSize: '14px' }}>
+                How this works
+              </h3>
+            </div>
             <button
               type="button"
-              className="btn btn-sm border-0 bg-transparent text-muted p-0"
+              className="btn btn-sm border-0 bg-transparent text-secondary p-0"
               aria-label="Toggle How this works"
             >
               <i className={`bi ${showHowItWorks ? 'bi-dash-lg' : 'bi-plus-lg'}`}></i>
@@ -203,65 +298,57 @@ export default function AutomationsDashboard() {
             <div className="mt-3">
               <div className="row g-3 mb-3">
                 <div className="col-12 col-md-6 col-lg-3">
-                  <div className="d-flex align-items-start gap-2">
-                    <i className="bi bi-play-btn text-success mt-1"></i>
-                    <div>
-                      <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>
-                        1. Something starts it
-                      </div>
-                      <div className="text-muted" style={{ fontSize: '12px', lineHeight: 1.5 }}>
-                        A customer taps a campaign button you linked to it, or sends one of its keywords (like &quot;menu&quot;).
-                      </div>
+                  <div className="bg-white rounded-3 border p-3 h-100" style={{ borderColor: '#e2e8f0' }}>
+                    <div className="d-flex align-items-center gap-2 mb-1">
+                      <span className="badge rounded-circle d-inline-flex align-items-center justify-content-center" style={{ width: '22px', height: '22px', backgroundColor: '#dcfce7', color: '#15803d' }}>1</span>
+                      <div className="fw-bold text-dark" style={{ fontSize: '13px' }}>Something starts it</div>
+                    </div>
+                    <div className="text-secondary" style={{ fontSize: '12px', lineHeight: 1.5 }}>
+                      A customer taps a campaign button you linked to it, or sends one of its keywords (like &quot;menu&quot;).
                     </div>
                   </div>
                 </div>
 
                 <div className="col-12 col-md-6 col-lg-3">
-                  <div className="d-flex align-items-start gap-2">
-                    <i className="bi bi-chat-square-text text-success mt-1"></i>
-                    <div>
-                      <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>
-                        2. The bot talks
-                      </div>
-                      <div className="text-muted" style={{ fontSize: '12px', lineHeight: 1.5 }}>
-                        It sends your steps: text, offers, pictures, product lists, buttons, menus and questions &mdash; and waits for each answer.
-                      </div>
+                  <div className="bg-white rounded-3 border p-3 h-100" style={{ borderColor: '#e2e8f0' }}>
+                    <div className="d-flex align-items-center gap-2 mb-1">
+                      <span className="badge rounded-circle d-inline-flex align-items-center justify-content-center" style={{ width: '22px', height: '22px', backgroundColor: '#dcfce7', color: '#15803d' }}>2</span>
+                      <div className="fw-bold text-dark" style={{ fontSize: '13px' }}>The bot talks</div>
+                    </div>
+                    <div className="text-secondary" style={{ fontSize: '12px', lineHeight: 1.5 }}>
+                      It sends your steps: text, offers, pictures, product lists, buttons, menus and questions &mdash; and waits for each answer.
                     </div>
                   </div>
                 </div>
 
                 <div className="col-12 col-md-6 col-lg-3">
-                  <div className="d-flex align-items-start gap-2">
-                    <i className="bi bi-question-lg text-success mt-1"></i>
-                    <div>
-                      <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>
-                        3. Unexpected reply?
-                      </div>
-                      <div className="text-muted" style={{ fontSize: '12px', lineHeight: 1.5 }}>
-                        If the customer types something else, they get your fallback message and are offered a call back.
-                      </div>
+                  <div className="bg-white rounded-3 border p-3 h-100" style={{ borderColor: '#e2e8f0' }}>
+                    <div className="d-flex align-items-center gap-2 mb-1">
+                      <span className="badge rounded-circle d-inline-flex align-items-center justify-content-center" style={{ width: '22px', height: '22px', backgroundColor: '#dcfce7', color: '#15803d' }}>3</span>
+                      <div className="fw-bold text-dark" style={{ fontSize: '13px' }}>Unexpected reply?</div>
+                    </div>
+                    <div className="text-secondary" style={{ fontSize: '12px', lineHeight: 1.5 }}>
+                      If the customer types something else, they get your fallback message and are offered a call back.
                     </div>
                   </div>
                 </div>
 
                 <div className="col-12 col-md-6 col-lg-3">
-                  <div className="d-flex align-items-start gap-2">
-                    <i className="bi bi-telephone text-success mt-1"></i>
-                    <div>
-                      <div className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>
-                        4. Call back = hot lead
-                      </div>
-                      <div className="text-muted" style={{ fontSize: '12px', lineHeight: 1.5 }}>
-                        &quot;Yes, call me&quot; puts them in the Lead Manager as Callback Requested &mdash; blinking until someone opens it.
-                      </div>
+                  <div className="bg-white rounded-3 border p-3 h-100" style={{ borderColor: '#e2e8f0' }}>
+                    <div className="d-flex align-items-center gap-2 mb-1">
+                      <span className="badge rounded-circle d-inline-flex align-items-center justify-content-center" style={{ width: '22px', height: '22px', backgroundColor: '#dcfce7', color: '#15803d' }}>4</span>
+                      <div className="fw-bold text-dark" style={{ fontSize: '13px' }}>Call back = hot lead</div>
+                    </div>
+                    <div className="text-secondary" style={{ fontSize: '12px', lineHeight: 1.5 }}>
+                      &quot;Yes, call me&quot; puts them in the Lead Manager as Callback Requested &mdash; ready for your team.
                     </div>
                   </div>
                 </div>
               </div>
 
               <div
-                className="border rounded-2 px-3 py-2 text-muted d-flex align-items-center gap-2"
-                style={{ fontSize: '12px', backgroundColor: '#fafafa' }}
+                className="bg-white border rounded-2 px-3 py-2 text-secondary d-flex align-items-center gap-2"
+                style={{ fontSize: '12px', borderColor: '#e2e8f0' }}
               >
                 <i className="bi bi-shield-check text-success flex-shrink-0"></i>
                 <span>
@@ -272,36 +359,67 @@ export default function AutomationsDashboard() {
           )}
         </div>
 
-        {/* Search Bar */}
-        <form onSubmit={handleSearchSubmit} className="mb-3" style={{ maxWidth: '240px' }}>
-          <div className="position-relative">
-            <i
-              className="bi bi-search text-muted position-absolute"
-              style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
-            ></i>
-            <input
-              type="text"
-              className="form-control form-control-sm"
-              style={{ paddingLeft: '32px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
-              placeholder="Search automations"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+        {/* Search + Status Filter Pills */}
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <form onSubmit={handleSearchSubmit} style={{ width: '260px', maxWidth: '100%' }}>
+            <div className="position-relative">
+              <i
+                className="bi bi-search text-muted position-absolute"
+                style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
+              ></i>
+              <input
+                type="text"
+                className="form-control form-control-sm bg-white"
+                style={{ paddingLeft: '32px', borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
+                placeholder="Search automations..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </form>
+
+          <div className="d-flex align-items-center gap-1 flex-wrap">
+            {[
+              { key: 'ALL', label: 'All' },
+              { key: 'published', label: 'Live (On)' },
+              { key: 'draft', label: 'Draft' },
+              { key: 'paused', label: 'Paused' }
+            ].map((pill) => {
+              const active = statusFilter === pill.key;
+              return (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => setStatusFilter(pill.key)}
+                  className="btn btn-sm fw-semibold px-3"
+                  style={{
+                    borderRadius: '999px',
+                    height: '34px',
+                    fontSize: '12.5px',
+                    backgroundColor: active ? '#dcfce7' : '#ffffff',
+                    color: active ? '#15803d' : '#475569',
+                    border: active ? '1px solid #86efac' : '1px solid #e2e8f0'
+                  }}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
           </div>
-        </form>
+        </div>
 
         {/* Table */}
-        <div className="table-responsive">
-          <table className="table align-middle mb-0" style={{ fontSize: '13.5px' }}>
+        <div className="table-responsive rounded-3 border" style={{ borderColor: '#e2e8f0' }}>
+          <table className="table table-hover align-middle mb-0" style={{ fontSize: '13.5px' }}>
             <thead>
-              <tr style={{ backgroundColor: '#f9fafb' }}>
-                <th className="fw-bold text-dark py-3 border-bottom">Automation</th>
-                <th className="fw-bold text-dark py-3 border-bottom">Status</th>
-                <th className="fw-bold text-dark py-3 border-bottom">Starts with</th>
-                <th className="fw-bold text-dark py-3 border-bottom">Conversations</th>
-                <th className="fw-bold text-dark py-3 border-bottom">Call backs</th>
-                <th className="fw-bold text-dark py-3 border-bottom">Updated</th>
-                <th className="fw-bold text-dark py-3 border-bottom text-end" style={{ width: '150px' }}></th>
+              <tr style={{ backgroundColor: '#f8fafc', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                <th className="fw-semibold text-secondary py-3 ps-3 border-bottom text-nowrap">Automation</th>
+                <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Status</th>
+                <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Starts with</th>
+                <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Conversations</th>
+                <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Call backs</th>
+                <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Updated</th>
+                <th className="fw-semibold text-secondary py-3 pe-3 border-bottom text-end text-nowrap" style={{ width: '150px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
