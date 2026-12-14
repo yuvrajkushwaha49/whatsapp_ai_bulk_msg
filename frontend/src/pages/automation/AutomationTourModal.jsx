@@ -212,8 +212,6 @@ export default function AutomationTourModal({
     }
   }, [stepIdx, isOpen]);
 
-  if (!isOpen) return null;
-
   const current = steps[stepIdx] || steps[0];
   const nextStep = stepIdx < steps.length - 1 ? steps[stepIdx + 1] : null;
   const isFirst = stepIdx === 0;
@@ -257,6 +255,8 @@ export default function AutomationTourModal({
       window.removeEventListener('scroll', updateRect, true);
     };
   }, [isOpen, current?.targetSelector, stepIdx, minimized]);
+
+  if (!isOpen) return null;
 
   if (minimized) {
     return (
