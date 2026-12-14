@@ -175,39 +175,56 @@ export default function ReviewPublishTab({
       <div className="card border-0 shadow-sm" style={{ borderRadius: '0.75rem' }}>
         <div className="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
           <div>
-            <h6 className="fw-bold mb-1 text-dark">Ready to activate?</h6>
+            <h6 className="fw-bold mb-1 text-dark">
+              {automation?.status === 'published' ? 'Automation is Live' : 'Ready to activate?'}
+            </h6>
             <p className="text-muted small mb-0">
-              You can save as Draft to continue later, or Publish immediately.
+              {automation?.status === 'published'
+                ? 'This automation is already published and active on WhatsApp.'
+                : 'You can save as Draft to continue later, or Publish immediately.'}
             </p>
           </div>
 
           <div className="d-flex align-items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-outline-secondary px-4 fw-semibold"
-              onClick={onSaveDraft}
-              disabled={saving || publishing}
-            >
-              {saving ? 'Saving...' : 'Save Draft'}
-            </button>
+            {automation?.status !== 'published' && (
+              <button
+                type="button"
+                className="btn btn-outline-secondary px-4 fw-semibold"
+                onClick={onSaveDraft}
+                disabled={saving || publishing}
+              >
+                {saving ? 'Saving...' : 'Save Draft'}
+              </button>
+            )}
 
-            <button
-              type="button"
-              className="btn btn-emerald px-4"
-              disabled={!validation.isValid || saving || publishing}
-              onClick={() => setShowConfirmModal(true)}
-            >
-              {publishing ? (
-                <>
-                  <span className="spinner-border spinner-border-sm me-2" role="status"></span>
-                  Publishing...
-                </>
-              ) : (
-                <>
-                  <i className="bi bi-send-check-fill me-1"></i> Publish Automation
-                </>
-              )}
-            </button>
+            {automation?.status === 'published' ? (
+              <button
+                type="button"
+                className="btn px-4 fw-semibold d-inline-flex align-items-center gap-2"
+                style={{ backgroundColor: '#dcfce7', color: '#15803d', border: '1px solid #86efac', cursor: 'default' }}
+                disabled
+              >
+                <i className="bi bi-check-circle-fill"></i> Published
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-emerald px-4"
+                disabled={!validation.isValid || saving || publishing}
+                onClick={() => setShowConfirmModal(true)}
+              >
+                {publishing ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm me-2" role="status"></span>
+                    Publishing...
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-send-check-fill me-1"></i> Publish Automation
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
       </div>

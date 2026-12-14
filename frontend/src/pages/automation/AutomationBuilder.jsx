@@ -280,27 +280,48 @@ export default function AutomationBuilder() {
               </button>
             )}
 
-            <button
-              type="button"
-              className="btn btn-sm bg-white border fw-semibold text-dark px-3 d-inline-flex align-items-center gap-2"
-              style={{ borderRadius: '8px', height: '38px', borderColor: '#cbd5e1' }}
-              onClick={handleSaveDraft}
-              disabled={saving || publishing}
-            >
-              <i className="bi bi-floppy"></i>
-              <span>{saving ? 'Saving...' : 'Save Draft'}</span>
-            </button>
+            {automation.status !== 'published' && (
+              <button
+                type="button"
+                className="btn btn-sm bg-white border fw-semibold text-dark px-3 d-inline-flex align-items-center gap-2"
+                style={{ borderRadius: '8px', height: '38px', borderColor: '#cbd5e1' }}
+                onClick={handleSaveDraft}
+                disabled={saving || publishing}
+              >
+                <i className="bi bi-floppy"></i>
+                <span>{saving ? 'Saving...' : 'Save Draft'}</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              className="btn btn-sm text-white fw-semibold px-3 d-inline-flex align-items-center gap-2"
-              style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', borderRadius: '8px', height: '38px' }}
-              onClick={() => setActiveTab('review')}
-              disabled={publishing}
-            >
-              <i className="bi bi-send-fill"></i>
-              <span>Publish</span>
-            </button>
+            {automation.status === 'published' ? (
+              <button
+                type="button"
+                className="btn btn-sm fw-semibold px-3 d-inline-flex align-items-center gap-2"
+                style={{
+                  backgroundColor: '#dcfce7',
+                  color: '#15803d',
+                  border: '1px solid #86efac',
+                  borderRadius: '8px',
+                  height: '38px',
+                  cursor: 'default'
+                }}
+                disabled
+              >
+                <i className="bi bi-check-circle-fill"></i>
+                <span>Published</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm text-white fw-semibold px-3 d-inline-flex align-items-center gap-2"
+                style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', borderRadius: '8px', height: '38px' }}
+                onClick={() => setActiveTab('review')}
+                disabled={publishing}
+              >
+                <i className="bi bi-send-fill"></i>
+                <span>Publish</span>
+              </button>
+            )}
           </div>
         </div>
 
