@@ -516,9 +516,6 @@ export default function AiAgentBuilder() {
                 <button type="button" className="aisensy-teal-btn" onClick={openSetupWizard}>
                   <i className="bi bi-stars me-1"></i> Set up
                 </button>
-                <button type="button" className="aisensy-outline-btn" onClick={() => navigate('/billing')}>
-                  <i className="bi bi-credit-card me-1"></i> Manage AI messages plan
-                </button>
               </div>
             </div>
 
