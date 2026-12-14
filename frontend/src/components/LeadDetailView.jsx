@@ -434,15 +434,35 @@ export default function LeadDetailView({ id }) {
               </div>
             </div>
 
-            <div className="mt-4 pt-1">
+            <div className="mt-4 pt-1 d-flex flex-wrap align-items-center gap-4">
               <button
                 type="button"
                 className="btn btn-sm p-0 border-0 bg-transparent fw-semibold d-inline-flex align-items-center gap-2"
                 style={{ color: '#22c55e', fontSize: '13.5px' }}
-                onClick={() => navigate(`/inbox?phone=${encodeURIComponent(contact.phone || '')}`)}
+                onClick={() => {
+                  const digits = String(contact.phone || '').replace(/\D/g, '');
+                  const waPhone = digits.length === 10 ? `91${digits}` : digits;
+                  if (waPhone) {
+                    window.open(`https://web.whatsapp.com/send?phone=${waPhone}`, '_blank', 'noopener,noreferrer');
+                  }
+                }}
+              >
+                <i className="bi bi-whatsapp"></i>
+                <span>Open WhatsApp chat</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm p-0 border-0 bg-transparent fw-semibold d-inline-flex align-items-center gap-2"
+                style={{ color: '#0f766e', fontSize: '13.5px' }}
+                onClick={() =>
+                  navigate(
+                    `/inbox?contactId=${contact.id}&phone=${encodeURIComponent(contact.phone || '')}&name=${encodeURIComponent(contact.name || '')}`
+                  )
+                }
               >
                 <i className="bi bi-chat-dots"></i>
-                <span>Open WhatsApp chat</span>
+                <span>Open Inbox Chat</span>
               </button>
             </div>
           </div>
