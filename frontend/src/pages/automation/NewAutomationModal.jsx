@@ -283,10 +283,10 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated, activeT
                   <label htmlFor="newAutoTourCheck" className="mb-0" style={{ cursor: 'pointer' }}>
                     <div className="fw-semibold text-dark" style={{ fontSize: '0.84rem' }}>
                       <i className="bi bi-compass text-success me-1"></i>
-                      Step-by-Step Automation Flow Tour Start Karein
+                      Start Step-by-Step Automation Flow Tour
                     </div>
                     <div className="text-secondary" style={{ fontSize: '0.75rem' }}>
-                      Next screen par guided tour khulega jo step-by-step batayega: 1. Trigger → 2. Message & Buttons → 3. Fallback → 4. Publish.
+                      Opens a guided tour on the next screen: 1. Trigger → 2. Message & Buttons → 3. Fallback → 4. Publish.
                     </div>
                   </label>
                 </div>

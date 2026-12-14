@@ -6,24 +6,24 @@ const DASHBOARD_TOUR_STEPS = [
     tab: null,
     targetSelector: '[data-tour-target="new-automation-btn"]',
     pointerStep: 'Step 1',
-    pointerText: 'Yahan Click Karein',
-    hintText: 'Naya automation banane ke liye "+ New automation" par click karein.'
+    pointerText: 'Click Here',
+    hintText: 'Click "+ New automation" to start creating a new WhatsApp automation.'
   },
   {
     id: 'dash_template',
     tab: null,
     targetSelector: '[data-tour-target="template-picker"]',
     pointerStep: 'Step 2',
-    pointerText: 'Starting Template Select Karein',
-    hintText: 'Apne use-case ke hisaab se ek template chunein (e.g. Product Enquiry ya Blank Canvas).'
+    pointerText: 'Select Starting Template',
+    hintText: 'Choose a template that fits your use case (e.g. Product Enquiry or Blank Canvas).'
   },
   {
     id: 'dash_details',
     tab: null,
     targetSelector: '[data-tour-target="automation-details"]',
     pointerStep: 'Step 3',
-    pointerText: 'Name Likhein & Create Karein',
-    hintText: 'Automation Name likhein aur "Create and Continue" dabayein.'
+    pointerText: 'Enter Name & Create',
+    hintText: 'Enter an Automation Name and click "Create and Continue".'
   }
 ];
 
@@ -33,40 +33,40 @@ const BUILDER_TOUR_STEPS = [
     tab: 'starts',
     targetSelector: '[data-tour-target="builder-tab-starts"]',
     pointerStep: 'Step 1',
-    pointerText: 'Number & Keywords Set Karein',
-    hintText: 'WhatsApp number select karein aur trigger keywords (hi, price, demo) add karein.'
+    pointerText: 'Set Number & Keywords',
+    hintText: 'Select your WhatsApp number and add trigger keywords (e.g. hi, price, demo).'
   },
   {
     id: 'messages',
     tab: 'messages',
     targetSelector: '[data-tour-target="builder-tab-messages"]',
     pointerStep: 'Step 2',
-    pointerText: 'Messages & Buttons Banayein',
-    hintText: 'Welcome message likhein aur Quick Reply buttons add karke action set karein.'
+    pointerText: 'Build Messages & Buttons',
+    hintText: 'Write your welcome message and add Quick Reply buttons with actions.'
   },
   {
     id: 'fallback',
     tab: 'fallback',
     targetSelector: '[data-tour-target="builder-tab-fallback"]',
     pointerStep: 'Step 3',
-    pointerText: 'Fallback & Callback Set Karein',
-    hintText: 'Unexpected reply aane par customer ko callback offer karne ke liye Fallback ON karein.'
+    pointerText: 'Configure Fallback & Callback',
+    hintText: 'Enable Fallback to offer a callback when a customer sends an unexpected reply.'
   },
   {
     id: 'review',
     tab: 'review',
     targetSelector: '[data-tour-target="builder-publish-btn"]',
     pointerStep: 'Step 4',
-    pointerText: 'Yahan Se Publish Karein',
-    hintText: 'Saare steps check karne ke baad green "Publish" button dabate hi bot live ho jayega.'
+    pointerText: 'Publish Your Flow',
+    hintText: 'Review all steps and click the green "Publish" button to go live.'
   },
   {
     id: 'results',
     tab: 'results',
     targetSelector: '[data-tour-target="builder-tab-results"]',
     pointerStep: 'Step 5',
-    pointerText: 'Live Results Yahan Dekhein',
-    hintText: 'Publish ke baad conversations, clicks aur callbacks yahan track karein.'
+    pointerText: 'Track Live Results',
+    hintText: 'Monitor triggered conversations, button clicks, and callbacks here.'
   }
 ];
 
