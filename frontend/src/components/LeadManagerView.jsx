@@ -500,8 +500,6 @@ export default function LeadManagerView({ canDelete = true }) {
                 <tr style={{ backgroundColor: '#f8fafc', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                   <th className="fw-semibold text-secondary py-3 ps-3 border-bottom text-nowrap">Name</th>
                   <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Phone</th>
-                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Email</th>
-                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Company</th>
                   <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Status</th>
                   <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Source</th>
                   <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Campaign</th>
@@ -549,8 +547,6 @@ export default function LeadManagerView({ canDelete = true }) {
                         </span>
                       </td>
                       <td className="py-3 text-dark text-nowrap">{lead.phone}</td>
-                      <td className="py-3 text-muted text-truncate" style={{ maxWidth: '180px' }}>{lead.email || '—'}</td>
-                      <td className="py-3 text-dark text-truncate" style={{ maxWidth: '150px' }}>{companyVal || '—'}</td>
                       <td className="py-3 text-nowrap">
                         <span
                           className="badge fw-semibold px-2 py-1"
