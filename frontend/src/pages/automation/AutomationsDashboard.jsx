@@ -620,7 +620,9 @@ export default function AutomationsDashboard() {
         externalStepId={tourStepId}
         onStepChange={(stepId) => {
           setTourStepId(stepId);
-          if (stepId === 'dash_template' || stepId === 'dash_details') {
+          if (stepId === 'dash_new') {
+            setShowNewModal(false);
+          } else if (stepId === 'dash_template' || stepId === 'dash_details') {
             setShowNewModal(true);
           }
         }}

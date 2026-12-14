@@ -135,13 +135,23 @@ export default function AutomationTourModal({
       setTargetRect(null);
     };
 
-    updateRect();
-    const t1 = setTimeout(updateRect, 120);
-    const t2 = setTimeout(updateRect, 350);
+    const scrollAndMeasure = () => {
+      const el = document.querySelector(current.targetSelector);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      }
+      updateRect();
+    };
+
+    scrollAndMeasure();
+    const t0 = setTimeout(scrollAndMeasure, 60);
+    const t1 = setTimeout(updateRect, 220);
+    const t2 = setTimeout(updateRect, 450);
     window.addEventListener('resize', updateRect);
     window.addEventListener('scroll', updateRect, true);
 
     return () => {
+      clearTimeout(t0);
       clearTimeout(t1);
       clearTimeout(t2);
       window.removeEventListener('resize', updateRect);
