@@ -32,6 +32,7 @@ export default function TeamManagement() {
   const [isMatrixOpen, setIsMatrixOpen] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
+  const [editingInviteId, setEditingInviteId] = useState(null);
   const [inviteData, setInviteData] = useState({
     name: '',
     email: '',
@@ -60,13 +61,33 @@ export default function TeamManagement() {
   const handleInvite = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/users/invite', inviteData);
-      setShowInviteModal(false);
-      setInviteData({ name: '', email: '', role: activeRoleView === 'lead' ? 'admin' : 'agent', password: 'TempPassword123!' });
-      setFeedback({ type: 'success', text: 'Team member invited successfully!' });
-      fetchMembers();
+      if (editingInviteId) {
+        const payload = {
+          name: inviteData.name.trim(),
+          email: inviteData.email.trim()
+        };
+        if (inviteData.password && inviteData.password.trim()) {
+          if (inviteData.password.trim().length < 6) {
+            setFeedback({ type: 'danger', text: 'Password must be at least 6 characters long.' });
+            return;
+          }
+          payload.password = inviteData.password.trim();
+        }
+        await api.patch(`/users/${editingInviteId}`, payload);
+        setEditingInviteId(null);
+        setShowInviteModal(false);
+        setInviteData({ name: '', email: '', role: activeRoleView === 'lead' ? 'admin' : 'agent', password: 'TempPassword123!' });
+        setFeedback({ type: 'success', text: 'Team member updated successfully!' });
+        fetchMembers();
+      } else {
+        await api.post('/users/invite', inviteData);
+        setShowInviteModal(false);
+        setInviteData({ name: '', email: '', role: activeRoleView === 'lead' ? 'admin' : 'agent', password: 'TempPassword123!' });
+        setFeedback({ type: 'success', text: 'Team member invited successfully!' });
+        fetchMembers();
+      }
     } catch (err) {
-      setFeedback({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to invite member' });
+      setFeedback({ type: 'danger', text: err.response?.data?.error?.message || err.response?.data?.message || 'Failed to save member' });
     }
   };
 
@@ -1190,6 +1211,7 @@ export default function TeamManagement() {
                                 className="btn-action-icon"
                                 title="Edit Member"
                                 onClick={() => {
+                                  setEditingInviteId(m.id);
                                   setInviteData({
                                     name: m.name,
                                     email: m.email,
@@ -1252,8 +1274,8 @@ export default function TeamManagement() {
               <div className="modal-dialog modal-dialog-centered">
                 <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '16px' }}>
                   <div className="modal-header border-bottom px-4 pt-4 pb-3">
-                    <h5 className="modal-title fw-bold text-dark">Invite Workspace Member</h5>
-                    <button type="button" className="btn-close" onClick={() => setShowInviteModal(false)}></button>
+                    <h5 className="modal-title fw-bold text-dark">{editingInviteId ? 'Edit Workspace Member' : 'Invite Workspace Member'}</h5>
+                    <button type="button" className="btn-close" onClick={() => { setShowInviteModal(false); setEditingInviteId(null); }}></button>
                   </div>
                   <form onSubmit={handleInvite}>
                     <div className="modal-body p-4">
@@ -1295,13 +1317,16 @@ export default function TeamManagement() {
                       </div>
 
                       <div className="mb-3">
-                        <label className="form-label small fw-semibold text-dark">Temporary Password</label>
+                        <label className="form-label small fw-semibold text-dark">
+                          {editingInviteId ? 'New Password (Optional)' : 'Temporary Password'}
+                        </label>
                         <input
                           type="text"
                           className="form-control font-monospace"
+                          placeholder={editingInviteId ? 'Leave blank to keep current password' : ''}
                           value={inviteData.password}
                           onChange={(e) => setInviteData({ ...inviteData, password: e.target.value })}
-                          required
+                          required={!editingInviteId}
                         />
                       </div>
                     </div>
@@ -1310,12 +1335,12 @@ export default function TeamManagement() {
                       <button
                         type="button"
                         className="btn btn-secondary px-3"
-                        onClick={() => setShowInviteModal(false)}
+                        onClick={() => { setShowInviteModal(false); setEditingInviteId(null); }}
                       >
                         Cancel
                       </button>
                       <button type="submit" className="btn px-4 fw-bold text-white" style={{ backgroundColor: '#16a34a', borderColor: '#16a34a' }}>
-                        Send Invitation
+                        {editingInviteId ? 'Save Changes' : 'Send Invitation'}
                       </button>
                     </div>
                   </form>
