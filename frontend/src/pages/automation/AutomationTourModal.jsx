@@ -138,7 +138,7 @@ export default function AutomationTourModal({
     const scrollAndMeasure = () => {
       const el = document.querySelector(current.targetSelector);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
       }
       updateRect();
     };
@@ -161,13 +161,46 @@ export default function AutomationTourModal({
 
   if (!isOpen) return null;
 
-  const showBelow = targetRect ? targetRect.top < 110 : false;
-  const centerX = targetRect
-    ? Math.min(window.innerWidth - 180, Math.max(180, targetRect.left + targetRect.width / 2))
+  const pillWidth = Math.min(330, window.innerWidth - 32);
+  const showBelow = targetRect ? targetRect.top < 155 : false;
+  const targetCenterX = targetRect
+    ? targetRect.left + targetRect.width / 2
     : window.innerWidth / 2;
-  const pillTop = targetRect
-    ? (showBelow ? targetRect.top + targetRect.height + 16 : Math.max(10, targetRect.top - 92))
-    : 24;
+  const pillLeft = Math.min(
+    window.innerWidth - pillWidth - 16,
+    Math.max(16, targetCenterX - pillWidth / 2)
+  );
+  const arrowLeftInPill = Math.min(
+    pillWidth - 28,
+    Math.max(20, targetCenterX - pillLeft - 18)
+  );
+
+  const containerStyle = targetRect
+    ? showBelow
+      ? {
+          position: 'fixed',
+          top: `${targetRect.top + targetRect.height + 10}px`,
+          left: `${pillLeft}px`,
+          width: `${pillWidth}px`,
+          pointerEvents: 'none',
+          transition: 'all 0.22s ease'
+        }
+      : {
+          position: 'fixed',
+          bottom: `${Math.max(16, window.innerHeight - targetRect.top + 10)}px`,
+          left: `${pillLeft}px`,
+          width: `${pillWidth}px`,
+          pointerEvents: 'none',
+          transition: 'all 0.22s ease'
+        }
+    : {
+        position: 'fixed',
+        top: '24px',
+        left: `${pillLeft}px`,
+        width: `${pillWidth}px`,
+        pointerEvents: 'none',
+        transition: 'all 0.22s ease'
+      };
 
   return (
     <div
@@ -190,29 +223,24 @@ export default function AutomationTourModal({
             border: '2.5px solid #22c55e',
             borderRadius: '12px',
             boxShadow: '0 0 0 4px rgba(34, 197, 94, 0.22), 0 0 22px rgba(34, 197, 94, 0.55)',
+            pointerEvents: 'none',
             transition: 'all 0.22s ease'
           }}
         />
       )}
 
       {/* Single-Step Inline Pointer Pill + Curved Green Arrow */}
-      <div
-        style={{
-          position: 'fixed',
-          top: `${pillTop}px`,
-          left: `${centerX}px`,
-          transform: 'translateX(-50%)',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          pointerEvents: 'auto',
-          transition: 'all 0.22s ease'
-        }}
-      >
+      <div style={containerStyle}>
         {targetRect && showBelow && (
-          <svg width="36" height="24" viewBox="0 0 36 24" fill="none" style={{ marginBottom: '-2px' }}>
+          <svg
+            width="36"
+            height="22"
+            viewBox="0 0 36 22"
+            fill="none"
+            style={{ marginLeft: `${arrowLeftInPill}px`, marginBottom: '-2px', display: 'block', pointerEvents: 'none' }}
+          >
             <path
-              d="M18 22 C18 12, 22 6, 18 3"
+              d="M18 20 C18 11, 21 6, 18 3"
               stroke="#16a34a"
               strokeWidth="2.6"
               strokeLinecap="round"
@@ -233,7 +261,8 @@ export default function AutomationTourModal({
             border: '1.5px solid #86efac',
             borderRadius: '16px',
             padding: '8px 12px',
-            maxWidth: '340px',
+            width: '100%',
+            pointerEvents: 'auto',
             boxShadow: '0 10px 26px rgba(22, 163, 74, 0.22)'
           }}
         >
@@ -308,15 +337,21 @@ export default function AutomationTourModal({
         </div>
 
         {targetRect && !showBelow && (
-          <svg width="40" height="26" viewBox="0 0 40 26" fill="none" style={{ marginTop: '-1px' }}>
+          <svg
+            width="40"
+            height="24"
+            viewBox="0 0 40 24"
+            fill="none"
+            style={{ marginLeft: `${arrowLeftInPill}px`, marginTop: '-1px', display: 'block', pointerEvents: 'none' }}
+          >
             <path
-              d="M28 2 C26 11, 20 17, 16 22"
+              d="M28 2 C26 10, 20 16, 16 20"
               stroke="#16a34a"
               strokeWidth="2.6"
               strokeLinecap="round"
             />
             <path
-              d="M11 17 L15 23 L22 20"
+              d="M11 15 L15 21 L22 18"
               stroke="#16a34a"
               strokeWidth="2.6"
               strokeLinecap="round"

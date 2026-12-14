@@ -168,7 +168,7 @@ export default function AutomationBuilder() {
     { key: 'messages', num: 2, title: '2. Messages', sub: 'Write your message', icon: 'bi-chat-dots-fill' },
     { key: 'fallback', num: 3, title: '3. Fallback & Call Back', sub: 'Handle other replies', icon: 'bi-telephone' },
     { key: 'review', num: 4, title: '4. Review', sub: 'Check everything', icon: 'bi-eye' },
-    { key: 'results', num: 5, title: '5. Publish', sub: 'Go live', icon: 'bi-rocket-takeoff' }
+    { key: 'results', num: 5, title: '5. Results', sub: 'Live analytics', icon: 'bi-graph-up-arrow' }
   ];
 
   const activeStepIndex = stepsMeta.findIndex((s) => s.key === activeTab);

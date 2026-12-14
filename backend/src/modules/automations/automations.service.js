@@ -838,7 +838,7 @@ export async function getAutomationResults(businessId, rawId, filters = {}) {
       s.*,
       COALESCE(CONCAT(c.first_name, ' ', COALESCE(c.last_name, '')), s.customer_phone) as contact_name,
       c.email,
-      c.city,
+      JSON_UNQUOTE(JSON_EXTRACT(c.custom_fields, '$.city')) as city,
       cb.status as callback_status,
       cb.created_at as callback_requested_at,
       u.name as assigned_agent_name

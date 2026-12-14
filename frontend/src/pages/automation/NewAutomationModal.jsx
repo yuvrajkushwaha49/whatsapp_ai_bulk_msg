@@ -164,11 +164,14 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated, activeT
 
               {/* Step 1: Template Picker */}
               <div
-                data-tour-target="template-picker"
                 className="rounded-3 transition-all"
-                style={activeTourStep === 'dash_template' ? { boxShadow: '0 0 0 3px rgba(22, 163, 74, 0.3)', backgroundColor: '#f0fdf4', padding: '10px', marginBottom: '12px' } : {}}
+                style={activeTourStep === 'dash_template' ? { boxShadow: '0 0 0 3px rgba(22, 163, 74, 0.2)', backgroundColor: '#f0fdf4', padding: '10px', marginBottom: '12px' } : {}}
               >
-                <div className="modal-section-header mb-2.5">
+                <div
+                  data-tour-target="template-picker"
+                  className="modal-section-header mb-2.5 px-2 py-1 rounded-2"
+                  style={{ scrollMarginTop: '14px' }}
+                >
                   <span className="section-step-badge">1</span>
                   <span className="section-step-title">Select Starting Template</span>
                 </div>
