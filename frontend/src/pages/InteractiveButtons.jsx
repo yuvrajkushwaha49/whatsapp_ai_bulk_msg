@@ -3,8 +3,6 @@ import { useAuth } from '../hooks/useAuth';
 import interactiveButtonsService from '../services/interactiveButtons.service';
 import '../styles/interactiveButtons.css';
 
-const QUICK_EMOJIS = ['👍', '👎', '✅', '❌', '📞', '🔗', '⭐', '😃'];
-
 export default function InteractiveButtons() {
   const { user, isSuperAdmin } = useAuth();
 
@@ -34,14 +32,14 @@ export default function InteractiveButtons() {
   const [buttonsList, setButtonsList] = useState([
     {
       id: 'helpful',
-      label: '👍 Helpful',
+      label: 'Helpful',
       when_chosen: 'Record feedback',
       target: '',
       auto_reply: 'Thanks for your interest.'
     },
     {
       id: 'not_helpful',
-      label: '👎 Not Helpful',
+      label: 'Not Helpful',
       when_chosen: 'Record feedback',
       target: '',
       auto_reply: 'Thanks {{name}}! An agent will contact you shortly.'
@@ -94,14 +92,14 @@ export default function InteractiveButtons() {
     setButtonsList([
       {
         id: 'helpful',
-        label: '👍 Helpful',
+        label: 'Helpful',
         when_chosen: 'Record feedback',
         target: '',
         auto_reply: 'Thanks for your interest.'
       },
       {
         id: 'not_helpful',
-        label: '👎 Not Helpful',
+        label: 'Not Helpful',
         when_chosen: 'Record feedback',
         target: '',
         auto_reply: 'Thanks {{name}}! An agent will contact you shortly.'
@@ -850,25 +848,8 @@ export default function InteractiveButtons() {
                             placeholder="Helpful"
                             required
                           />
-                          {/* Quick Emoji Bar */}
-                          <div className="ib-emoji-bar">
-                            {QUICK_EMOJIS.map((em) => (
-                              <button
-                                key={em}
-                                type="button"
-                                className="ib-emoji-chip"
-                                onClick={() => handleAppendEmoji(idx, em)}
-                                title={`Add ${em}`}
-                              >
-                                {em}
-                              </button>
-                            ))}
-                          </div>
                           <div className="ib-char-indicator">
                             {btn.label?.length || 0}/20
-                          </div>
-                          <div className="ib-field-help" style={{ fontSize: '0.74rem' }}>
-                            An emoji on its own is a valid label — it shows as an icon.
                           </div>
                         </div>
 
