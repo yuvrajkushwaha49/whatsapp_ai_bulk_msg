@@ -531,20 +531,19 @@ export default function AiAgentBuilder() {
                   {agents.map((ag) => (
                     <div key={ag.id} className="col-md-4">
                       <div
-                        className="aisensy-agent-item"
+                        className="border rounded-3 p-3 bg-white h-100 d-flex flex-column justify-content-between aisensy-agent-item-card"
+                        style={{ cursor: 'pointer', borderColor: '#e2e8e6' }}
                         onClick={() => {
                           setSelectedId(ag.id);
                           setViewMode('studio');
                         }}
                       >
                         <div>
-                          <div className="d-flex justify-content-between align-items-start gap-2 mb-1.5">
-                            <span className="fw-bold text-dark" style={{ fontSize: '0.94rem', lineHeight: 1.35 }}>
-                              {ag.name}
-                            </span>
+                          <div className="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <span className="fw-bold text-dark" style={{ fontSize: '0.92rem', lineHeight: 1.35 }}>{ag.name}</span>
                             <span
-                              className={`badge rounded-pill flex-shrink-0 ${ag.status === 'published' ? 'bg-success' : 'bg-warning text-dark'}`}
-                              style={{ fontSize: '0.72rem', padding: '4px 10px' }}
+                              className={`badge rounded-pill flex-shrink-0 ${ag.status === 'published' ? '' : 'bg-warning text-dark'}`}
+                              style={ag.status === 'published' ? { backgroundColor: '#15803d', color: '#ffffff', fontSize: '0.7rem', padding: '4px 9px' } : { fontSize: '0.7rem', padding: '4px 9px' }}
                             >
                               {ag.status}
                             </span>
@@ -553,7 +552,7 @@ export default function AiAgentBuilder() {
                             Channel: {ag.channel} · Prompt v{ag.active_prompt_version || 1}
                           </div>
                         </div>
-                        <div className="mt-4 text-end">
+                        <div className="mt-3 text-end">
                           <span className="small fw-semibold" style={{ color: '#065f46' }}>
                             Open in Studio →
                           </span>

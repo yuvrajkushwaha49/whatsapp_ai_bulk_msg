@@ -2,6 +2,8 @@
   max-width: 1400px;
   margin: 0 auto;
   color: #111827;
+  background: #f8fbfa;
+  min-height: calc(100vh - 64px);
   padding-bottom: 5.5rem !important;
 }
 
@@ -66,8 +68,8 @@
 }
 
 .aisensy-teal-btn:hover:not(:disabled) {
-  background: linear-gradient(90deg, #043d2e 0%, #064e3b 100%);
-  border-color: #064e3b;
+  background: #09382f;
+  border-color: #09382f;
   color: #ffffff;
 }
 
@@ -126,35 +128,29 @@
 .aisensy-card {
   background: #ffffff;
   border: 1px solid #e2e8e6;
-  border-radius: 14px;
-  padding: 1.35rem 1.5rem;
+  border-radius: 12px;
+  padding: 1.25rem 1.4rem;
   margin-bottom: 1.15rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
 }
 
 .aisensy-hub-card {
   background: #ffffff;
   border: 1px solid #e2e8e6;
-  border-radius: 14px;
-  padding: 1.5rem 1.75rem;
-  max-width: 640px;
-}
-
-.aisensy-agent-item {
-  border: 1px solid #e2e8e6;
   border-radius: 12px;
-  padding: 1.15rem 1.25rem;
-  background: #ffffff;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  padding: 1.5rem;
+  max-width: 560px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
 }
 
-.aisensy-agent-item:hover {
-  border-color: #86efac;
-  box-shadow: 0 6px 18px rgba(6, 95, 70, 0.08);
+.aisensy-agent-item-card {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.aisensy-agent-item-card:hover {
+  border-color: #065f46 !important;
+  box-shadow: 0 4px 12px rgba(6, 95, 70, 0.08);
+  transform: translateY(-1px);
 }
 
 .aisensy-coming-soon {
