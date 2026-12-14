@@ -439,7 +439,7 @@ export default function Templates() {
         defaultMedia = headerComp.example.header_handle[0];
       }
       if (hFormat === 'VIDEO') {
-        if (!defaultMedia || defaultMedia.includes('10000000_1429385345595388') || defaultMedia.includes('ForBiggerBlazes') || !defaultMedia.startsWith('http') || template.name === '4_yuvi_vid_test') {
+        if (!defaultMedia || defaultMedia.includes('10000000_1429385345595388') || defaultMedia.includes('ForBiggerBlazes') || !defaultMedia.startsWith('http') || tpl.name === '4_yuvi_vid_test') {
           defaultMedia = 'https://aiveexa.com/api/uploads/templates/arlak_pharma_15mb.mp4';
         }
       }
@@ -1138,6 +1138,15 @@ export default function Templates() {
                           <td className="text-secondary">{formatTplDate(tpl.last_synced_at || tpl.updated_at || tpl.created_at)}</td>
                           <td className="text-end">
                             <div className="d-inline-flex align-items-center justify-content-end gap-3">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenQuickTest(tpl)}
+                                className="wt-icon-btn"
+                                style={{ color: '#16a34a' }}
+                                title="Send Test Message"
+                              >
+                                <i className="bi bi-send"></i>
+                              </button>
                               <Link
                                 to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`}
                                 className="wt-icon-btn view"
