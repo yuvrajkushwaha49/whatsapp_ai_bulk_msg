@@ -66,8 +66,8 @@
 }
 
 .aisensy-teal-btn:hover:not(:disabled) {
-  background: #09382f;
-  border-color: #09382f;
+  background: linear-gradient(90deg, #043d2e 0%, #064e3b 100%);
+  border-color: #064e3b;
   color: #ffffff;
 }
 
@@ -116,24 +116,45 @@
 }
 
 .aisensy-icon-box.dark {
+  width: 44px;
+  height: 44px;
   background: linear-gradient(90deg, #064e3b 0%, #065f46 100%);
   color: #ffffff;
+  font-size: 1.15rem;
 }
 
 .aisensy-card {
   background: #ffffff;
   border: 1px solid #e2e8e6;
-  border-radius: 12px;
-  padding: 1.25rem 1.4rem;
+  border-radius: 14px;
+  padding: 1.35rem 1.5rem;
   margin-bottom: 1.15rem;
 }
 
 .aisensy-hub-card {
   background: #ffffff;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #e2e8e6;
+  border-radius: 14px;
+  padding: 1.5rem 1.75rem;
+  max-width: 640px;
+}
+
+.aisensy-agent-item {
+  border: 1px solid #e2e8e6;
   border-radius: 12px;
-  padding: 1.5rem;
-  max-width: 560px;
+  padding: 1.15rem 1.25rem;
+  background: #ffffff;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.aisensy-agent-item:hover {
+  border-color: #86efac;
+  box-shadow: 0 6px 18px rgba(6, 95, 70, 0.08);
 }
 
 .aisensy-coming-soon {
