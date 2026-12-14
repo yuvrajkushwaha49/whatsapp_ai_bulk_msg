@@ -23,9 +23,11 @@ export default function TeamManagement() {
   const [leadStatusFilter, setLeadStatusFilter] = useState('all');
   const [leadPage, setLeadPage] = useState(1);
   const leadPageSize = 10;
-  const [leadForm, setLeadForm] = useState({ name: '', email: '' });
+  const [leadForm, setLeadForm] = useState({ name: '', email: '', password: '' });
+  const [showLeadPassword, setShowLeadPassword] = useState(false);
   const [editingLead, setEditingLead] = useState(null);
-  const [editLeadForm, setEditLeadForm] = useState({ name: '', email: '' });
+  const [editLeadForm, setEditLeadForm] = useState({ name: '', email: '', password: '' });
+  const [showEditPassword, setShowEditPassword] = useState(false);
   const [submittingLead, setSubmittingLead] = useState(false);
   const [isMatrixOpen, setIsMatrixOpen] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
@@ -91,18 +93,23 @@ export default function TeamManagement() {
 
   const handleCreateLead = async (e) => {
     e.preventDefault();
-    if (!leadForm.name.trim() || !leadForm.email.trim()) return;
+    if (!leadForm.name.trim() || !leadForm.email.trim() || !leadForm.password.trim()) return;
+    if (leadForm.password.trim().length < 6) {
+      setFeedback({ type: 'danger', text: 'Password must be at least 6 characters long.' });
+      return;
+    }
     try {
       setSubmittingLead(true);
       await api.post('/users/invite', {
         name: leadForm.name.trim(),
         email: leadForm.email.trim(),
         role: isLeadView ? 'admin' : 'agent',
-        password: 'TempPassword123!'
+        password: leadForm.password.trim()
       });
-      setLeadForm({ name: '', email: '' });
+      setLeadForm({ name: '', email: '', password: '' });
+      setShowLeadPassword(false);
       setShowAddLeadView(false);
-      setFeedback({ type: 'success', text: `${isLeadView ? 'Team Lead' : 'Member'} created and invitation sent!` });
+      setFeedback({ type: 'success', text: `${isLeadView ? 'Team Lead' : 'Member'} created! They can now log in with their email and password.` });
       fetchMembers();
     } catch (err) {
       setFeedback({ type: 'danger', text: err.response?.data?.error?.message || err.response?.data?.message || `Failed to create ${isLeadView ? 'Team Lead' : 'Member'}` });
@@ -125,17 +132,26 @@ export default function TeamManagement() {
   const handleSaveEditLead = async (e) => {
     e.preventDefault();
     if (!editingLead) return;
+    if (editLeadForm.password && editLeadForm.password.trim().length > 0 && editLeadForm.password.trim().length < 6) {
+      setFeedback({ type: 'danger', text: 'New password must be at least 6 characters long.' });
+      return;
+    }
     try {
       setSubmittingLead(true);
-      await api.patch(`/users/${editingLead.id}`, {
+      const payload = {
         name: editLeadForm.name.trim(),
         email: editLeadForm.email.trim()
-      });
+      };
+      if (editLeadForm.password && editLeadForm.password.trim()) {
+        payload.password = editLeadForm.password.trim();
+      }
+      await api.patch(`/users/${editingLead.id}`, payload);
       setEditingLead(null);
-      setFeedback({ type: 'success', text: 'Team Lead updated successfully!' });
+      setShowEditPassword(false);
+      setFeedback({ type: 'success', text: `${entityLabel} updated successfully!` });
       fetchMembers();
     } catch (err) {
-      setFeedback({ type: 'danger', text: err.response?.data?.message || 'Failed to update Team Lead' });
+      setFeedback({ type: 'danger', text: err.response?.data?.error?.message || err.response?.data?.message || `Failed to update ${entityLabel}` });
     } finally {
       setSubmittingLead(false);
     }
@@ -286,6 +302,32 @@ export default function TeamManagement() {
                         onChange={(e) => setLeadForm({ ...leadForm, email: e.target.value })}
                       />
                     </div>
+                    <div className="col-12 col-md-6">
+                      <label className="form-label text-dark fw-semibold mb-1" style={{ fontSize: '13px' }}>
+                        Password <span className="text-danger">*</span>
+                      </label>
+                      <div className="input-group">
+                        <input
+                          type={showLeadPassword ? 'text' : 'password'}
+                          className="form-control"
+                          style={{ borderRadius: '8px 0 0 8px', height: '40px', fontSize: '13.5px' }}
+                          placeholder="Min 6 characters"
+                          minLength={6}
+                          required
+                          value={leadForm.password}
+                          onChange={(e) => setLeadForm({ ...leadForm, password: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary"
+                          style={{ borderRadius: '0 8px 8px 0', borderColor: '#dee2e6' }}
+                          onClick={() => setShowLeadPassword((v) => !v)}
+                          title={showLeadPassword ? 'Hide password' : 'Show password'}
+                        >
+                          <i className={`bi ${showLeadPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   <button
@@ -317,19 +359,19 @@ export default function TeamManagement() {
 
                 <div className="mb-3">
                   <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
-                    Name &amp; Email
+                    Name, Email &amp; Password
                   </div>
                   <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
-                    That&apos;s all that&apos;s needed here &mdash; there&apos;s no password field because the new {entityLabel} sets their own password.
+                    Set the login credentials here so the new {entityLabel} can sign in immediately.
                   </p>
                 </div>
 
                 <div className="mb-3">
                   <div className="fw-bold text-dark mb-1" style={{ fontSize: '13.5px' }}>
-                    The activation flow
+                    Direct login access
                   </div>
                   <p className="text-muted mb-0" style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
-                    They receive an email with a verification link. Clicking it lets them verify their email and choose a password themselves. Once done, their account becomes active and they can log in.
+                    Once created, their account is active immediately and they can log in using their email and this password. You can also update their password anytime via Edit.
                   </p>
                 </div>
 
@@ -490,7 +532,8 @@ export default function TeamManagement() {
                                 title={`Edit ${entityLabel}`}
                                 onClick={() => {
                                   setEditingLead(m);
-                                  setEditLeadForm({ name: m.name || '', email: m.email || '' });
+                                  setEditLeadForm({ name: m.name || '', email: m.email || '', password: '' });
+                                  setShowEditPassword(false);
                                 }}
                               >
                                 <i className="bi bi-pencil"></i>
@@ -604,7 +647,7 @@ export default function TeamManagement() {
                         onChange={(e) => setEditLeadForm({ ...editLeadForm, name: e.target.value })}
                       />
                     </div>
-                    <div>
+                    <div className="mb-3">
                       <label className="form-label small fw-semibold">Email</label>
                       <input
                         type="email"
@@ -613,6 +656,27 @@ export default function TeamManagement() {
                         value={editLeadForm.email}
                         onChange={(e) => setEditLeadForm({ ...editLeadForm, email: e.target.value })}
                       />
+                    </div>
+                    <div>
+                      <label className="form-label small fw-semibold">New Password (Optional)</label>
+                      <div className="input-group">
+                        <input
+                          type={showEditPassword ? 'text' : 'password'}
+                          className="form-control"
+                          placeholder="Leave blank to keep current password"
+                          minLength={6}
+                          value={editLeadForm.password}
+                          onChange={(e) => setEditLeadForm({ ...editLeadForm, password: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary"
+                          onClick={() => setShowEditPassword((v) => !v)}
+                          title={showEditPassword ? 'Hide password' : 'Show password'}
+                        >
+                          <i className={`bi ${showEditPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
+                        </button>
+                      </div>
                     </div>
                   </div>
                   <div className="modal-footer border-top bg-light px-4 py-3">

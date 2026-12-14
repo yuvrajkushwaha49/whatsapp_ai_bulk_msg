@@ -22,17 +22,21 @@ export async function inviteMember(businessId, { name, email, role, password = '
     throw error;
   }
 
-  const existing = await executeQuery('SELECT id FROM users WHERE email = ? LIMIT 1', [email]);
-  if (existing.length > 0) {
-    const error = new Error('A user with this email address already exists');
-    error.statusCode = 409;
+  const finalPassword = String(password || '').trim() || 'TempPassword123!';
+  if (finalPassword.length < 6) {
+    const error = new Error('Password must be at least 6 characters long');
+    error.statusCode = 400;
     throw error;
   }
 
-  const passwordHash = await bcrypt.hash(password, 10);
-
   if (isUsingFallback()) {
     const store = getMemoryStore();
+    if (store.users.some(u => (u.email || '').toLowerCase() === String(email || '').trim().toLowerCase())) {
+      const error = new Error('A user with this email address already exists');
+      error.statusCode = 409;
+      throw error;
+    }
+    const passwordHash = await bcrypt.hash(finalPassword, 10);
     const newUser = {
       id: store.users.length + 1,
       business_id: Number(businessId),
@@ -47,6 +51,15 @@ export async function inviteMember(businessId, { name, email, role, password = '
     store.users.push(newUser);
     return { id: newUser.id, name, email, role, status: 'active' };
   }
+
+  const existing = await executeQuery('SELECT id FROM users WHERE email = ? LIMIT 1', [email]);
+  if (existing.length > 0) {
+    const error = new Error('A user with this email address already exists');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const passwordHash = await bcrypt.hash(finalPassword, 10);
 
   const result = await executeQuery(
     `INSERT INTO users (business_id, name, email, password_hash, role, is_email_verified, status)
@@ -81,9 +94,20 @@ export async function updateMemberRole(businessId, targetUserId, newRole) {
   return { id: targetUserId, role: newRole };
 }
 
-export async function updateMember(businessId, targetUserId, { name, email, status }) {
+export async function updateMember(businessId, targetUserId, { name, email, status, password }) {
   const numBizId = Number(businessId);
   const numUserId = Number(targetUserId);
+
+  let nextPasswordHash = null;
+  if (password !== undefined && String(password).trim().length > 0) {
+    const cleanPass = String(password).trim();
+    if (cleanPass.length < 6) {
+      const error = new Error('Password must be at least 6 characters long');
+      error.statusCode = 400;
+      throw error;
+    }
+    nextPasswordHash = await bcrypt.hash(cleanPass, 10);
+  }
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -98,6 +122,7 @@ export async function updateMember(businessId, targetUserId, { name, email, stat
     if (status !== undefined && ['active', 'inactive', 'suspended'].includes(status)) {
       user.status = status;
     }
+    if (nextPasswordHash) user.password_hash = nextPasswordHash;
     const { password_hash, ...safe } = user;
     return safe;
   }
@@ -115,6 +140,10 @@ export async function updateMember(businessId, targetUserId, { name, email, stat
   if (status !== undefined && ['active', 'inactive', 'suspended'].includes(status)) {
     updates.push('status = ?');
     params.push(status);
+  }
+  if (nextPasswordHash) {
+    updates.push('password_hash = ?');
+    params.push(nextPasswordHash);
   }
 
   if (updates.length > 0) {
