@@ -129,6 +129,42 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
           </div>
         ))}
       </div>
+
+      {/* Bottom Legal Links Footer */}
+      <div
+        className="px-3 py-2 border-top"
+        style={{
+          borderColor: '#f1f5f9',
+          backgroundColor: '#fafbfc',
+          borderBottomLeftRadius: '14px',
+          borderBottomRightRadius: '14px',
+          fontSize: '11.5px',
+          flexShrink: 0
+        }}
+      >
+        <div className="d-flex align-items-center justify-content-center gap-2 flex-wrap">
+          <Link
+            to="/privacy-policy"
+            onClick={handleLinkClick}
+            className="text-decoration-none text-secondary fw-medium"
+            style={{ fontSize: '11.5px' }}
+          >
+            Privacy Policy
+          </Link>
+          <span className="text-muted">•</span>
+          <Link
+            to="/terms"
+            onClick={handleLinkClick}
+            className="text-decoration-none text-secondary fw-medium"
+            style={{ fontSize: '11.5px' }}
+          >
+            Terms &amp; Conditions
+          </Link>
+        </div>
+        <div className="text-center text-muted mt-1" style={{ fontSize: '10.5px' }}>
+          &copy; {new Date().getFullYear()} Aiveexa
+        </div>
+      </div>
     </aside>
   );
 }
