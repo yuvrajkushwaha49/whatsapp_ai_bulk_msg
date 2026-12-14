@@ -49,7 +49,7 @@ const DEFAULT_TEMPLATES = [
   { id: 'support_menu', name: 'Support Menu', badge: 'Assistance', description: 'Provide opening hours, location, contact info, and instant human agent handover.', icon: 'bi-headset' }
 ];
 
-export default function NewAutomationModal({ isOpen, onClose, onCreated }) {
+export default function NewAutomationModal({ isOpen, onClose, onCreated, activeTourStep = null }) {
   const [templates, setTemplates] = useState(DEFAULT_TEMPLATES);
   const [selectedTemplate, setSelectedTemplate] = useState('blank');
   const [name, setName] = useState('');
@@ -160,12 +160,16 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated }) {
               )}
 
               {/* Step 1: Template Picker */}
-              <div className="modal-section-header mb-2.5">
-                <span className="section-step-badge">1</span>
-                <span className="section-step-title">Select Starting Template</span>
-              </div>
+              <div
+                className="rounded-3 transition-all"
+                style={activeTourStep === 'dash_template' ? { boxShadow: '0 0 0 3px rgba(22, 163, 74, 0.3)', backgroundColor: '#f0fdf4', padding: '10px', marginBottom: '12px' } : {}}
+              >
+                <div className="modal-section-header mb-2.5">
+                  <span className="section-step-badge">1</span>
+                  <span className="section-step-title">Select Starting Template</span>
+                </div>
 
-              <div className="template-grid mb-4">
+                <div className="template-grid mb-4">
                 {templates.map((tpl) => {
                   const isSelected = selectedTemplate === tpl.id;
                   const theme = TEMPLATE_THEMES[tpl.id] || {
@@ -210,10 +214,14 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated }) {
                     </div>
                   );
                 })}
+                </div>
               </div>
 
               {/* Step 2: Automation Details */}
-              <div className="modal-details-card">
+              <div
+                className="modal-details-card"
+                style={activeTourStep === 'dash_details' ? { boxShadow: '0 0 0 3px rgba(22, 163, 74, 0.35)', borderColor: '#16a34a' } : {}}
+              >
                 <div className="modal-section-header mb-3">
                   <span className="section-step-badge">2</span>
                   <span className="section-step-title">Automation Details</span>

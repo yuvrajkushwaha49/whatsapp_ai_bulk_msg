@@ -1,5 +1,54 @@
 import React, { useState, useEffect } from 'react';
 
+const DASHBOARD_TOUR_STEPS = [
+  {
+    id: 'dash_new',
+    tab: null,
+    badge: 'Step 1 of 3 • Start Here',
+    shortName: 'Select Template',
+    icon: 'bi-plus-circle-fill',
+    title: '1. "+ New automation" par Click Karein',
+    description:
+      'Naya WhatsApp automation banane ke liye upar right side par green "+ New automation" button par click karein.',
+    doNow: [
+      'Upar "+ New automation" button dabayein — ya neeche "Next: Select Template" dabayein, main modal open kar dunga!',
+      'Modal open hone ke baad aapko Starting Template choose karna hoga.'
+    ],
+    nextTitle: 'Select Starting Template (e.g. Product Enquiry, Support Menu)'
+  },
+  {
+    id: 'dash_template',
+    tab: null,
+    badge: 'Step 2 of 3 • Template',
+    shortName: 'Name & Details',
+    icon: 'bi-grid-1x2-fill',
+    title: '2. Select Starting Template',
+    description:
+      'Modal ke Step 1 me apne use-case ke hisaab se Starting Template select karein.',
+    doNow: [
+      'Agar aapko ready-made messages chahiye to "Product Enquiry", "Lead Qualification", ya "Support Menu" select karein.',
+      'Agar bilkul scratch se banana hai to "Blank Canvas" select karein.'
+    ],
+    nextTitle: 'Automation Name, Purpose & Create and Continue'
+  },
+  {
+    id: 'dash_details',
+    tab: null,
+    badge: 'Step 3 of 3 • Details & Create',
+    shortName: 'Open Builder',
+    icon: 'bi-pencil-square',
+    title: '3. Name Likhein & Create Karein',
+    description:
+      'Step 2 (Automation Details) me apna Automation Name aur Purpose fill karein.',
+    doNow: [
+      'Automation Name likhein (jaise: "Festival Offer Bot" ya "Customer Support").',
+      '"Step-by-Step Automation Flow Tour Start Karein" checked rehne dein.',
+      'Ab green "Create and Continue" button dabayein — aage Builder me Trigger, Messages, Fallback & Publish ka guide chalega!'
+    ],
+    nextTitle: 'Builder me 1. Get Started (Trigger) → 2. Messages → 3. Fallback → 4. Publish'
+  }
+];
+
 const TOUR_STEPS = [
   {
     id: 'overview',
@@ -100,8 +149,12 @@ export default function AutomationTourModal({
   isOpen,
   onClose,
   onSelectTab,
-  onStartCreate
+  onStartCreate,
+  mode = 'builder',
+  externalStepId = null,
+  onStepChange
 }) {
+  const steps = mode === 'dashboard' ? DASHBOARD_TOUR_STEPS : TOUR_STEPS;
   const [stepIdx, setStepIdx] = useState(0);
   const [minimized, setMinimized] = useState(false);
 
@@ -110,23 +163,34 @@ export default function AutomationTourModal({
       setStepIdx(0);
       setMinimized(false);
     }
-  }, [isOpen]);
+  }, [isOpen, mode]);
+
+  useEffect(() => {
+    if (!isOpen || !externalStepId) return;
+    const foundIdx = steps.findIndex(s => s.id === externalStepId);
+    if (foundIdx !== -1 && foundIdx !== stepIdx) {
+      setStepIdx(foundIdx);
+    }
+  }, [externalStepId, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const current = TOUR_STEPS[stepIdx];
+    const current = steps[stepIdx];
     if (current?.tab && typeof onSelectTab === 'function') {
       onSelectTab(current.tab);
+    }
+    if (current?.id && typeof onStepChange === 'function') {
+      onStepChange(current.id);
     }
   }, [stepIdx, isOpen]);
 
   if (!isOpen) return null;
 
-  const current = TOUR_STEPS[stepIdx];
-  const nextStep = stepIdx < TOUR_STEPS.length - 1 ? TOUR_STEPS[stepIdx + 1] : null;
+  const current = steps[stepIdx] || steps[0];
+  const nextStep = stepIdx < steps.length - 1 ? steps[stepIdx + 1] : null;
   const isFirst = stepIdx === 0;
-  const isLast = stepIdx === TOUR_STEPS.length - 1;
-  const progressPct = Math.round(((stepIdx + 1) / TOUR_STEPS.length) * 100);
+  const isLast = stepIdx === steps.length - 1;
+  const progressPct = Math.round(((stepIdx + 1) / steps.length) * 100);
 
   if (minimized) {
     return (
@@ -135,7 +199,7 @@ export default function AutomationTourModal({
           position: 'fixed',
           bottom: '20px',
           right: '20px',
-          zIndex: 9998
+          zIndex: 10050
         }}
       >
         <button
@@ -150,7 +214,7 @@ export default function AutomationTourModal({
           }}
         >
           <i className="bi bi-compass-fill"></i>
-          <span>Flow Tour ({stepIdx + 1}/{TOUR_STEPS.length})</span>
+          <span>Automation Flow Tour ({stepIdx + 1}/{steps.length})</span>
           <i className="bi bi-chevron-up"></i>
         </button>
       </div>
@@ -165,7 +229,7 @@ export default function AutomationTourModal({
         right: '20px',
         width: '430px',
         maxWidth: 'calc(100vw - 24px)',
-        zIndex: 9998
+        zIndex: 10050
       }}
     >
       <div
@@ -273,7 +337,7 @@ export default function AutomationTourModal({
 
           {/* Step Dots */}
           <div className="d-flex align-items-center justify-content-center gap-1.5 mt-3">
-            {TOUR_STEPS.map((s, idx) => (
+            {steps.map((s, idx) => (
               <button
                 key={s.id}
                 type="button"
@@ -320,7 +384,7 @@ export default function AutomationTourModal({
                 type="button"
                 className="btn btn-sm text-white px-3 fw-semibold"
                 style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', borderRadius: '8px', fontSize: '0.78rem' }}
-                onClick={() => setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1))}
+                onClick={() => setStepIdx((i) => Math.min(steps.length - 1, i + 1))}
               >
                 Next: {nextStep?.shortName} <i className="bi bi-arrow-right ms-1"></i>
               </button>

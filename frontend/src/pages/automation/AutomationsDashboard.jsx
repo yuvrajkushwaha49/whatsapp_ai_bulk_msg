@@ -23,6 +23,7 @@ export default function AutomationsDashboard() {
   const [showHowItWorks, setShowHowItWorks] = useState(true);
   const [showNewModal, setShowNewModal] = useState(false);
   const [showTour, setShowTour] = useState(false);
+  const [tourStepId, setTourStepId] = useState('dash_new');
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
@@ -250,10 +251,13 @@ export default function AutomationsDashboard() {
                 height: '38px',
                 fontSize: '13.5px'
               }}
-              onClick={() => setShowTour(true)}
+              onClick={() => {
+                setTourStepId('dash_new');
+                setShowTour(true);
+              }}
             >
               <i className="bi bi-compass"></i>
-              <span>Flow Tour</span>
+              <span>Automation Flow Tour</span>
             </button>
             <button
               type="button"
@@ -283,7 +287,12 @@ export default function AutomationsDashboard() {
                 fontSize: '13.5px',
                 boxShadow: '0 1px 3px rgba(34, 197, 94, 0.25)'
               }}
-              onClick={() => setShowNewModal(true)}
+              onClick={() => {
+                setShowNewModal(true);
+                if (showTour && tourStepId === 'dash_new') {
+                  setTourStepId('dash_template');
+                }
+              }}
             >
               <i className="bi bi-plus-lg"></i>
               <span>New automation</span>
@@ -599,13 +608,24 @@ export default function AutomationsDashboard() {
         isOpen={showNewModal}
         onClose={() => setShowNewModal(false)}
         onCreated={handleCreated}
+        activeTourStep={showTour ? tourStepId : null}
       />
 
       {/* Interactive Automation Flow Tour */}
       <AutomationTourModal
+        mode="dashboard"
         isOpen={showTour}
-        onClose={() => setShowTour(false)}
-        onStartCreate={() => setShowNewModal(true)}
+        externalStepId={tourStepId}
+        onStepChange={(stepId) => {
+          setTourStepId(stepId);
+          if (stepId === 'dash_template' || stepId === 'dash_details') {
+            setShowNewModal(true);
+          }
+        }}
+        onClose={() => {
+          setShowTour(false);
+          setTourStepId('dash_new');
+        }}
       />
     </div>
   );
