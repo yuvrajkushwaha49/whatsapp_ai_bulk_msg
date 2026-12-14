@@ -585,6 +585,22 @@ export default function LeadManagerView({ canDelete = true }) {
                           )}
                           <button
                             type="button"
+                            className="btn btn-sm p-1 border-0 bg-transparent"
+                            style={{ color: '#25D366' }}
+                            title="Open WhatsApp Chat"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const digits = String(lead.phone || '').replace(/\D/g, '');
+                              const waPhone = digits.length === 10 ? `91${digits}` : digits;
+                              if (waPhone) {
+                                window.open(`https://web.whatsapp.com/send?phone=${waPhone}`, '_blank', 'noopener,noreferrer');
+                              }
+                            }}
+                          >
+                            <i className="bi bi-whatsapp"></i>
+                          </button>
+                          <button
+                            type="button"
                             className="btn btn-sm p-1 border-0 bg-transparent text-success"
                             title="View Lead Details"
                             onClick={() => navigate(detailUrl)}
