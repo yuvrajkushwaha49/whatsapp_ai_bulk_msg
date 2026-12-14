@@ -320,27 +320,36 @@ export default function LeadManagerView({ canDelete = true }) {
         </div>
       )}
 
-      <div className="bg-white rounded-4 border p-4 shadow-sm">
+      <div className="bg-white rounded-4 border p-4 shadow-sm" style={{ borderColor: '#e2e8f0' }}>
         {/* Header */}
-        <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
-          <div className="d-flex align-items-baseline gap-2">
-            <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '18.5px' }}>
+        <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap pb-3 mb-3 border-bottom" style={{ borderColor: '#f1f5f9' }}>
+          <div className="d-flex align-items-center gap-2">
+            <h2 className="fw-bold text-dark mb-0" style={{ fontSize: '19px', letterSpacing: '-0.01em' }}>
               Lead Manager
             </h2>
-            <span className="text-muted" style={{ fontSize: '13px' }}>
-              {filteredLeads.length} leads
+            <span
+              className="badge rounded-pill fw-semibold"
+              style={{
+                backgroundColor: '#f1f5f9',
+                color: '#475569',
+                fontSize: '12px',
+                padding: '5px 10px'
+              }}
+            >
+              {filteredLeads.length} {filteredLeads.length === 1 ? 'lead' : 'leads'}
             </span>
           </div>
 
           <button
             type="button"
-            className="btn fw-semibold d-inline-flex align-items-center gap-1 px-3 py-2"
+            className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2"
             style={{
               backgroundColor: '#22c55e',
               color: '#ffffff',
               border: 'none',
               borderRadius: '8px',
-              fontSize: '13.5px'
+              fontSize: '13.5px',
+              boxShadow: '0 1px 3px rgba(34, 197, 94, 0.25)'
             }}
             onClick={() => setShowAddModal(true)}
           >
@@ -350,25 +359,35 @@ export default function LeadManagerView({ canDelete = true }) {
         </div>
 
         {/* Filter Bar */}
-        <div className="d-flex flex-wrap gap-2 mb-4 align-items-center">
-          <div className="position-relative" style={{ minWidth: '210px', flex: '1 1 210px', maxWidth: '250px' }}>
+        <div
+          className="mb-4 p-3 rounded-3"
+          style={{
+            backgroundColor: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))',
+            gap: '10px',
+            alignItems: 'center'
+          }}
+        >
+          <div className="position-relative" style={{ gridColumn: 'span 1' }}>
             <i
               className="bi bi-search text-muted position-absolute"
               style={{ left: '11px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px' }}
             ></i>
             <input
               type="text"
-              className="form-control form-control-sm"
-              style={{ paddingLeft: '32px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
-              placeholder="Name, phone, email, company"
+              className="form-control form-control-sm bg-white"
+              style={{ paddingLeft: '32px', borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
+              placeholder="Search name, phone, email..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
           <select
-            className="form-select form-select-sm"
-            style={{ width: 'auto', minWidth: '135px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            className="form-select form-select-sm bg-white"
+            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -379,8 +398,8 @@ export default function LeadManagerView({ canDelete = true }) {
           </select>
 
           <select
-            className="form-select form-select-sm"
-            style={{ width: 'auto', minWidth: '130px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            className="form-select form-select-sm bg-white"
+            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value)}
           >
@@ -391,8 +410,8 @@ export default function LeadManagerView({ canDelete = true }) {
           </select>
 
           <select
-            className="form-select form-select-sm"
-            style={{ width: 'auto', minWidth: '140px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            className="form-select form-select-sm bg-white"
+            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={campaignFilter}
             onChange={(e) => setCampaignFilter(e.target.value)}
           >
@@ -403,8 +422,8 @@ export default function LeadManagerView({ canDelete = true }) {
           </select>
 
           <select
-            className="form-select form-select-sm"
-            style={{ width: 'auto', minWidth: '130px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            className="form-select form-select-sm bg-white"
+            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={agentFilter}
             onChange={(e) => setAgentFilter(e.target.value)}
           >
@@ -415,43 +434,27 @@ export default function LeadManagerView({ canDelete = true }) {
             ))}
           </select>
 
-          <div className="input-group input-group-sm" style={{ width: '175px' }}>
-            <input
-              type="date"
-              className="form-control"
-              style={{ borderRadius: '8px 0 0 8px', height: '36px', fontSize: '12.5px' }}
-              title="Created from"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-            />
-            <span
-              className="input-group-text text-white border-0"
-              style={{ backgroundColor: '#22c55e', borderRadius: '0 8px 8px 0' }}
-            >
-              <i className="bi bi-calendar3"></i>
-            </span>
-          </div>
+          <input
+            type="date"
+            className="form-control form-control-sm bg-white"
+            style={{ borderRadius: '8px', height: '38px', fontSize: '12.5px', borderColor: '#cbd5e1' }}
+            title="Created from"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+          />
 
-          <div className="input-group input-group-sm" style={{ width: '175px' }}>
-            <input
-              type="date"
-              className="form-control"
-              style={{ borderRadius: '8px 0 0 8px', height: '36px', fontSize: '12.5px' }}
-              title="Created to"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-            />
-            <span
-              className="input-group-text text-white border-0"
-              style={{ backgroundColor: '#22c55e', borderRadius: '0 8px 8px 0' }}
-            >
-              <i className="bi bi-calendar3"></i>
-            </span>
-          </div>
+          <input
+            type="date"
+            className="form-control form-control-sm bg-white"
+            style={{ borderRadius: '8px', height: '38px', fontSize: '12.5px', borderColor: '#cbd5e1' }}
+            title="Created to"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+          />
 
           <select
-            className="form-select form-select-sm"
-            style={{ width: 'auto', minWidth: '125px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            className="form-select form-select-sm bg-white"
+            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={stateFilter}
             onChange={(e) => {
               setStateFilter(e.target.value);
@@ -465,8 +468,8 @@ export default function LeadManagerView({ canDelete = true }) {
           </select>
 
           <select
-            className="form-select form-select-sm"
-            style={{ width: 'auto', minWidth: '130px', borderRadius: '8px', height: '36px', fontSize: '13px' }}
+            className="form-select form-select-sm bg-white"
+            style={{ borderRadius: '8px', height: '38px', fontSize: '13px', borderColor: '#cbd5e1' }}
             value={districtFilter}
             onChange={(e) => setDistrictFilter(e.target.value)}
             disabled={availableDistricts.length === 0}
@@ -491,21 +494,21 @@ export default function LeadManagerView({ canDelete = true }) {
             <div className="small">Try adjusting your filters or add a new lead.</div>
           </div>
         ) : (
-          <div className="table-responsive">
-            <table className="table align-middle mb-0" style={{ fontSize: '13.5px' }}>
+          <div className="table-responsive rounded-3 border" style={{ borderColor: '#e2e8f0' }}>
+            <table className="table table-hover align-middle mb-0" style={{ fontSize: '13.5px' }}>
               <thead>
-                <tr style={{ backgroundColor: '#f9fafb' }}>
-                  <th className="fw-bold text-dark py-3 border-bottom">Name</th>
-                  <th className="fw-bold text-dark py-3 border-bottom">Phone</th>
-                  <th className="fw-bold text-dark py-3 border-bottom">Email</th>
-                  <th className="fw-bold text-dark py-3 border-bottom">Company</th>
-                  <th className="fw-bold text-dark py-3 border-bottom">Status</th>
-                  <th className="fw-bold text-dark py-3 border-bottom">Source</th>
-                  <th className="fw-bold text-dark py-3 border-bottom">Campaign</th>
-                  <th className="fw-bold text-dark py-3 border-bottom">Assigned To</th>
-                  <th className="fw-bold text-dark py-3 border-bottom">Location</th>
-                  <th className="fw-bold text-dark py-3 border-bottom">Created</th>
-                  <th className="fw-bold text-dark py-3 border-bottom text-end"></th>
+                <tr style={{ backgroundColor: '#f8fafc', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  <th className="fw-semibold text-secondary py-3 ps-3 border-bottom text-nowrap">Name</th>
+                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Phone</th>
+                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Email</th>
+                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Company</th>
+                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Status</th>
+                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Source</th>
+                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Campaign</th>
+                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Assigned To</th>
+                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Location</th>
+                  <th className="fw-semibold text-secondary py-3 border-bottom text-nowrap">Created</th>
+                  <th className="fw-semibold text-secondary py-3 pe-3 border-bottom text-end text-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -526,39 +529,39 @@ export default function LeadManagerView({ canDelete = true }) {
                       style={{ cursor: 'pointer' }}
                       onClick={() => navigate(detailUrl)}
                     >
-                      <td className="py-3">
+                      <td className="py-3 ps-3 text-nowrap">
                         <span
-                          className="fw-medium"
-                          style={{ color: '#22c55e' }}
+                          className="fw-semibold"
+                          style={{ color: '#16a34a' }}
                         >
                           {lead.name || 'Unnamed'}
                         </span>
                       </td>
-                      <td className="py-3 text-dark">{lead.phone}</td>
-                      <td className="py-3 text-muted">{lead.email || '—'}</td>
-                      <td className="py-3 text-dark">{companyVal || '—'}</td>
-                      <td className="py-3">
+                      <td className="py-3 text-dark text-nowrap">{lead.phone}</td>
+                      <td className="py-3 text-muted text-truncate" style={{ maxWidth: '180px' }}>{lead.email || '—'}</td>
+                      <td className="py-3 text-dark text-truncate" style={{ maxWidth: '150px' }}>{companyVal || '—'}</td>
+                      <td className="py-3 text-nowrap">
                         <span
                           className="badge fw-semibold px-2 py-1"
                           style={{
                             ...getStatusBadgeStyle(statusVal),
                             borderRadius: '6px',
                             fontSize: '11.5px',
-                            whiteSpace: 'normal',
+                            whiteSpace: 'nowrap',
                             lineHeight: 1.25
                           }}
                         >
                           {statusVal}
                         </span>
                       </td>
-                      <td className="py-3 text-dark">{sourceVal}</td>
-                      <td className="py-3 text-dark">{campTxt || '—'}</td>
-                      <td className="py-3 text-secondary">{lead.assigned_user_name || 'Unassigned'}</td>
-                      <td className="py-3 text-dark">{locationTxt || '—'}</td>
-                      <td className="py-3 text-secondary" style={{ minWidth: '125px' }}>
+                      <td className="py-3 text-dark text-nowrap">{sourceVal}</td>
+                      <td className="py-3 text-dark text-truncate" style={{ maxWidth: '150px' }}>{campTxt || '—'}</td>
+                      <td className="py-3 text-secondary text-nowrap">{lead.assigned_user_name || 'Unassigned'}</td>
+                      <td className="py-3 text-dark text-truncate" style={{ maxWidth: '150px' }}>{locationTxt || '—'}</td>
+                      <td className="py-3 text-secondary text-nowrap" style={{ fontSize: '12.5px' }}>
                         {formatLeadDate(lead.created_at)}
                       </td>
-                      <td className="py-3 text-end" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-3 pe-3 text-end text-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="d-inline-flex align-items-center gap-2">
                           {isGrey && (
                             <>
