@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import HowItStartsTab from './tabs/HowItStartsTab';
 import MessagesBuilderTab from './tabs/MessagesBuilderTab';
@@ -12,6 +12,7 @@ import '../../styles/automations.css';
 export default function AutomationBuilder() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [activeTab, setActiveTab] = useState('messages');
   const [automation, setAutomation] = useState(null);
@@ -33,6 +34,13 @@ export default function AutomationBuilder() {
     loadAutomationData();
     loadAccounts();
   }, [id]);
+
+  useEffect(() => {
+    if (searchParams.get('tour') === '1') {
+      setShowTour(true);
+      setActiveTab('starts');
+    }
+  }, [searchParams]);
 
   const loadAutomationData = async () => {
     setLoading(true);
@@ -462,7 +470,13 @@ export default function AutomationBuilder() {
 
       <AutomationTourModal
         isOpen={showTour}
-        onClose={() => setShowTour(false)}
+        onClose={() => {
+          setShowTour(false);
+          if (searchParams.get('tour') === '1') {
+            searchParams.delete('tour');
+            setSearchParams(searchParams, { replace: true });
+          }
+        }}
         onSelectTab={(tabKey) => setActiveTab(tabKey)}
       />
     </div>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import NewAutomationModal from './NewAutomationModal';
+import AutomationTourModal from './AutomationTourModal';
 import '../../styles/automations.css';
 
 export default function AutomationsDashboard() {
@@ -21,6 +22,7 @@ export default function AutomationsDashboard() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [showHowItWorks, setShowHowItWorks] = useState(true);
   const [showNewModal, setShowNewModal] = useState(false);
+  const [showTour, setShowTour] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
@@ -89,9 +91,10 @@ export default function AutomationsDashboard() {
     }
   };
 
-  const handleCreated = (newAuto) => {
+  const handleCreated = (newAuto, startWithTour = false) => {
     setShowNewModal(false);
-    navigate(`/automations/${newAuto.hashId || newAuto.id}/builder`);
+    const tourQuery = startWithTour ? '?tour=1' : '';
+    navigate(`/automations/${newAuto.hashId || newAuto.id}/builder${tourQuery}`);
   };
 
   const formatRelativeDays = (dateVal) => {
@@ -236,6 +239,22 @@ export default function AutomationsDashboard() {
           </div>
 
           <div className="d-flex align-items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3"
+              style={{
+                borderRadius: '8px',
+                border: '1px solid #bbf7d0',
+                backgroundColor: '#f0fdf4',
+                color: '#15803d',
+                height: '38px',
+                fontSize: '13.5px'
+              }}
+              onClick={() => setShowTour(true)}
+            >
+              <i className="bi bi-compass"></i>
+              <span>Flow Tour</span>
+            </button>
             <button
               type="button"
               className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3"
@@ -580,6 +599,13 @@ export default function AutomationsDashboard() {
         isOpen={showNewModal}
         onClose={() => setShowNewModal(false)}
         onCreated={handleCreated}
+      />
+
+      {/* Interactive Automation Flow Tour */}
+      <AutomationTourModal
+        isOpen={showTour}
+        onClose={() => setShowTour(false)}
+        onStartCreate={() => setShowNewModal(true)}
       />
     </div>
   );

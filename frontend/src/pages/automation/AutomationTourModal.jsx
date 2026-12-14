@@ -3,96 +3,112 @@ import React, { useState, useEffect } from 'react';
 const TOUR_STEPS = [
   {
     id: 'overview',
-    tab: null,
-    badge: 'Overview',
+    tab: 'starts',
+    badge: 'Step 1 of 6 • Overview',
+    shortName: 'Overview',
     icon: 'bi-diagram-3-fill',
-    title: 'WhatsApp Automation Flow Kaise Kaam Karta Hai?',
+    title: 'Automation Flow Kaise Kaam Karta Hai?',
     description:
-      'Automation aapke WhatsApp number par 24/7 automatic reply flow chalata hai. Jab bhi koi customer aapka trigger keyword bhejta hai ya button tap karta hai, system step-by-step reply bhejta hai.',
-    highlights: [
-      'Customer message bhejta hai (e.g. "hi", "price", "menu")',
-      'System matching Automation start karta hai aur Welcome Message bhejta hai',
-      'Customer buttons par tap karke next step, callback, ya human agent se connect hota hai'
-    ]
+      'Jab bhi koi customer aapke WhatsApp par keyword bhejta hai ya button dabata hai, ye automation 24/7 automatic reply flow chalata hai.',
+    doNow: [
+      'Neeche diye gaye steps follow karein: pehle Trigger set karenge, fir Messages & Buttons, fir Fallback, aur last me Publish!',
+      'Ye tour screen ko block nahi karta — aap saath-saath form fill kar sakte hain.'
+    ],
+    nextTitle: '1. Get Started (Trigger & Number Set Karein)'
   },
   {
     id: 'starts',
     tab: 'starts',
-    badge: 'Step 1 of 5',
+    badge: 'Step 2 of 6 • Get Started',
+    shortName: 'Trigger Setup',
     icon: 'bi-lightning-charge-fill',
     title: '1. Get Started — Trigger & WhatsApp Number',
     description:
-      'Yahan aap decide karte hain ki ye automation kab aur kis WhatsApp number par start hoga.',
-    highlights: [
-      'Connected WhatsApp Number select karein jis par replies aayenge',
-      'Trigger Keywords add karein (jaise: hi, hello, price, details)',
-      'Optional: Kisi WhatsApp Template ke button click se bhi is flow ko start kar sakte hain'
-    ]
+      'Yahan decide karein ki ye automation kab aur kis WhatsApp number par start hoga.',
+    doNow: [
+      'Connected WhatsApp Number select karein jis par customer messages aayenge.',
+      'Trigger Keywords add karein (jaise: hi, price, demo, menu) — customer ye likhte hi flow start hoga.',
+      'Optional: Template Reply trigger select karein agar broadcast reply par flow chalana ho.'
+    ],
+    nextTitle: '2. Messages & Quick Reply Buttons Banayein'
   },
   {
     id: 'messages',
     tab: 'messages',
-    badge: 'Step 2 of 5',
+    badge: 'Step 3 of 6 • Messages',
+    shortName: 'Messages & Buttons',
     icon: 'bi-chat-dots-fill',
-    title: '2. Messages — Steps, Variables & Quick Reply Buttons',
+    title: '2. Messages — Steps, Variables & Buttons',
     description:
-      'Yahan aap customer ko bheje jaane wale messages aur interactive buttons banate hain. Right side par aapko Live WhatsApp Preview dikhta hai.',
-    highlights: [
-      'Left panel me "+ Add Step" se multiple follow-up messages bana sakte hain',
-      '"Insert: Name / Phone / City" se customer ka naam automatically message me add hota hai',
-      'Har button ke tap par action set karein: Go to Next Step, Specific Step, Request Callback, ya Human Agent'
-    ]
+      'Yahan customer ko jaane wale messages aur tap karne wale Quick Reply buttons banate hain. Right side me Live WhatsApp Preview dikhega.',
+    doNow: [
+      'Step 1 (Welcome Message) me apna message likhein aur {{name}} / {{phone}} variable insert karein.',
+      'Quick Reply Buttons ON karke up to 3 buttons add karein (e.g. "View Pricing", "Talk to Human").',
+      'Har button ke aage "When Customer Taps" action set karein: Go to Next Step, Specific Step, Request Callback, ya Human Agent.',
+      'Left panel me "+ Add Step" se aur follow-up messages add kar sakte hain.'
+    ],
+    nextTitle: '3. Fallback & Call Back Set Karein'
   },
   {
     id: 'fallback',
     tab: 'fallback',
-    badge: 'Step 3 of 5',
+    badge: 'Step 4 of 6 • Fallback',
+    shortName: 'Fallback & Callback',
     icon: 'bi-telephone-fill',
-    title: '3. Fallback & Call Back — Unexpected Replies Handle Karein',
+    title: '3. Fallback & Call Back — Unexpected Replies',
     description:
-      'Agar customer button tap karne ke bajaye kuch alag text likh de, toh flow rukne ke bajaye Fallback message bhejta hai.',
-    highlights: [
-      'Customer ko polite fallback prompt bhejein (jaise: "Kya aapko callback chahiye?")',
-      'Yes / No buttons se lead ko automatically Callback Requested mark kar sakte hain',
-      'Customer details Lead Manager me save rehti hain'
-    ]
+      'Agar customer button dabane ke bajaye kuch aur text likh de, to flow rukne ke bajaye polite Fallback message bhejta hai.',
+    doNow: [
+      'Fallback toggle ON karein aur ek simple question likhein (e.g. "Kya aapko callback chahiye?").',
+      'Yes / No button labels set karein — "Yes" dabate hi lead Lead Manager me Callback Requested mark ho jaati hai.'
+    ],
+    nextTitle: '4. Review, Save Draft & Publish Live'
   },
   {
     id: 'review',
     tab: 'review',
-    badge: 'Step 4 of 5',
+    badge: 'Step 5 of 6 • Review & Publish',
+    shortName: 'Review & Publish',
     icon: 'bi-clipboard-check-fill',
-    title: '4. Review — Save Draft & Publish',
+    title: '4. Review — Check Karein & Publish Karein',
     description:
-      'Live karne se pehle saare steps aur triggers ko ek jagah check karein.',
-    highlights: [
-      '"Save Draft" se aapka kaam safe rehta hai bina customer ko bheje',
-      '"Publish" click karte hi automation WhatsApp par live ho jaata hai',
-      'Published automation ko aap kabhi bhi Pause ya Edit kar sakte hain'
-    ]
+      'Live karne se pehle saare triggers, steps aur fallback ek jagah verify karein.',
+    doNow: [
+      'Agar koi warning ya missing field dikhe to use fix karein.',
+      'Top-right par green "Publish" button dabayein — click karte hi automation WhatsApp par LIVE ho jayega!'
+    ],
+    nextTitle: '5. Results — Live Performance Track Karein'
   },
   {
     id: 'results',
     tab: 'results',
-    badge: 'Step 5 of 5',
+    badge: 'Step 6 of 6 • Results',
+    shortName: 'Live Results',
     icon: 'bi-graph-up-arrow',
-    title: '5. Results — Live Performance Track Karein',
+    title: '5. Results — Conversations & Callbacks Dekhein',
     description:
-      'Publish hone ke baad yahan dekhein ki kitne customers ne automation trigger kiya aur kaunse buttons sabse zyada tap hue.',
-    highlights: [
-      'Total triggered conversations aur active runs track karein',
-      'Har step aur button click ka breakdown dekhein',
-      'Leads & Inbox ke saath real-time sync hota hai'
-    ]
+      'Publish hone ke baad yahan real-time analytics dikhta hai ki kitne logon ne automation start kiya aur kaunsa button tap kiya.',
+    doNow: [
+      'Total Conversations aur Callback Requests yahan track karein.',
+      'Visual flow dekhne ke liye upar "Visual Canvas (Beta)" switch bhi use kar sakte hain!'
+    ],
+    nextTitle: null
   }
 ];
 
-export default function AutomationTourModal({ isOpen, onClose, onSelectTab }) {
+export default function AutomationTourModal({
+  isOpen,
+  onClose,
+  onSelectTab,
+  onStartCreate
+}) {
   const [stepIdx, setStepIdx] = useState(0);
+  const [minimized, setMinimized] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setStepIdx(0);
+      setMinimized(false);
     }
   }, [isOpen]);
 
@@ -107,134 +123,229 @@ export default function AutomationTourModal({ isOpen, onClose, onSelectTab }) {
   if (!isOpen) return null;
 
   const current = TOUR_STEPS[stepIdx];
+  const nextStep = stepIdx < TOUR_STEPS.length - 1 ? TOUR_STEPS[stepIdx + 1] : null;
   const isFirst = stepIdx === 0;
   const isLast = stepIdx === TOUR_STEPS.length - 1;
+  const progressPct = Math.round(((stepIdx + 1) / TOUR_STEPS.length) * 100);
+
+  if (minimized) {
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          bottom: '20px',
+          right: '20px',
+          zIndex: 9998
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setMinimized(false)}
+          className="btn shadow-lg d-flex align-items-center gap-2 px-3 py-2 fw-semibold"
+          style={{
+            backgroundColor: '#16a34a',
+            color: '#ffffff',
+            borderRadius: '999px',
+            border: '2px solid #bbf7d0'
+          }}
+        >
+          <i className="bi bi-compass-fill"></i>
+          <span>Flow Tour ({stepIdx + 1}/{TOUR_STEPS.length})</span>
+          <i className="bi bi-chevron-up"></i>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
-      className="modal fade show d-block"
-      tabIndex="-1"
-      role="dialog"
-      style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)', zIndex: 9998 }}
+      style={{
+        position: 'fixed',
+        bottom: '20px',
+        right: '20px',
+        width: '430px',
+        maxWidth: 'calc(100vw - 24px)',
+        zIndex: 9998
+      }}
     >
-      <div className="modal-dialog modal-dialog-centered" style={{ maxWidth: '560px' }}>
-        <div className="modal-content border-0 shadow-lg overflow-hidden" style={{ borderRadius: '16px' }}>
-          {/* Header */}
+      <div
+        className="card border-0 shadow-lg overflow-hidden"
+        style={{
+          borderRadius: '16px',
+          boxShadow: '0 20px 45px rgba(15, 23, 42, 0.22)',
+          border: '1px solid #bbf7d0'
+        }}
+      >
+        {/* Top Progress Bar */}
+        <div style={{ height: '4px', backgroundColor: '#dcfce7', width: '100%' }}>
           <div
-            className="px-4 py-3 d-flex align-items-center justify-content-between"
-            style={{ backgroundColor: '#f0fdf4', borderBottom: '1px solid #dcfce7' }}
-          >
-            <div className="d-flex align-items-center gap-2">
+            style={{
+              height: '100%',
+              width: `${progressPct}%`,
+              backgroundColor: '#16a34a',
+              transition: 'width 0.25s ease'
+            }}
+          />
+        </div>
+
+        {/* Header */}
+        <div
+          className="px-3 py-2.5 d-flex align-items-center justify-content-between"
+          style={{ backgroundColor: '#f0fdf4', borderBottom: '1px solid #dcfce7' }}
+        >
+          <div className="d-flex align-items-center gap-2">
+            <span
+              className="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
+              style={{ width: '32px', height: '32px', backgroundColor: '#16a34a', color: '#ffffff' }}
+            >
+              <i className={`bi ${current.icon}`}></i>
+            </span>
+            <div>
               <span
-                className="d-inline-flex align-items-center justify-content-center rounded-circle"
-                style={{ width: '34px', height: '34px', backgroundColor: '#16a34a', color: '#ffffff' }}
+                className="badge rounded-pill fw-semibold"
+                style={{ backgroundColor: '#dcfce7', color: '#15803d', fontSize: '0.68rem' }}
               >
-                <i className={`bi ${current.icon}`}></i>
+                {current.badge}
               </span>
-              <div>
-                <span
-                  className="badge rounded-pill fw-semibold"
-                  style={{ backgroundColor: '#dcfce7', color: '#15803d', fontSize: '0.7rem' }}
-                >
-                  {current.badge}
-                </span>
-                <div className="fw-bold text-dark" style={{ fontSize: '0.95rem' }}>
-                  Automation Flow Tour
-                </div>
+              <div className="fw-bold text-dark" style={{ fontSize: '0.88rem' }}>
+                Automation Flow Tour
               </div>
             </div>
+          </div>
+
+          <div className="d-flex align-items-center gap-1">
+            <button
+              type="button"
+              className="btn btn-sm btn-link text-secondary p-1"
+              onClick={() => setMinimized(true)}
+              title="Minimize tour"
+            >
+              <i className="bi bi-dash-lg"></i>
+            </button>
             <button
               type="button"
               className="btn-close"
+              style={{ fontSize: '0.72rem' }}
               onClick={onClose}
               aria-label="Close"
             ></button>
           </div>
+        </div>
 
-          {/* Body */}
-          <div className="p-4 bg-white">
-            <h5 className="fw-bold text-dark mb-2" style={{ fontSize: '1.08rem' }}>
-              {current.title}
-            </h5>
-            <p className="text-secondary mb-3" style={{ fontSize: '0.88rem', lineHeight: 1.55 }}>
-              {current.description}
-            </p>
+        {/* Body */}
+        <div className="p-3 bg-white" style={{ maxHeight: '62vh', overflowY: 'auto' }}>
+          <h6 className="fw-bold text-dark mb-1" style={{ fontSize: '0.98rem' }}>
+            {current.title}
+          </h6>
+          <p className="text-secondary mb-2.5" style={{ fontSize: '0.82rem', lineHeight: 1.5 }}>
+            {current.description}
+          </p>
 
-            <div
-              className="p-3 rounded-3 d-flex flex-column gap-2"
-              style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}
-            >
-              {current.highlights.map((item, idx) => (
-                <div key={idx} className="d-flex align-items-start gap-2" style={{ fontSize: '0.84rem' }}>
-                  <i className="bi bi-check-circle-fill text-success mt-1 flex-shrink-0"></i>
-                  <span className="text-dark">{item}</span>
-                </div>
-              ))}
+          {/* Action Checklist */}
+          <div
+            className="p-2.5 rounded-3 d-flex flex-column gap-2 mb-2.5"
+            style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}
+          >
+            <div className="fw-bold text-uppercase" style={{ fontSize: '0.68rem', color: '#15803d', letterSpacing: '0.04em' }}>
+              <i className="bi bi-hand-index-thumb me-1"></i> Abhi Ye Karein:
             </div>
-
-            {/* Step Dots */}
-            <div className="d-flex align-items-center justify-content-center gap-2 mt-4">
-              {TOUR_STEPS.map((s, idx) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setStepIdx(idx)}
-                  title={s.title}
-                  className="btn p-0 border-0"
-                  style={{
-                    width: idx === stepIdx ? '24px' : '8px',
-                    height: '8px',
-                    borderRadius: '999px',
-                    backgroundColor: idx === stepIdx ? '#16a34a' : '#cbd5e1',
-                    transition: 'all 0.2s ease'
-                  }}
-                />
-              ))}
-            </div>
+            {current.doNow.map((item, idx) => (
+              <div key={idx} className="d-flex align-items-start gap-2" style={{ fontSize: '0.8rem' }}>
+                <i className="bi bi-check-circle-fill text-success mt-1 flex-shrink-0"></i>
+                <span className="text-dark">{item}</span>
+              </div>
+            ))}
           </div>
 
-          {/* Footer */}
-          <div className="px-4 py-3 bg-light border-top d-flex align-items-center justify-content-between">
-            <button
-              type="button"
-              className="btn btn-sm btn-link text-secondary text-decoration-none fw-medium px-0"
-              onClick={onClose}
+          {/* What's Next Box */}
+          {current.nextTitle && (
+            <div
+              className="px-2.5 py-2 rounded-3 d-flex align-items-center justify-content-between gap-2"
+              style={{ backgroundColor: '#f0fdf4', border: '1px dashed #86efac', fontSize: '0.78rem' }}
             >
-              Skip Tour
-            </button>
-
-            <div className="d-flex align-items-center gap-2">
-              {!isFirst && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-secondary px-3 fw-semibold"
-                  style={{ borderRadius: '8px' }}
-                  onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                >
-                  <i className="bi bi-arrow-left me-1"></i> Previous
-                </button>
-              )}
-
-              {!isLast ? (
-                <button
-                  type="button"
-                  className="btn btn-sm text-white px-3 fw-semibold"
-                  style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', borderRadius: '8px' }}
-                  onClick={() => setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1))}
-                >
-                  Next <i className="bi bi-arrow-right ms-1"></i>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-sm text-white px-3 fw-semibold"
-                  style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', borderRadius: '8px' }}
-                  onClick={onClose}
-                >
-                  <i className="bi bi-check2 me-1"></i> Got It, Start Building
-                </button>
-              )}
+              <div>
+                <span className="fw-bold text-success">Next Kya Hai: </span>
+                <span className="text-dark">{current.nextTitle}</span>
+              </div>
+              <i className="bi bi-arrow-right-circle-fill text-success flex-shrink-0"></i>
             </div>
+          )}
+
+          {/* Step Dots */}
+          <div className="d-flex align-items-center justify-content-center gap-1.5 mt-3">
+            {TOUR_STEPS.map((s, idx) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setStepIdx(idx)}
+                title={s.title}
+                className="btn p-0 border-0"
+                style={{
+                  width: idx === stepIdx ? '22px' : '8px',
+                  height: '7px',
+                  borderRadius: '999px',
+                  backgroundColor: idx === stepIdx ? '#16a34a' : idx < stepIdx ? '#86efac' : '#cbd5e1',
+                  transition: 'all 0.2s ease'
+                }}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-3 py-2.5 bg-light border-top d-flex align-items-center justify-content-between gap-2">
+          <button
+            type="button"
+            className="btn btn-sm btn-link text-secondary text-decoration-none fw-medium px-0"
+            style={{ fontSize: '0.8rem' }}
+            onClick={onClose}
+          >
+            Skip Tour
+          </button>
+
+          <div className="d-flex align-items-center gap-2">
+            {!isFirst && (
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary px-2.5 fw-semibold"
+                style={{ borderRadius: '8px', fontSize: '0.78rem' }}
+                onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
+              >
+                <i className="bi bi-arrow-left me-1"></i> Back
+              </button>
+            )}
+
+            {!isLast ? (
+              <button
+                type="button"
+                className="btn btn-sm text-white px-3 fw-semibold"
+                style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', borderRadius: '8px', fontSize: '0.78rem' }}
+                onClick={() => setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1))}
+              >
+                Next: {nextStep?.shortName} <i className="bi bi-arrow-right ms-1"></i>
+              </button>
+            ) : onStartCreate ? (
+              <button
+                type="button"
+                className="btn btn-sm text-white px-3 fw-semibold"
+                style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', borderRadius: '8px', fontSize: '0.78rem' }}
+                onClick={() => {
+                  onClose();
+                  onStartCreate();
+                }}
+              >
+                <i className="bi bi-plus-circle me-1"></i> Create New Automation
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm text-white px-3 fw-semibold"
+                style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', borderRadius: '8px', fontSize: '0.78rem' }}
+                onClick={onClose}
+              >
+                <i className="bi bi-check2-circle me-1"></i> Done, Start Building
+              </button>
+            )}
           </div>
         </div>
       </div>

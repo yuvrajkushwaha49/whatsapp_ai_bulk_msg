@@ -54,6 +54,7 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated }) {
   const [selectedTemplate, setSelectedTemplate] = useState('blank');
   const [name, setName] = useState('');
   const [purpose, setPurpose] = useState('');
+  const [startWithTour, setStartWithTour] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -63,6 +64,7 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated }) {
       setName('');
       setPurpose('');
       setSelectedTemplate('blank');
+      setStartWithTour(true);
       setError(null);
     }
   }, [isOpen]);
@@ -108,7 +110,7 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated }) {
       });
 
       if (res.data?.success && res.data?.data) {
-        onCreated(res.data.data);
+        onCreated(res.data.data, startWithTour);
       }
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Failed to create automation');
@@ -237,7 +239,7 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated }) {
                   </div>
                 </div>
 
-                <div className="mb-0">
+                <div className="mb-3">
                   <label className="form-label small fw-semibold text-dark mb-1">
                     Purpose / Notes <span className="text-muted fw-normal">(Optional)</span>
                   </label>
@@ -250,6 +252,30 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated }) {
                     maxLength={500}
                     disabled={loading}
                   ></textarea>
+                </div>
+
+                {/* Guided Flow Tour Option */}
+                <div
+                  className="p-2.5 rounded-3 d-flex align-items-start gap-2"
+                  style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0' }}
+                >
+                  <input
+                    id="newAutoTourCheck"
+                    type="checkbox"
+                    className="form-check-input mt-1 flex-shrink-0"
+                    checked={startWithTour}
+                    onChange={(e) => setStartWithTour(e.target.checked)}
+                    disabled={loading}
+                  />
+                  <label htmlFor="newAutoTourCheck" className="mb-0" style={{ cursor: 'pointer' }}>
+                    <div className="fw-semibold text-dark" style={{ fontSize: '0.84rem' }}>
+                      <i className="bi bi-compass text-success me-1"></i>
+                      Step-by-Step Automation Flow Tour Start Karein
+                    </div>
+                    <div className="text-secondary" style={{ fontSize: '0.75rem' }}>
+                      Next screen par guided tour khulega jo step-by-step batayega: 1. Trigger → 2. Message & Buttons → 3. Fallback → 4. Publish.
+                    </div>
+                  </label>
                 </div>
               </div>
             </div>
