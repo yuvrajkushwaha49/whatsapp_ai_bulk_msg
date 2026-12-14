@@ -283,7 +283,7 @@ export default function AdminPlatformUsers() {
                       <tr key={u.id}>
                         <td className="text-dark fw-medium">
                           <span
-                            style={{ cursor: 'pointer', color: '#0c4a3e' }}
+                            style={{ cursor: 'pointer', color: '#065f46' }}
                             className="text-decoration-underline"
                             onClick={() => navigate(`/admin/platform-users/${u.id}`)}
                             title="Open User Detail & Navbar Access"

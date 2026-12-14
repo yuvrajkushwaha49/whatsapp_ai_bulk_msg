@@ -550,7 +550,7 @@ export default function AiAgentBuilder() {
                           </div>
                         </div>
                         <div className="mt-3 text-end">
-                          <span className="small fw-semibold" style={{ color: '#0c4a3e' }}>
+                          <span className="small fw-semibold" style={{ color: '#065f46' }}>
                             Open in Studio →
                           </span>
                         </div>
@@ -707,7 +707,7 @@ export default function AiAgentBuilder() {
                           className={`aisensy-choice-card ${active ? 'selected' : ''}`}
                         >
                           {active && <i className="bi bi-check-circle-fill aisensy-choice-check"></i>}
-                          <i className={`bi ${v.icon} d-block mb-1`} style={{ color: '#0c4a3e' }}></i>
+                          <i className={`bi ${v.icon} d-block mb-1`} style={{ color: '#065f46' }}></i>
                           <div className="fw-bold small">{v.key}</div>
                           <div className="text-muted" style={{ fontSize: 11 }}>{v.desc}</div>
                         </button>
@@ -1039,7 +1039,7 @@ export default function AiAgentBuilder() {
                     />
                   </div>
 
-                  <div className="p-3 rounded-3 mb-3 small" style={{ background: '#eef6f4', color: '#0c4a3e' }}>
+                  <div className="p-3 rounded-3 mb-3 small" style={{ background: '#eef6f4', color: '#065f46' }}>
                     Your agent is ready and can answer on up to <strong>3 test numbers</strong> before going live for everyone.
                   </div>
 
@@ -1139,7 +1139,7 @@ export default function AiAgentBuilder() {
                   <div className="p-3 border-bottom">
                     <div className="d-flex justify-content-between align-items-center mb-2">
                       <div className="fw-bold d-flex align-items-center gap-2">
-                        <i className="bi bi-robot" style={{ color: '#0c4a3e' }}></i>
+                        <i className="bi bi-robot" style={{ color: '#065f46' }}></i>
                         Train your agent
                       </div>
                       <div className="aisensy-train-segment">
@@ -1164,7 +1164,7 @@ export default function AiAgentBuilder() {
                       <button
                         type="button"
                         className="btn btn-link btn-sm p-0 text-decoration-none fw-semibold"
-                        style={{ color: '#0c4a3e' }}
+                        style={{ color: '#065f46' }}
                         onClick={() => {
                           setChatLog([]);
                           setChatSessionsCount((c) => c + 1);
@@ -1228,7 +1228,7 @@ export default function AiAgentBuilder() {
           <div className="aisensy-wizard-modal">
             <div className="aisensy-wizard-header">
               <div className="fw-bold d-flex align-items-center gap-2">
-                <i className="bi bi-robot" style={{ color: '#0c4a3e' }}></i>
+                <i className="bi bi-robot" style={{ color: '#065f46' }}></i>
                 Set up your AI Agent
               </div>
               <button type="button" className="btn-close" onClick={() => setWizardOpen(false)}></button>
@@ -1339,7 +1339,7 @@ export default function AiAgentBuilder() {
                           className="border rounded-3 p-3 d-flex align-items-start gap-3"
                           style={{
                             cursor: 'pointer',
-                            borderColor: active ? '#0c4a3e' : '#e2e8e6',
+                            borderColor: active ? '#065f46' : '#e2e8e6',
                             background: active ? '#eef6f4' : '#ffffff'
                           }}
                         >

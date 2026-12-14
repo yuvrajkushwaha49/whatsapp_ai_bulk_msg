@@ -46,17 +46,17 @@
 
 .aisensy-studio-tab:hover {
   background: #f1f5f4;
-  color: #0c4a3e;
+  color: #065f46;
 }
 
 .aisensy-studio-tab.active {
-  background: #0c4a3e;
+  background: linear-gradient(90deg, #064e3b 0%, #065f46 100%);
   color: #ffffff;
 }
 
 .aisensy-teal-btn {
-  background: #0c4a3e;
-  border: 1px solid #0c4a3e;
+  background: linear-gradient(90deg, #064e3b 0%, #065f46 100%);
+  border: 1px solid #065f46;
   color: #ffffff;
   font-weight: 600;
   border-radius: 8px;
@@ -87,12 +87,12 @@
 
 .aisensy-outline-btn:hover {
   background: #f8fafc;
-  border-color: #0c4a3e;
+  border-color: #065f46;
 }
 
 .aisensy-mint-badge {
   background: #eef6f4;
-  color: #0c4a3e;
+  color: #065f46;
   border-radius: 999px;
   padding: 0.25rem 0.65rem;
   font-size: 0.75rem;
@@ -107,7 +107,7 @@
   height: 38px;
   border-radius: 10px;
   background: #eef6f4;
-  color: #0c4a3e;
+  color: #065f46;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -116,7 +116,7 @@
 }
 
 .aisensy-icon-box.dark {
-  background: #0c4a3e;
+  background: linear-gradient(90deg, #064e3b 0%, #065f46 100%);
   color: #ffffff;
 }
 
@@ -196,7 +196,7 @@
 
 .aisensy-step-item.active,
 .aisensy-step-item.done {
-  color: #0c4a3e;
+  color: #065f46;
 }
 
 .aisensy-step-circle {
@@ -211,14 +211,14 @@
 }
 
 .aisensy-step-item.active .aisensy-step-circle {
-  border-color: #0c4a3e;
+  border-color: #065f46;
   background: #eef6f4;
-  color: #0c4a3e;
+  color: #065f46;
 }
 
 .aisensy-step-item.done .aisensy-step-circle {
-  border-color: #0c4a3e;
-  background: #0c4a3e;
+  border-color: #065f46;
+  background: linear-gradient(90deg, #064e3b 0%, #065f46 100%);
   color: #ffffff;
 }
 
@@ -229,7 +229,7 @@
 }
 
 .aisensy-step-line.done {
-  background: #0c4a3e;
+  background: linear-gradient(90deg, #064e3b 0%, #065f46 100%);
 }
 
 /* Selectable Voice & Length Cards */
@@ -262,11 +262,11 @@
 }
 
 .aisensy-choice-card:hover {
-  border-color: #0c4a3e;
+  border-color: #065f46;
 }
 
 .aisensy-choice-card.selected {
-  border: 1.5px solid #0c4a3e;
+  border: 1.5px solid #065f46;
   background: #eef6f4;
 }
 
@@ -274,7 +274,7 @@
   position: absolute;
   top: 10px;
   right: 10px;
-  color: #0c4a3e;
+  color: #065f46;
   font-size: 1rem;
 }
 
@@ -293,7 +293,7 @@
   padding: 0.55rem 0.75rem;
   font-size: 0.84rem;
   font-weight: 600;
-  color: #0c4a3e;
+  color: #065f46;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -301,7 +301,7 @@
 }
 
 .aisensy-mode-btn.active {
-  border-color: #0c4a3e;
+  border-color: #065f46;
   background: #eef6f4;
 }
 
@@ -310,7 +310,7 @@
   border-radius: 10px;
   padding: 0.75rem;
   text-align: center;
-  color: #0c4a3e;
+  color: #065f46;
   font-weight: 600;
   font-size: 0.86rem;
   background: #f8fbfa;
@@ -319,7 +319,7 @@
 }
 
 .aisensy-dashed-action:hover {
-  border-color: #0c4a3e;
+  border-color: #065f46;
   background: #eef6f4;
 }
 
@@ -358,7 +358,7 @@
 
 .aisensy-train-segment button.active {
   background: #ffffff;
-  color: #0c4a3e;
+  color: #065f46;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
@@ -374,7 +374,7 @@
 
 .aisensy-bubble-user {
   align-self: flex-end;
-  background: #0c4a3e;
+  background: linear-gradient(90deg, #064e3b 0%, #065f46 100%);
   color: #ffffff;
   padding: 0.65rem 0.95rem;
   border-radius: 12px 12px 4px 12px;
