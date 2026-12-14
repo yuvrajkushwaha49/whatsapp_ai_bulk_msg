@@ -49,7 +49,7 @@ const DEFAULT_TEMPLATES = [
   { id: 'support_menu', name: 'Support Menu', badge: 'Assistance', description: 'Provide opening hours, location, contact info, and instant human agent handover.', icon: 'bi-headset' }
 ];
 
-export default function NewAutomationModal({ isOpen, onClose, onCreated, activeTourStep = null }) {
+export default function NewAutomationModal({ isOpen, onClose, onCreated, activeTourStep = null, onTourAdvance }) {
   const [templates, setTemplates] = useState(DEFAULT_TEMPLATES);
   const [selectedTemplate, setSelectedTemplate] = useState('blank');
   const [name, setName] = useState('');
@@ -89,6 +89,9 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated, activeT
     }
     if (!purpose.trim() || templates.some(t => t.description === purpose)) {
       setPurpose(tpl.description || '');
+    }
+    if (activeTourStep === 'dash_template' && typeof onTourAdvance === 'function') {
+      onTourAdvance('dash_details');
     }
   };
 

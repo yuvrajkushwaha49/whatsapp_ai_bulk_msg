@@ -610,6 +610,7 @@ export default function AutomationsDashboard() {
         onClose={() => setShowNewModal(false)}
         onCreated={handleCreated}
         activeTourStep={showTour ? tourStepId : null}
+        onTourAdvance={(nextStepId) => setTourStepId(nextStepId)}
       />
 
       {/* Interactive Automation Flow Tour */}
