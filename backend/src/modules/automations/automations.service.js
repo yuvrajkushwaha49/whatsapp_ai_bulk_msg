@@ -57,7 +57,12 @@ export async function ensureAutomationTables() {
       await executeQuery(`ALTER TABLE automations ADD COLUMN purpose VARCHAR(500) NULL`);
     }
     if (!colNames.includes('status')) {
-      await executeQuery(`ALTER TABLE automations ADD COLUMN status ENUM('draft', 'published', 'paused', 'archived') DEFAULT 'draft'`);
+      await executeQuery(`ALTER TABLE automations ADD COLUMN status ENUM('draft', 'published', 'paused', 'archived', 'running') DEFAULT 'draft'`);
+    } else {
+      const statusCol = (cols || []).find(c => c.Field === 'status');
+      if (statusCol && (!statusCol.Type.includes('published') || !statusCol.Type.includes('archived'))) {
+        await executeQuery(`ALTER TABLE automations MODIFY COLUMN status ENUM('draft', 'published', 'paused', 'archived', 'running') DEFAULT 'draft'`);
+      }
     }
     if (!colNames.includes('current_version_id')) {
       await executeQuery(`ALTER TABLE automations ADD COLUMN current_version_id BIGINT UNSIGNED NULL`);
