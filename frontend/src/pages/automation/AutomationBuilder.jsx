@@ -24,6 +24,7 @@ export default function AutomationBuilder() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [lastSavedText, setLastSavedText] = useState('Saved just now');
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
@@ -41,6 +42,7 @@ export default function AutomationBuilder() {
         if (auto.draft_definition) {
           setDefinition(auto.draft_definition);
         }
+        setLastSavedText('Saved just now');
       }
     } catch (err) {
       setFeedback({ type: 'danger', message: err.response?.data?.message || 'Failed to load automation' });
@@ -58,6 +60,11 @@ export default function AutomationBuilder() {
     } catch (_) {}
   };
 
+  const handleDefinitionChange = (nextDef) => {
+    setDefinition(nextDef);
+    setLastSavedText('Unsaved changes');
+  };
+
   const handleSaveDraft = async () => {
     setSaving(true);
     setFeedback(null);
@@ -70,6 +77,7 @@ export default function AutomationBuilder() {
       });
       if (res.data?.success) {
         setAutomation(res.data.data);
+        setLastSavedText('Saved just now');
         setFeedback({ type: 'success', message: 'Draft saved successfully!' });
       }
     } catch (err) {
@@ -83,7 +91,6 @@ export default function AutomationBuilder() {
     setPublishing(true);
     setFeedback(null);
     try {
-      // 1. Save draft changes first
       await api.put(`/automations/${id}`, {
         name: automation.name,
         purpose: automation.purpose,
@@ -91,10 +98,10 @@ export default function AutomationBuilder() {
         definition
       });
 
-      // 2. Publish
       const res = await api.post(`/automations/${id}/publish`);
       if (res.data?.success) {
         setAutomation(res.data.data);
+        setLastSavedText('Saved just now');
         setFeedback({ type: 'success', message: res.data.message || 'Automation published successfully!' });
         setActiveTab('results');
       }
@@ -138,191 +145,260 @@ export default function AutomationBuilder() {
     );
   }
 
+  const activeAccount =
+    whatsappAccounts.find((a) => String(a.id) === String(automation.whatsapp_account_id)) ||
+    whatsappAccounts.find((a) => a.is_primary) ||
+    whatsappAccounts[0] ||
+    null;
+  const activeBusinessName =
+    activeAccount?.display_name || activeAccount?.verified_name || 'WhatsApp Support';
+
+  const stepsMeta = [
+    { key: 'starts', num: 1, title: '1. Get Started', sub: 'Set basic details', icon: 'bi-check-lg' },
+    { key: 'messages', num: 2, title: '2. Messages', sub: 'Write your message', icon: 'bi-chat-dots-fill' },
+    { key: 'fallback', num: 3, title: '3. Fallback & Call Back', sub: 'Handle other replies', icon: 'bi-telephone' },
+    { key: 'review', num: 4, title: '4. Review', sub: 'Check everything', icon: 'bi-eye' },
+    { key: 'results', num: 5, title: '5. Publish', sub: 'Go live', icon: 'bi-rocket-takeoff' }
+  ];
+
+  const activeStepIndex = stepsMeta.findIndex((s) => s.key === activeTab);
+
   return (
-    <div className="builder-wrapper">
-      {/* Top Header Bar */}
-      <div className="builder-topbar">
-        <div className="builder-topbar-left">
+    <div style={{ backgroundColor: '#f8fafc', minHeight: 'calc(100vh - 64px)', padding: '16px 20px 32px' }}>
+      <div className="mx-auto" style={{ maxWidth: '1420px' }}>
+        {/* Breadcrumb */}
+        <div className="d-flex align-items-center gap-2 text-muted small mb-3" style={{ fontSize: '0.82rem' }}>
           <button
             type="button"
-            className="btn btn-outline-secondary btn-sm me-2"
+            className="btn btn-link p-0 text-secondary text-decoration-none d-inline-flex align-items-center"
+            onClick={() => navigate('/dashboard')}
+            title="Dashboard"
+          >
+            <i className="bi bi-house-door"></i>
+          </button>
+          <i className="bi bi-chevron-right" style={{ fontSize: '0.7rem' }}></i>
+          <button
+            type="button"
+            className="btn btn-link p-0 text-secondary text-decoration-none fw-medium"
             onClick={() => navigate('/automations')}
-            title="Back to Automations List"
           >
-            <i className="bi bi-arrow-left"></i>
+            Automation
           </button>
-
-          <input
-            type="text"
-            className="builder-name-input"
-            value={automation.name || ''}
-            onChange={(e) => setAutomation({ ...automation, name: e.target.value })}
-            placeholder="Automation Name"
-          />
-
-          <span className={`status-badge ${automation.status}`}>
-            {automation.status === 'published' ? '🟢 Published' : automation.status === 'paused' ? '⏸️ Paused' : '⚪ Draft'}
+          <i className="bi bi-chevron-right" style={{ fontSize: '0.7rem' }}></i>
+          <span className="fw-semibold text-dark text-truncate" style={{ maxWidth: '240px' }}>
+            {automation.name || 'Untitled'}
           </span>
         </div>
 
-        <div className="d-flex align-items-center gap-2">
-          {/* Mode Switcher */}
-          <div className="d-flex align-items-center bg-light border rounded-3 p-1 me-2">
-            <button 
-              type="button" 
-              className="btn btn-sm bg-white shadow-sm fw-bold text-success py-1 px-2.5 rounded-2"
-              style={{ fontSize: '0.78rem' }}
+        {/* Top Header Card */}
+        <div
+          className="bg-white rounded-4 border px-4 py-3 mb-3 shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-3"
+          style={{ borderColor: '#e2e8f0' }}
+        >
+          <div className="d-flex align-items-center gap-3">
+            <div
+              className="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
+              style={{ width: '44px', height: '44px', backgroundColor: '#25D366', color: '#ffffff', fontSize: '1.35rem' }}
             >
-              <i className="bi bi-list-check me-1"></i> Classic Editor
-            </button>
-            <button 
-              type="button" 
-              className="btn btn-sm text-muted fw-semibold py-1 px-2.5 rounded-2"
-              style={{ fontSize: '0.78rem' }}
-              onClick={() => navigate(`/automations/${id}/canvas`)}
-              title="Try modern Drag & Drop Flow Canvas"
-            >
-              <i className="bi bi-diagram-3 me-1"></i> Visual Canvas (Beta)
-            </button>
+              <i className="bi bi-whatsapp"></i>
+            </div>
+            <div>
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <input
+                  type="text"
+                  className="form-control form-control-sm border-0 p-0 fw-bold text-dark bg-transparent"
+                  style={{ fontSize: '1.25rem', width: 'auto', minWidth: '120px', maxWidth: '300px', boxShadow: 'none' }}
+                  value={automation.name || ''}
+                  onChange={(e) => {
+                    setAutomation({ ...automation, name: e.target.value });
+                    setLastSavedText('Unsaved changes');
+                  }}
+                  placeholder="Automation Name"
+                />
+                <span
+                  className="badge rounded-pill px-2 py-1 fw-semibold d-inline-flex align-items-center gap-1"
+                  style={{
+                    backgroundColor: automation.status === 'published' ? '#dcfce7' : automation.status === 'paused' ? '#fef3c7' : '#f0fdf4',
+                    color: automation.status === 'published' ? '#15803d' : automation.status === 'paused' ? '#b45309' : '#16a34a',
+                    border: '1px solid #bbf7d0',
+                    fontSize: '0.74rem'
+                  }}
+                >
+                  <i className={`bi ${automation.status === 'published' ? 'bi-check-circle-fill' : automation.status === 'paused' ? 'bi-pause-circle-fill' : 'bi-check2'}`}></i>
+                  <span>{automation.status === 'published' ? 'Published' : automation.status === 'paused' ? 'Paused' : 'Draft'}</span>
+                </span>
+              </div>
+              <div className="text-secondary" style={{ fontSize: '0.82rem' }}>
+                Create an automated WhatsApp message flow for your customers.
+              </div>
+            </div>
           </div>
 
-          {automation.status === 'published' && (
+          <div className="d-flex align-items-center gap-2 flex-wrap">
+            <span className="d-inline-flex align-items-center gap-1 text-secondary me-2" style={{ fontSize: '0.8rem' }}>
+              <i className={`bi ${lastSavedText === 'Saved just now' ? 'bi-check-circle-fill text-success' : 'bi-clock text-warning'}`}></i>
+              <span>{saving ? 'Saving...' : lastSavedText}</span>
+            </span>
+
+            {automation.status === 'published' && (
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-warning fw-semibold"
+                onClick={handlePauseToggle}
+                style={{ borderRadius: '8px', height: '38px' }}
+              >
+                <i className="bi bi-pause-fill me-1"></i> Pause
+              </button>
+            )}
+
+            {automation.status === 'paused' && (
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-success fw-semibold"
+                onClick={handlePauseToggle}
+                style={{ borderRadius: '8px', height: '38px' }}
+              >
+                <i className="bi bi-play-fill me-1"></i> Resume
+              </button>
+            )}
+
             <button
               type="button"
-              className="btn btn-sm btn-outline-warning"
-              onClick={handlePauseToggle}
+              className="btn btn-sm bg-white border fw-semibold text-dark px-3 d-inline-flex align-items-center gap-2"
+              style={{ borderRadius: '8px', height: '38px', borderColor: '#cbd5e1' }}
+              onClick={handleSaveDraft}
+              disabled={saving || publishing}
             >
-              <i className="bi bi-pause-fill me-1"></i> Pause
+              <i className="bi bi-floppy"></i>
+              <span>{saving ? 'Saving...' : 'Save Draft'}</span>
             </button>
-          )}
 
-          {automation.status === 'paused' && (
             <button
               type="button"
-              className="btn btn-sm btn-outline-success"
-              onClick={handlePauseToggle}
+              className="btn btn-sm text-white fw-semibold px-3 d-inline-flex align-items-center gap-2"
+              style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', borderRadius: '8px', height: '38px' }}
+              onClick={() => setActiveTab('review')}
+              disabled={publishing}
             >
-              <i className="bi bi-play-fill me-1"></i> Resume
+              <i className="bi bi-send-fill"></i>
+              <span>Publish</span>
             </button>
-          )}
-
-          <button
-            type="button"
-            className="btn btn-sm btn-outline-secondary px-3"
-            onClick={handleSaveDraft}
-            disabled={saving || publishing}
-          >
-            {saving ? 'Saving...' : 'Save Draft'}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-sm btn-emerald px-3"
-            onClick={() => setActiveTab('review')}
-            disabled={publishing}
-          >
-            <i className="bi bi-send-check-fill me-1"></i> Publish
-          </button>
-        </div>
-      </div>
-
-      {/* Global Feedback Banner */}
-      {feedback && (
-        <div className={`alert alert-${feedback.type} m-3 mb-0 alert-dismissible fade show py-2 small d-flex align-items-center justify-content-between`} role="alert">
-          <div>
-            <i className={`bi ${feedback.type === 'success' ? 'bi-check-circle-fill' : 'bi-info-circle-fill'} me-2`}></i>
-            {feedback.message}
           </div>
-          <button type="button" className="btn-close py-2" onClick={() => setFeedback(null)}></button>
         </div>
-      )}
 
-      {/* 5 Navigation Tabs Bar */}
-      <div className="builder-tabs-bar">
-        <button
-          type="button"
-          className={`builder-tab-btn ${activeTab === 'starts' ? 'active' : ''}`}
-          onClick={() => setActiveTab('starts')}
+        {/* 5-Step Progress Stepper */}
+        <div
+          className="bg-white rounded-4 border px-3 py-2 mb-3 shadow-sm"
+          style={{ borderColor: '#e2e8f0', overflowX: 'auto' }}
         >
-          <i className="bi bi-lightning-charge"></i> 1. How It Starts
-        </button>
+          <div className="d-flex align-items-center justify-content-between gap-2" style={{ minWidth: '780px' }}>
+            {stepsMeta.map((step, idx) => {
+              const isActive = activeTab === step.key;
+              const isCompleted = idx < activeStepIndex;
+              return (
+                <React.Fragment key={step.key}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab(step.key)}
+                    className="btn border-0 d-flex align-items-center gap-2 px-3 py-2 text-start"
+                    style={{
+                      backgroundColor: isActive ? '#dcfce7' : 'transparent',
+                      borderRadius: '999px',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <span
+                      className="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
+                      style={{
+                        width: '32px',
+                        height: '32px',
+                        backgroundColor: isActive ? '#16a34a' : isCompleted ? '#dcfce7' : '#f1f5f9',
+                        color: isActive ? '#ffffff' : isCompleted ? '#16a34a' : '#64748b',
+                        fontSize: '0.9rem'
+                      }}
+                    >
+                      <i className={`bi ${isCompleted ? 'bi-check-lg' : step.icon}`}></i>
+                    </span>
+                    <div style={{ lineHeight: 1.2 }}>
+                      <div
+                        className="fw-bold"
+                        style={{ fontSize: '0.84rem', color: isActive ? '#14532d' : '#0f172a' }}
+                      >
+                        {step.title}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: isActive ? '#166534' : '#64748b' }}>
+                        {step.sub}
+                      </div>
+                    </div>
+                  </button>
+                  {idx < stepsMeta.length - 1 && (
+                    <div style={{ flex: '1 1 20px', height: '1px', backgroundColor: '#e2e8f0', minWidth: '16px' }}></div>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
 
-        <button
-          type="button"
-          className={`builder-tab-btn ${activeTab === 'messages' ? 'active' : ''}`}
-          onClick={() => setActiveTab('messages')}
-        >
-          <i className="bi bi-chat-dots"></i> 2. Messages
-          <span className="badge bg-light text-muted border ms-1" style={{ fontSize: '0.7rem' }}>
-            {(definition.steps || []).length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={`builder-tab-btn ${activeTab === 'fallback' ? 'active' : ''}`}
-          onClick={() => setActiveTab('fallback')}
-        >
-          <i className="bi bi-arrow-return-right"></i> 3. Fallback & Call Back
-        </button>
-
-        <button
-          type="button"
-          className={`builder-tab-btn ${activeTab === 'review' ? 'active' : ''}`}
-          onClick={() => setActiveTab('review')}
-        >
-          <i className="bi bi-clipboard-check"></i> 4. Review & Publish
-        </button>
-
-        <button
-          type="button"
-          className={`builder-tab-btn ${activeTab === 'results' ? 'active' : ''}`}
-          onClick={() => setActiveTab('results')}
-        >
-          <i className="bi bi-graph-up-arrow"></i> 5. Results
-        </button>
-      </div>
-
-      {/* Active Tab Pane Component */}
-      <div className="flex-grow-1 overflow-auto">
-        {activeTab === 'starts' && (
-          <HowItStartsTab
-            definition={definition}
-            onChange={setDefinition}
-            whatsappAccounts={whatsappAccounts}
-            currentAccountId={automation.whatsapp_account_id}
-            onAccountChange={(accId) => setAutomation({ ...automation, whatsapp_account_id: accId })}
-          />
+        {/* Global Feedback Banner */}
+        {feedback && (
+          <div
+            className={`alert alert-${feedback.type} mb-3 alert-dismissible fade show py-2 small d-flex align-items-center justify-content-between rounded-3`}
+            role="alert"
+          >
+            <div>
+              <i className={`bi ${feedback.type === 'success' ? 'bi-check-circle-fill' : 'bi-info-circle-fill'} me-2`}></i>
+              {feedback.message}
+            </div>
+            <button type="button" className="btn-close py-2" onClick={() => setFeedback(null)}></button>
+          </div>
         )}
 
-        {activeTab === 'messages' && (
-          <MessagesBuilderTab
-            definition={definition}
-            onChange={setDefinition}
-          />
-        )}
+        {/* Active Tab Pane */}
+        <div>
+          {activeTab === 'starts' && (
+            <HowItStartsTab
+              definition={definition}
+              onChange={handleDefinitionChange}
+              whatsappAccounts={whatsappAccounts}
+              currentAccountId={automation.whatsapp_account_id}
+              onAccountChange={(accId) => {
+                setAutomation({ ...automation, whatsapp_account_id: accId });
+                setLastSavedText('Unsaved changes');
+              }}
+            />
+          )}
 
-        {activeTab === 'fallback' && (
-          <FallbackCallbackTab
-            definition={definition}
-            onChange={setDefinition}
-          />
-        )}
+          {activeTab === 'messages' && (
+            <MessagesBuilderTab
+              definition={definition}
+              onChange={handleDefinitionChange}
+              businessName={activeBusinessName}
+            />
+          )}
 
-        {activeTab === 'review' && (
-          <ReviewPublishTab
-            automation={automation}
-            definition={definition}
-            onSaveDraft={handleSaveDraft}
-            onPublish={handlePublish}
-            saving={saving}
-            publishing={publishing}
-          />
-        )}
+          {activeTab === 'fallback' && (
+            <FallbackCallbackTab
+              definition={definition}
+              onChange={handleDefinitionChange}
+            />
+          )}
 
-        {activeTab === 'results' && (
-          <ResultsTab automationId={automation.id} />
-        )}
+          {activeTab === 'review' && (
+            <ReviewPublishTab
+              automation={automation}
+              definition={definition}
+              onSaveDraft={handleSaveDraft}
+              onPublish={handlePublish}
+              saving={saving}
+              publishing={publishing}
+            />
+          )}
+
+          {activeTab === 'results' && (
+            <ResultsTab automationId={automation.id} />
+          )}
+        </div>
       </div>
     </div>
   );

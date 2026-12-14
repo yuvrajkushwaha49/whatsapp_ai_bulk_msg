@@ -2,15 +2,14 @@ import React from 'react';
 
 export default function WhatsAppLivePreview({
   step,
-  businessName = 'Aiveexa WhatsApp',
-  triggerKeyword = 'menu',
+  businessName = 'WhatsApp Support',
+  triggerKeyword = 'hi',
   fallbackConfig = null,
   showFallbackPrompt = false
 }) {
   const content = step?.content || 'Hello! Welcome to our automated WhatsApp assistance.';
   const buttons = Array.isArray(step?.buttons) ? step.buttons : [];
 
-  // Simulate dynamic variable replacement for preview
   const previewText = content
     .replace(/\{\{\s*name\s*\}\}/gi, 'Yuvraj')
     .replace(/\{\{\s*full_name\s*\}\}/gi, 'Yuvraj Kushwaha')
@@ -18,7 +17,6 @@ export default function WhatsAppLivePreview({
     .replace(/\{\{\s*email\s*\}\}/gi, 'client@example.com')
     .replace(/\{\{\s*city\s*\}\}/gi, 'Mumbai');
 
-  // Helper for basic WhatsApp bold formatting (*bold* -> <strong>)
   const formatWhatsAppText = (txt) => {
     return txt.split('\n').map((line, i) => {
       const parts = line.split(/(\*[^*]+\*)/g);
@@ -40,85 +38,134 @@ export default function WhatsAppLivePreview({
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div className="preview-panel-col">
-      <div className="d-flex align-items-center justify-content-between mb-2">
-        <span className="fw-bold small text-muted text-uppercase">
-          <i className="bi bi-phone me-1"></i> Live WhatsApp Preview
+    <div className="bg-white rounded-4 border p-3 shadow-sm" style={{ borderColor: '#e2e8f0' }}>
+      <div className="d-flex align-items-center justify-content-between mb-3">
+        <div className="d-flex align-items-center gap-2">
+          <span
+            className="d-inline-flex align-items-center justify-content-center rounded-circle"
+            style={{ width: '26px', height: '26px', backgroundColor: '#25D366', color: '#ffffff', fontSize: '0.85rem' }}
+          >
+            <i className="bi bi-whatsapp"></i>
+          </span>
+          <span className="fw-bold text-dark" style={{ fontSize: '0.92rem' }}>
+            Live WhatsApp Preview
+          </span>
+        </div>
+        <span
+          className="badge rounded-pill px-2 py-1 fw-semibold"
+          style={{ backgroundColor: '#dcfce7', color: '#15803d', fontSize: '0.72rem' }}
+        >
+          ● Real-Time
         </span>
-        <span className="badge bg-success-subtle text-success small">Real-Time</span>
       </div>
 
-      <div className="whatsapp-preview-frame">
-        {/* Phone Notch */}
-        <div className="whatsapp-phone-notch"></div>
-
-        {/* WhatsApp Chat Header */}
-        <div className="whatsapp-header-bar">
-          <i className="bi bi-arrow-left text-white me-1" style={{ fontSize: '1.1rem' }}></i>
-          <div className="whatsapp-header-avatar">
+      {/* Phone Frame */}
+      <div
+        className="mx-auto overflow-hidden"
+        style={{
+          maxWidth: '320px',
+          borderRadius: '28px',
+          border: '6px solid #0f172a',
+          backgroundColor: '#eae6df',
+          boxShadow: '0 12px 28px rgba(15, 23, 42, 0.16)'
+        }}
+      >
+        {/* WhatsApp Header */}
+        <div
+          className="d-flex align-items-center gap-2 px-3 py-2 text-white"
+          style={{ backgroundColor: '#075E54' }}
+        >
+          <i className="bi bi-arrow-left" style={{ fontSize: '1rem' }}></i>
+          <div
+            className="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
+            style={{ width: '32px', height: '32px', backgroundColor: '#25D366', color: '#ffffff', fontSize: '1rem' }}
+          >
             <i className="bi bi-whatsapp"></i>
           </div>
-          <div className="flex-grow-1 overflow-hidden">
-            <div className="fw-bold text-truncate small" style={{ fontSize: '0.85rem' }}>
-              {businessName} <i className="bi bi-patch-check-fill text-warning ms-1" title="Verified Business"></i>
+          <div className="flex-grow-1 overflow-hidden" style={{ lineHeight: 1.2 }}>
+            <div className="fw-bold text-truncate" style={{ fontSize: '0.84rem' }}>
+              {businessName}
             </div>
-            <div className="small text-white-50" style={{ fontSize: '0.7rem' }}>
-              Official Business Account
+            <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.8)' }}>
+              Business Account
             </div>
           </div>
-          <i className="bi bi-three-dots-vertical text-white"></i>
+          <i className="bi bi-three-dots-vertical opacity-75"></i>
         </div>
 
-        {/* Chat Conversation Body */}
-        <div className="whatsapp-chat-body">
+        {/* Chat Body */}
+        <div
+          className="p-3 d-flex flex-column gap-2"
+          style={{ minHeight: '360px', backgroundColor: '#eae6df' }}
+        >
           {/* Customer Trigger Message */}
-          <div className="whatsapp-bubble-in">
-            <div>{triggerKeyword || 'hi'}</div>
-            <div className="whatsapp-time">{timeStr}</div>
+          <div
+            className="bg-white px-3 py-2 shadow-sm align-self-start"
+            style={{ borderRadius: '10px', borderTopLeftRadius: '2px', maxWidth: '80%', fontSize: '0.82rem' }}
+          >
+            <div className="text-dark">{triggerKeyword || 'hi'}</div>
+            <div className="text-muted text-end" style={{ fontSize: '0.65rem' }}>{timeStr}</div>
           </div>
 
-          {/* Automated Outbound Message Bubble */}
-          <div className="whatsapp-bubble-out">
-            <div>{formatWhatsAppText(previewText)}</div>
-            <div className="whatsapp-time">
+          {/* Automated Outbound Bubble */}
+          <div
+            className="px-3 py-2 shadow-sm align-self-end"
+            style={{
+              backgroundColor: '#d9fdd3',
+              borderRadius: '10px',
+              borderTopRightRadius: '2px',
+              maxWidth: '88%',
+              fontSize: '0.82rem',
+              color: '#111827'
+            }}
+          >
+            <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.4 }}>{formatWhatsAppText(previewText)}</div>
+            <div className="text-end mt-1" style={{ fontSize: '0.65rem', color: '#64748b' }}>
               {timeStr} <i className="bi bi-check2-all text-primary ms-1"></i>
             </div>
           </div>
 
-          {/* Interactive Buttons (Quick Replies) */}
+          {/* Quick Reply Buttons */}
           {buttons.length > 0 && (
-            <div className="d-flex flex-column gap-1" style={{ maxWidth: '88%', alignSelf: 'flex-end', width: '100%' }}>
+            <div className="d-flex flex-column gap-2 mt-1">
               {buttons.map((btn, idx) => (
-                <div key={btn.id || idx} className="whatsapp-quick-reply-btn">
-                  <i className="bi bi-reply me-1 text-muted"></i>
+                <div
+                  key={btn.id || idx}
+                  className="bg-white text-center py-2 px-3 shadow-sm fw-semibold d-flex align-items-center justify-content-center gap-2"
+                  style={{
+                    borderRadius: '10px',
+                    color: '#15803d',
+                    fontSize: '0.82rem',
+                    border: '1px solid #e2e8f0'
+                  }}
+                >
+                  <i className="bi bi-reply" style={{ fontSize: '0.9rem' }}></i>
                   <span>{btn.text || `Option ${idx + 1}`}</span>
                 </div>
               ))}
             </div>
           )}
 
-          {/* Fallback Simulation (if enabled) */}
+          {/* Fallback Simulation */}
           {showFallbackPrompt && fallbackConfig && (
             <>
-              <div className="whatsapp-bubble-in mt-2">
-                <div>(Customer sends an unexpected reply)</div>
-                <div className="whatsapp-time">{timeStr}</div>
+              <div
+                className="bg-white px-3 py-2 shadow-sm align-self-start mt-2"
+                style={{ borderRadius: '10px', borderTopLeftRadius: '2px', maxWidth: '80%', fontSize: '0.82rem' }}
+              >
+                <div className="text-dark">(Customer sends an unexpected reply)</div>
+                <div className="text-muted text-end" style={{ fontSize: '0.65rem' }}>{timeStr}</div>
               </div>
-              <div className="whatsapp-bubble-out">
+              <div
+                className="px-3 py-2 shadow-sm align-self-end"
+                style={{ backgroundColor: '#d9fdd3', borderRadius: '10px', maxWidth: '88%', fontSize: '0.82rem' }}
+              >
                 {fallbackConfig.preQuestionLine && (
                   <div className="mb-1 text-muted small">{fallbackConfig.preQuestionLine}</div>
                 )}
                 <div className="fw-semibold">{fallbackConfig.question || 'Call back needed?'}</div>
-                <div className="whatsapp-time">
+                <div className="text-end mt-1" style={{ fontSize: '0.65rem', color: '#64748b' }}>
                   {timeStr} <i className="bi bi-check2-all text-primary ms-1"></i>
-                </div>
-              </div>
-              <div className="d-flex flex-column gap-1" style={{ maxWidth: '88%', alignSelf: 'flex-end', width: '100%' }}>
-                <div className="whatsapp-quick-reply-btn text-success fw-bold">
-                  {fallbackConfig.yesButtonText || 'Yes, call me'}
-                </div>
-                <div className="whatsapp-quick-reply-btn text-secondary">
-                  {fallbackConfig.noButtonText || 'No, thanks'}
                 </div>
               </div>
             </>
