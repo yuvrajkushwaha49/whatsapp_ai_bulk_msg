@@ -161,6 +161,7 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated, activeT
 
               {/* Step 1: Template Picker */}
               <div
+                data-tour-target="template-picker"
                 className="rounded-3 transition-all"
                 style={activeTourStep === 'dash_template' ? { boxShadow: '0 0 0 3px rgba(22, 163, 74, 0.3)', backgroundColor: '#f0fdf4', padding: '10px', marginBottom: '12px' } : {}}
               >
@@ -219,6 +220,7 @@ export default function NewAutomationModal({ isOpen, onClose, onCreated, activeT
 
               {/* Step 2: Automation Details */}
               <div
+                data-tour-target="automation-details"
                 className="modal-details-card"
                 style={activeTourStep === 'dash_details' ? { boxShadow: '0 0 0 3px rgba(22, 163, 74, 0.35)', borderColor: '#16a34a' } : {}}
               >

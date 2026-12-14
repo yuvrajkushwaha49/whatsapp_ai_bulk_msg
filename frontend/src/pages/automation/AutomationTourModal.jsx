@@ -4,14 +4,17 @@ const DASHBOARD_TOUR_STEPS = [
   {
     id: 'dash_new',
     tab: null,
+    targetSelector: '[data-tour-target="new-automation-btn"]',
+    pointerStep: 'Step 1',
+    pointerText: 'Yahan Click Karein',
     badge: 'Step 1 of 3 • Start Here',
     shortName: 'Select Template',
     icon: 'bi-plus-circle-fill',
     title: '1. "+ New automation" par Click Karein',
     description:
-      'Naya WhatsApp automation banane ke liye upar right side par green "+ New automation" button par click karein.',
+      'Naya WhatsApp automation banane ke liye upar green "+ New automation" button par click karein.',
     doNow: [
-      'Upar "+ New automation" button dabayein — ya neeche "Next: Select Template" dabayein, main modal open kar dunga!',
+      'Highlighted "+ New automation" button dabayein — ya neeche "Next: Select Template" dabayein, main modal open kar dunga!',
       'Modal open hone ke baad aapko Starting Template choose karna hoga.'
     ],
     nextTitle: 'Select Starting Template (e.g. Product Enquiry, Support Menu)'
@@ -19,6 +22,9 @@ const DASHBOARD_TOUR_STEPS = [
   {
     id: 'dash_template',
     tab: null,
+    targetSelector: '[data-tour-target="template-picker"]',
+    pointerStep: 'Step 2',
+    pointerText: 'Starting Template Select Karein',
     badge: 'Step 2 of 3 • Template',
     shortName: 'Name & Details',
     icon: 'bi-grid-1x2-fill',
@@ -34,6 +40,9 @@ const DASHBOARD_TOUR_STEPS = [
   {
     id: 'dash_details',
     tab: null,
+    targetSelector: '[data-tour-target="automation-details"]',
+    pointerStep: 'Step 3',
+    pointerText: 'Name Likhein & Create Karein',
     badge: 'Step 3 of 3 • Details & Create',
     shortName: 'Open Builder',
     icon: 'bi-pencil-square',
@@ -53,8 +62,11 @@ const TOUR_STEPS = [
   {
     id: 'overview',
     tab: 'starts',
+    targetSelector: '[data-tour-target="builder-tab-starts"]',
+    pointerStep: 'Step 1',
+    pointerText: 'Yahan Se Start Karein',
     badge: 'Step 1 of 6 • Overview',
-    shortName: 'Overview',
+    shortName: 'Trigger Setup',
     icon: 'bi-diagram-3-fill',
     title: 'Automation Flow Kaise Kaam Karta Hai?',
     description:
@@ -68,8 +80,11 @@ const TOUR_STEPS = [
   {
     id: 'starts',
     tab: 'starts',
+    targetSelector: '[data-tour-target="builder-tab-starts"]',
+    pointerStep: 'Step 2',
+    pointerText: 'Number & Keywords Set Karein',
     badge: 'Step 2 of 6 • Get Started',
-    shortName: 'Trigger Setup',
+    shortName: 'Messages & Buttons',
     icon: 'bi-lightning-charge-fill',
     title: '1. Get Started — Trigger & WhatsApp Number',
     description:
@@ -84,8 +99,11 @@ const TOUR_STEPS = [
   {
     id: 'messages',
     tab: 'messages',
+    targetSelector: '[data-tour-target="builder-tab-messages"]',
+    pointerStep: 'Step 3',
+    pointerText: 'Messages & Buttons Banayein',
     badge: 'Step 3 of 6 • Messages',
-    shortName: 'Messages & Buttons',
+    shortName: 'Fallback & Callback',
     icon: 'bi-chat-dots-fill',
     title: '2. Messages — Steps, Variables & Buttons',
     description:
@@ -101,8 +119,11 @@ const TOUR_STEPS = [
   {
     id: 'fallback',
     tab: 'fallback',
+    targetSelector: '[data-tour-target="builder-tab-fallback"]',
+    pointerStep: 'Step 4',
+    pointerText: 'Fallback & Callback Set Karein',
     badge: 'Step 4 of 6 • Fallback',
-    shortName: 'Fallback & Callback',
+    shortName: 'Review & Publish',
     icon: 'bi-telephone-fill',
     title: '3. Fallback & Call Back — Unexpected Replies',
     description:
@@ -116,8 +137,11 @@ const TOUR_STEPS = [
   {
     id: 'review',
     tab: 'review',
+    targetSelector: '[data-tour-target="builder-publish-btn"]',
+    pointerStep: 'Step 5',
+    pointerText: 'Yahan Se Publish Karein',
     badge: 'Step 5 of 6 • Review & Publish',
-    shortName: 'Review & Publish',
+    shortName: 'Live Results',
     icon: 'bi-clipboard-check-fill',
     title: '4. Review — Check Karein & Publish Karein',
     description:
@@ -131,8 +155,11 @@ const TOUR_STEPS = [
   {
     id: 'results',
     tab: 'results',
+    targetSelector: '[data-tour-target="builder-tab-results"]',
+    pointerStep: 'Step 6',
+    pointerText: 'Live Results Yahan Dekhein',
     badge: 'Step 6 of 6 • Results',
-    shortName: 'Live Results',
+    shortName: 'Done',
     icon: 'bi-graph-up-arrow',
     title: '5. Results — Conversations & Callbacks Dekhein',
     description:
@@ -157,6 +184,7 @@ export default function AutomationTourModal({
   const steps = mode === 'dashboard' ? DASHBOARD_TOUR_STEPS : TOUR_STEPS;
   const [stepIdx, setStepIdx] = useState(0);
   const [minimized, setMinimized] = useState(false);
+  const [targetRect, setTargetRect] = useState(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -192,6 +220,44 @@ export default function AutomationTourModal({
   const isLast = stepIdx === steps.length - 1;
   const progressPct = Math.round(((stepIdx + 1) / steps.length) * 100);
 
+  // Track highlighted target element position on screen
+  useEffect(() => {
+    if (!isOpen || !current?.targetSelector) {
+      setTargetRect(null);
+      return;
+    }
+
+    const updateRect = () => {
+      const el = document.querySelector(current.targetSelector);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          setTargetRect({
+            top: r.top,
+            left: r.left,
+            width: r.width,
+            height: r.height
+          });
+          return;
+        }
+      }
+      setTargetRect(null);
+    };
+
+    updateRect();
+    const t1 = setTimeout(updateRect, 120);
+    const t2 = setTimeout(updateRect, 350);
+    window.addEventListener('resize', updateRect);
+    window.addEventListener('scroll', updateRect, true);
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      window.removeEventListener('resize', updateRect);
+      window.removeEventListener('scroll', updateRect, true);
+    };
+  }, [isOpen, current?.targetSelector, stepIdx, minimized]);
+
   if (minimized) {
     return (
       <div
@@ -222,16 +288,133 @@ export default function AutomationTourModal({
   }
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        bottom: '20px',
-        right: '20px',
-        width: '430px',
-        maxWidth: 'calc(100vw - 24px)',
-        zIndex: 10050
-      }}
-    >
+    <>
+      {/* Direct Image-Style Glowing Highlight & Pointer Callout */}
+      {targetRect && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            pointerEvents: 'none',
+            zIndex: 10055
+          }}
+        >
+          {/* Glowing green box around target */}
+          <div
+            style={{
+              position: 'fixed',
+              top: `${targetRect.top - 5}px`,
+              left: `${targetRect.left - 5}px`,
+              width: `${targetRect.width + 10}px`,
+              height: `${targetRect.height + 10}px`,
+              border: '2.5px solid #22c55e',
+              borderRadius: '12px',
+              boxShadow: '0 0 0 4px rgba(34, 197, 94, 0.22), 0 0 22px rgba(34, 197, 94, 0.55)',
+              transition: 'all 0.22s ease'
+            }}
+          />
+
+          {/* Floating Step Pill + Curved Green Arrow */}
+          {(() => {
+            const showBelow = targetRect.top < 88;
+            const centerX = Math.min(
+              window.innerWidth - 135,
+              Math.max(135, targetRect.left + targetRect.width / 2)
+            );
+            const pillTop = showBelow
+              ? targetRect.top + targetRect.height + 24
+              : Math.max(10, targetRect.top - 72);
+
+            return (
+              <div
+                style={{
+                  position: 'fixed',
+                  top: `${pillTop}px`,
+                  left: `${centerX}px`,
+                  transform: 'translateX(-50%)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  transition: 'all 0.22s ease'
+                }}
+              >
+                {showBelow && (
+                  <svg width="36" height="24" viewBox="0 0 36 24" fill="none" style={{ marginBottom: '-2px' }}>
+                    <path
+                      d="M18 22 C18 12, 22 6, 18 3"
+                      stroke="#16a34a"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M12 8 L18 2 L24 8"
+                      stroke="#16a34a"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
+
+                <div
+                  className="d-inline-flex align-items-center gap-2 bg-white shadow-lg"
+                  style={{
+                    border: '1.5px solid #86efac',
+                    borderRadius: '999px',
+                    padding: '5px 14px 5px 6px',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 8px 22px rgba(22, 163, 74, 0.22)'
+                  }}
+                >
+                  <span
+                    className="badge rounded-pill fw-bold"
+                    style={{
+                      backgroundColor: '#16a34a',
+                      color: '#ffffff',
+                      fontSize: '0.74rem',
+                      padding: '5px 10px'
+                    }}
+                  >
+                    {current.pointerStep}
+                  </span>
+                  <span className="fw-bold text-dark" style={{ fontSize: '0.84rem' }}>
+                    {current.pointerText}
+                  </span>
+                </div>
+
+                {!showBelow && (
+                  <svg width="40" height="28" viewBox="0 0 40 28" fill="none" style={{ marginTop: '-1px' }}>
+                    <path
+                      d="M28 2 C26 12, 20 18, 16 24"
+                      stroke="#16a34a"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M11 19 L15 25 L22 22"
+                      stroke="#16a34a"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      <div
+        style={{
+          position: 'fixed',
+          bottom: '20px',
+          right: '20px',
+          width: '430px',
+          maxWidth: 'calc(100vw - 24px)',
+          zIndex: 10050
+        }}
+      >
       <div
         className="card border-0 shadow-lg overflow-hidden"
         style={{
@@ -413,6 +596,7 @@ export default function AutomationTourModal({
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 }

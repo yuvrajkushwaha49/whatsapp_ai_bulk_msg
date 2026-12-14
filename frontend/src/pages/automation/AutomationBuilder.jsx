@@ -341,6 +341,7 @@ export default function AutomationBuilder() {
             ) : (
               <button
                 type="button"
+                data-tour-target="builder-publish-btn"
                 className="btn btn-sm text-white fw-semibold px-3 d-inline-flex align-items-center gap-2"
                 style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', borderRadius: '8px', height: '38px' }}
                 onClick={() => setActiveTab('review')}
@@ -366,6 +367,7 @@ export default function AutomationBuilder() {
                 <React.Fragment key={step.key}>
                   <button
                     type="button"
+                    data-tour-target={`builder-tab-${step.key}`}
                     onClick={() => setActiveTab(step.key)}
                     className="btn border-0 d-flex align-items-center gap-2 px-3 py-2 text-start"
                     style={{

@@ -277,6 +277,7 @@ export default function AutomationsDashboard() {
             </button>
             <button
               type="button"
+              data-tour-target="new-automation-btn"
               className="btn fw-semibold d-inline-flex align-items-center gap-2 px-3"
               style={{
                 borderRadius: '8px',
