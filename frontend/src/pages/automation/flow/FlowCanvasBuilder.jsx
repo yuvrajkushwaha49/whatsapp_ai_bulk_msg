@@ -81,8 +81,8 @@ export default function FlowCanvasBuilder() {
   const viewportRef = useRef(null);
 
   // Canvas Pan & Zoom
-  const [pan, setPan] = useState({ x: 30, y: 30 });
-  const [zoom, setZoom] = useState(0.88);
+  const [pan, setPan] = useState({ x: 24, y: 24 });
+  const [zoom, setZoom] = useState(0.76);
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef({ x: 0, y: 0 });
 
@@ -202,11 +202,14 @@ export default function FlowCanvasBuilder() {
         setAutomation(auto);
         if (auto.draft_definition) {
           const def = auto.draft_definition;
-          // Ensure every step has an initial canvas position
+          // Ensure every step has an initial canvas position and synced messageType
           const stepsWithPos = (def.steps || []).map((step, idx) => ({
             ...step,
+            messageType: (Array.isArray(step.buttons) && step.buttons.length > 0 && (!step.messageType || step.messageType === 'text'))
+              ? 'interactive_buttons'
+              : (step.messageType || 'text'),
             position: step.position || {
-              x: 400 + idx * 340,
+              x: 440 + idx * 360,
               y: 160 + (idx % 2 === 0 ? 0 : 80)
             }
           }));
@@ -334,7 +337,7 @@ export default function FlowCanvasBuilder() {
           updateStepField(source.sourceId, 'buttons', btns);
           setFeedback({
             type: 'success',
-            message: `Connected "${btns[source.btnIndex].text}" â†’ "${targetStep.name}"!`
+            message: `Connected "${btns[source.btnIndex].text}" → "${targetStep.name}"!`
           });
         }
       }
@@ -345,7 +348,7 @@ export default function FlowCanvasBuilder() {
       updateStepField(source.sourceId, 'targetStepId', targetStepId);
       setFeedback({
         type: 'success',
-        message: `Connected "${sourceStep?.name || 'Step'}" â†’ "${targetStep.name}"!`
+        message: `Connected "${sourceStep?.name || 'Step'}" → "${targetStep.name}"!`
       });
     }
   };
@@ -662,7 +665,7 @@ export default function FlowCanvasBuilder() {
         <g key="trig_to_step1" className="flow-wire-group">
           <path d={d} className="flow-wire-path active" markerEnd="url(#arrowhead-green)" />
           <rect x={midX - 48} y={midY - 11} width="96" height="22" rx="11" className="flow-wire-label-rect" />
-          <text x={midX} y={midY + 1} className="flow-wire-label-text">âš¡ SENDS FIRST</text>
+          <text x={midX} y={midY + 1} className="flow-wire-label-text">⚡ SENDS FIRST</text>
         </g>
       );
     }
@@ -671,25 +674,27 @@ export default function FlowCanvasBuilder() {
     definition.steps.forEach((step, idx) => {
       const startX = (step.position?.x || 400) + NODE_WIDTH;
 
-      // Check button connections
+      // Check button connections (both explicit go_to_step and sequential next_step)
       if (Array.isArray(step.buttons)) {
         step.buttons.forEach((btn, bIdx) => {
-          if (btn.action === 'go_to_step' && btn.targetStepId) {
-            const targetStep = definition.steps.find(s => s.id === btn.targetStepId);
-            if (targetStep) {
-              const startY = (step.position?.y || 160) + 112 + (bIdx * 28);
-              const endX = targetStep.position?.x || 400;
-              const endY = (targetStep.position?.y || 160) + 40;
+          const targetStep = (btn.action === 'go_to_step' && btn.targetStepId)
+            ? definition.steps.find(s => s.id === btn.targetStepId)
+            : (btn.action === 'next_step' ? definition.steps[idx + 1] : null);
 
-              const deltaX = Math.max(60, Math.abs(endX - startX) * 0.5);
-              const midX = (startX + endX) / 2;
-              const midY = (startY + endY) / 2;
-              const d = `M ${startX} ${startY} C ${startX + deltaX} ${startY}, ${endX - deltaX} ${endY}, ${endX} ${endY}`;
+          if (targetStep) {
+            const startY = (step.position?.y || 160) + 112 + (bIdx * 28);
+            const endX = targetStep.position?.x || 400;
+            const endY = (targetStep.position?.y || 160) + 40;
 
-              lines.push(
-                <g key={`btn_${step.id}_${btn.id || bIdx}`} className="flow-wire-group">
-                  <path d={d} className="flow-wire-path btn-wire" markerEnd="url(#arrowhead-blue)" />
-                  {/* Disconnect Badge on Wire */}
+            const deltaX = Math.max(60, Math.abs(endX - startX) * 0.5);
+            const midX = (startX + endX) / 2;
+            const midY = (startY + endY) / 2;
+            const d = `M ${startX} ${startY} C ${startX + deltaX} ${startY}, ${endX - deltaX} ${endY}, ${endX} ${endY}`;
+
+            lines.push(
+              <g key={`btn_${step.id}_${btn.id || bIdx}`} className="flow-wire-group">
+                <path d={d} className="flow-wire-path btn-wire" markerEnd="url(#arrowhead-blue)" />
+                {btn.action === 'go_to_step' && (
                   <g
                     className="flow-wire-delete-badge"
                     transform={`translate(${midX}, ${midY})`}
@@ -699,11 +704,11 @@ export default function FlowCanvasBuilder() {
                     }}
                   >
                     <circle r="10" fill="#ef4444" />
-                    <text textAnchor="middle" dy="4" fill="#ffffff" fontSize="11" fontWeight="bold">âœ•</text>
+                    <text textAnchor="middle" dy="4" fill="#ffffff" fontSize="11" fontWeight="bold">✕</text>
                   </g>
-                </g>
-              );
-            }
+                )}
+              </g>
+            );
           }
         });
       }
@@ -733,7 +738,7 @@ export default function FlowCanvasBuilder() {
                 }}
               >
                 <circle r="10" fill="#ef4444" />
-                <text textAnchor="middle" dy="4" fill="#ffffff" fontSize="11" fontWeight="bold">âœ•</text>
+                <text textAnchor="middle" dy="4" fill="#ffffff" fontSize="11" fontWeight="bold">✕</text>
               </g>
             </g>
           );
@@ -965,17 +970,17 @@ export default function FlowCanvasBuilder() {
             <div className="flow-journey-guide">
               <div className="flow-journey-step active">
                 <span className="flow-journey-badge">1</span>
-                <span>âš¡ Trigger</span>
+                <span>⚡ Trigger</span>
               </div>
               <i className="bi bi-arrow-right flow-journey-arrow"></i>
               <div className="flow-journey-step active-start">
                 <span className="flow-journey-badge">2</span>
-                <span>ðŸ’¬ 1st Message</span>
+                <span>💬 1st Message</span>
               </div>
               <i className="bi bi-arrow-right flow-journey-arrow"></i>
               <div className="flow-journey-step">
                 <span className="flow-journey-badge">3</span>
-                <span>ðŸ”˜ Next Step</span>
+                <span>🔘 Next Step</span>
               </div>
               <button
                 type="button"
@@ -1090,7 +1095,7 @@ export default function FlowCanvasBuilder() {
                 )}
 
                 <div className="flow-start-target-hint">
-                  <span className="text-muted d-block" style={{ fontSize: '0.7rem' }}>ðŸš€ Sends 1st Message:</span>
+                  <span className="text-muted d-block" style={{ fontSize: '0.7rem' }}>🚀 Sends 1st Message:</span>
                   <strong className="text-dark d-block text-truncate" style={{ fontSize: '0.78rem' }}>
                     {definition.steps[0]?.name || 'No message connected'}
                   </strong>
@@ -1264,7 +1269,7 @@ export default function FlowCanvasBuilder() {
                 <label className="flow-form-label">Message Type</label>
                 <select
                   className="form-select form-select-sm"
-                  value={selectedStep.messageType || 'text'}
+                  value={(selectedStep.buttons && selectedStep.buttons.length > 0 && (!selectedStep.messageType || selectedStep.messageType === 'text')) ? 'interactive_buttons' : (selectedStep.messageType || 'text')}
                   onChange={(e) => updateSelectedStep('messageType', e.target.value)}
                 >
                   <option value="text">Text Message</option>
@@ -1305,7 +1310,7 @@ export default function FlowCanvasBuilder() {
               </div>
 
               {/* Interactive Buttons Config */}
-              {selectedStep.messageType === 'interactive_buttons' && (
+              {(selectedStep.messageType === 'interactive_buttons' || (selectedStep.buttons && selectedStep.buttons.length > 0)) && (
                 <div className="mb-3 border-top pt-3">
                   <div className="d-flex justify-content-between align-items-center mb-2">
                     <label className="flow-form-label mb-0">Quick Reply Buttons ({selectedStep.buttons?.length || 0}/3)</label>
@@ -1351,7 +1356,9 @@ export default function FlowCanvasBuilder() {
                               onChange={(e) => handleUpdateButton(bIdx, 'action', e.target.value)}
                               style={{ fontSize: '0.75rem' }}
                             >
-                              <option value="go_to_step">Go to Step</option>
+                              <option value="next_step">Go to Next Step</option>
+                              <option value="go_to_step">Go to Specific Step</option>
+                              <option value="human_handover">Transfer to Human Agent</option>
                               <option value="request_callback">Request Callback</option>
                               <option value="end_conversation">End Chat</option>
                             </select>
@@ -1381,7 +1388,7 @@ export default function FlowCanvasBuilder() {
               )}
 
               {/* Next Action if not buttons */}
-              {selectedStep.messageType !== 'interactive_buttons' && (
+              {!(selectedStep.messageType === 'interactive_buttons' || (selectedStep.buttons && selectedStep.buttons.length > 0)) && (
                 <div className="mb-3 border-top pt-3">
                   <label className="flow-form-label">After Sending Message</label>
                   <select
@@ -1450,7 +1457,7 @@ export default function FlowCanvasBuilder() {
                 >
                   {definition.steps.map((st, i) => (
                     <option key={st.id} value={st.id}>
-                      {i === 0 ? 'â­ [Active 1st Step] ' : ''}{st.name} ({st.id})
+                      {i === 0 ? '⭐ [Active 1st Step] ' : ''}{st.name} ({st.id})
                     </option>
                   ))}
                 </select>
@@ -1504,7 +1511,7 @@ export default function FlowCanvasBuilder() {
                   }}
                 >
                   <option value="">Disabled (Don't trigger on template reply)</option>
-                  <option value="ANY">â­ Any Template (Triggers on reply to any template)</option>
+                  <option value="ANY">⭐ Any Template (Triggers on reply to any template)</option>
                   {templates.map(tpl => (
                     <option key={tpl.id} value={tpl.name}>
                       {tpl.name} ({tpl.language || 'en'})
