@@ -16,6 +16,7 @@ import {
 } from './cacheRouter.service.js';
 import { recordExecutionTrace } from './observability.service.js';
 import { assertUserWithinTokenQuota, recordUserTokenUsage } from '../../services/ai/tokenQuota.service.js';
+import { saveAiChatTurn } from './chatHistory.service.js';
 
 /**
  * Unified 8-Layer Enterprise AI Gateway Execution Pipeline
@@ -27,6 +28,7 @@ export async function processEnterpriseAgentRequest({
   agentId,
   channel = 'dashboard',
   conversationId = null,
+  sessionId = null,
   message,
   toolCall = null,
   isPrivateContext = false,
@@ -217,7 +219,22 @@ export async function processEnterpriseAgentRequest({
     });
   }
 
-  // Layer 8 (Observability Trace)
+  // Layer 8 (Observability Trace) & Persistent Chat Storage
+  try {
+    await saveAiChatTurn({
+      tenantId,
+      agentId,
+      userId: user?.id || null,
+      sessionId: sessionId || (conversationId ? `conv_${conversationId}` : null),
+      channel,
+      userMessage: message,
+      assistantReply: outputCheck.text,
+      modelUsed: modelRes.modelUsed,
+      latencyMs: modelRes.latencyMs ?? (Date.now() - startMs),
+      isError: !outputCheck.allowed
+    });
+  } catch (_) {}
+
   const trace = recordExecutionTrace({
     requestId,
     tenantId,

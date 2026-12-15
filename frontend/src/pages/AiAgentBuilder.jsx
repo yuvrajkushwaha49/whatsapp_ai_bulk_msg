@@ -112,6 +112,7 @@ export default function AiAgentBuilder() {
   const [chatLog, setChatLog] = useState([]);
   const [chatTyping, setChatTyping] = useState(false);
   const [chatSessionsCount, setChatSessionsCount] = useState(1);
+  const [chatSessionId, setChatSessionId] = useState(() => `studio_${Date.now()}`);
   const chatCanvasRef = useRef(null);
   const typingTimerRef = useRef(null);
 
@@ -232,6 +233,20 @@ export default function AiAgentBuilder() {
   useEffect(() => {
     if (selectedId && viewMode === 'studio') {
       loadAgentDetail(selectedId);
+      api
+        .get(`/ai-gateway/agents/${selectedId}/chats?limit=100`)
+        .then((res) => {
+          const rows = res.data?.data || [];
+          setChatLog(
+            rows.map((r) => ({
+              id: r.id,
+              role: r.role,
+              text: r.message,
+              isStreaming: false
+            }))
+          );
+        })
+        .catch(() => {});
     }
   }, [selectedId, viewMode]);
 
@@ -419,6 +434,7 @@ export default function AiAgentBuilder() {
       const res = await api.post('/ai-gateway/chat', {
         agentId: Number(selectedId),
         channel: sandboxMode === 'live' ? 'whatsapp_customer' : 'dashboard',
+        sessionId: chatSessionId,
         message: msg
       });
       const replyText = res.data?.reply || res.data?.data?.reply || '';
@@ -1218,6 +1234,7 @@ export default function AiAgentBuilder() {
                             typingTimerRef.current = null;
                           }
                           setChatLog([]);
+                          setChatSessionId(`studio_${Date.now()}`);
                           setChatSessionsCount((c) => c + 1);
                         }}
                       >

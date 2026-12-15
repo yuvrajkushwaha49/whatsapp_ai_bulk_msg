@@ -23,6 +23,7 @@ import {
   listUserOAuthConnections
 } from './oauthVault.service.js';
 import { getObservabilityDashboard } from './observability.service.js';
+import { listAiChatMessages } from './chatHistory.service.js';
 import { runEvaluationSuite, publishAgentWithEvalGate, listEvaluationReports } from './evaluations.service.js';
 import { createAgentFromWebsite } from './websiteBuilder.service.js';
 import {
@@ -156,6 +157,7 @@ const chatSchema = {
     agentId: z.number().int().positive(),
     channel: z.enum(['whatsapp', 'whatsapp_customer', 'web_widget', 'dashboard']).optional(),
     conversationId: z.number().int().positive().nullable().optional(),
+    sessionId: z.string().max(100).nullable().optional(),
     message: z.string().min(1).max(4000),
     isPrivateContext: z.boolean().optional(),
     confirmed: z.boolean().optional(),
@@ -436,6 +438,21 @@ router.get('/agents/:agentId/prompts', async (req, res, next) => {
       requestId: req.requestId,
       data
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Stored AI Chat History per Agent
+router.get('/agents/:agentId/chats', async (req, res, next) => {
+  try {
+    const data = await listAiChatMessages({
+      tenantId: req.businessId,
+      agentId: req.params.agentId,
+      sessionId: req.query.sessionId || null,
+      limit: req.query.limit || 100
+    });
+    res.json({ success: true, requestId: req.requestId, data });
   } catch (err) {
     next(err);
   }
