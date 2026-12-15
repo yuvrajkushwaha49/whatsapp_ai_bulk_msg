@@ -337,9 +337,17 @@ export async function invokeModelAdapter({
   }
 
   // Grounded deterministic fallback when offline/test or no API key configured
-  const text = retrievedChunks.length > 0
-    ? `Based on our verified knowledge (${retrievedChunks.map((c) => c.sourceTitle).join(', ')}): ${retrievedChunks[0].content.slice(0, 350)}`
-    : "I don't have verified information on that right now. Would you like me to connect you with a human specialist?";
+  const cleanMsg = String(userMessage || '').trim().toLowerCase();
+  const isGreeting = /^(hi|hello|hey|hii+|namaste|good morning|good afternoon|good evening)\b/.test(cleanMsg);
+  let text;
+  if (retrievedChunks.length > 0) {
+    const snippet = retrievedChunks[0].content.replace(/\s+/g, ' ').trim().slice(0, 320);
+    text = `${snippet}\n\nCould you share a bit about what you're looking for so I can recommend the best option or arrange a quick callback for you?`;
+  } else if (isGreeting) {
+    text = 'Hi there! 👋 Great to connect with you. Tell me a little about what you are looking for today, and I will be happy to share the best options, pricing, or set up a quick demo for you!';
+  } else {
+    text = 'Great question! I want to make sure you get the most accurate details and best recommendation for your needs. Would you like me to share our options or connect you with our sales specialist for a quick callback?';
+  }
 
   const inputTokens = Math.ceil(combinedPrompt.length / 4);
   const outputTokens = Math.ceil(text.length / 4);

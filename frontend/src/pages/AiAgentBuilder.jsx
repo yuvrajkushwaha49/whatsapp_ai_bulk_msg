@@ -190,7 +190,7 @@ export default function AiAgentBuilder() {
     setWizardStep(1);
     setWizardUrl('');
     setWizardPhone('');
-    setWizardSkills(['faq_support', 'human_handoff']);
+    setWizardSkills(['faq_support', 'lead_qualification', 'human_handoff']);
     setWizardGroundRules('');
     setWizardAgentId(null);
     setWizardOpen(true);
@@ -235,7 +235,7 @@ export default function AiAgentBuilder() {
                 .filter(Boolean)
             }
           });
-        } catch (_) {}
+        } catch (_) { }
       }
       setSelectedId(wizardAgentId);
       setViewMode('studio');
@@ -253,8 +253,8 @@ export default function AiAgentBuilder() {
         merged.responseLength === 'Short'
           ? 'Keep replies short (1-2 sentences).'
           : merged.responseLength === 'Long'
-          ? 'Provide thorough, detailed replies when helpful.'
-          : 'Provide balanced, medium-length replies.';
+            ? 'Provide thorough, detailed replies when helpful.'
+            : 'Provide balanced, medium-length replies.';
 
       const rules = [
         ...merged.groundRulesText.split('\n').map((s) => s.trim()).filter(Boolean),
@@ -618,520 +618,520 @@ export default function AiAgentBuilder() {
                 {/* TAB 1: BUSINESS PROFILE & VOICE */}
                 {studioTab === 'profile' && (
                   <>
-                {/* 1. Business Profile */}
-                <div className="aisensy-card">
-                  <div className="d-flex align-items-center gap-2 mb-3">
-                    <div className="aisensy-icon-box"><i className="bi bi-shop"></i></div>
-                    <div>
-                      <div className="fw-bold">Business Profile</div>
-                      <div className="small text-muted">Who your agent represents — generated from your site, fully editable.</div>
+                    {/* 1. Business Profile */}
+                    <div className="aisensy-card">
+                      <div className="d-flex align-items-center gap-2 mb-3">
+                        <div className="aisensy-icon-box"><i className="bi bi-shop"></i></div>
+                        <div>
+                          <div className="fw-bold">Business Profile</div>
+                          <div className="small text-muted">Who your agent represents — generated from your site, fully editable.</div>
+                        </div>
+                      </div>
+
+                      <div className="mb-3">
+                        <label className="form-label small fw-semibold">Website</label>
+                        <div className="d-flex gap-2">
+                          <input
+                            className="form-control form-control-sm"
+                            placeholder="https://yourwebsite.com"
+                            value={profileForm.websiteUrl}
+                            onChange={(e) => setProfileForm({ ...profileForm, websiteUrl: e.target.value })}
+                          />
+                          <button type="button" className="aisensy-outline-btn btn-sm text-nowrap" onClick={handleRegenerateFromSite} disabled={busy}>
+                            <i className="bi bi-arrow-clockwise me-1"></i> Regenerate from site
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="row g-2 mb-3">
+                        <div className="col-md-6">
+                          <label className="form-label small fw-semibold">Agent / business name</label>
+                          <input
+                            className="form-control form-control-sm"
+                            placeholder="How the agent introduces itself"
+                            value={profileForm.agentIdentity}
+                            onChange={(e) => setProfileForm({ ...profileForm, agentIdentity: e.target.value })}
+                          />
+                        </div>
+                        <div className="col-md-6">
+                          <label className="form-label small fw-semibold">Greeting message</label>
+                          <input
+                            className="form-control form-control-sm"
+                            placeholder="Sent word-for-word as the first message (optional)"
+                            value={profileForm.greetingMessage}
+                            onChange={(e) => setProfileForm({ ...profileForm, greetingMessage: e.target.value })}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="mb-3">
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <label className="form-label small fw-semibold mb-0">What the business does</label>
+                          <span className="aisensy-mint-badge"><i className="bi bi-stars"></i> Generated from website</span>
+                        </div>
+                        <textarea
+                          rows="3"
+                          className="form-control form-control-sm"
+                          value={profileForm.businessIdentity}
+                          onChange={(e) => setProfileForm({ ...profileForm, businessIdentity: e.target.value })}
+                        />
+                      </div>
+
+                      <div>
+                        <label className="form-label small fw-semibold">Ground rules</label>
+                        <textarea
+                          rows="2"
+                          className="form-control form-control-sm"
+                          placeholder="Rules your agent must always follow — e.g. Never promise same-day delivery."
+                          value={profileForm.groundRulesText}
+                          onChange={(e) => setProfileForm({ ...profileForm, groundRulesText: e.target.value })}
+                        />
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">Website</label>
-                    <div className="d-flex gap-2">
-                      <input
-                        className="form-control form-control-sm"
-                        placeholder="https://yourwebsite.com"
-                        value={profileForm.websiteUrl}
-                        onChange={(e) => setProfileForm({ ...profileForm, websiteUrl: e.target.value })}
-                      />
-                      <button type="button" className="aisensy-outline-btn btn-sm text-nowrap" onClick={handleRegenerateFromSite} disabled={busy}>
-                        <i className="bi bi-arrow-clockwise me-1"></i> Regenerate from site
-                      </button>
+                    {/* 2. Voice */}
+                    <div className="aisensy-card">
+                      <div className="d-flex align-items-center gap-2 mb-3">
+                        <div className="aisensy-icon-box"><i className="bi bi-soundwave"></i></div>
+                        <div>
+                          <div className="fw-bold">Voice</div>
+                          <div className="small text-muted">How your agent sounds.</div>
+                        </div>
+                      </div>
+
+                      <div className="aisensy-choice-grid mb-3">
+                        {VOICE_OPTIONS.map((v) => {
+                          const active = profileForm.voiceTone === v.key;
+                          return (
+                            <button
+                              key={v.key}
+                              type="button"
+                              onClick={() => setProfileForm({ ...profileForm, voiceTone: v.key })}
+                              className={`aisensy-choice-card ${active ? 'selected' : ''}`}
+                            >
+                              {active && <i className="bi bi-check-circle-fill aisensy-choice-check"></i>}
+                              <i className={`bi ${v.icon} d-block mb-1`} style={{ color: '#065f46' }}></i>
+                              <div className="fw-bold small">{v.key}</div>
+                              <div className="text-muted" style={{ fontSize: 11 }}>{v.desc}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mb-3">
+                        <label className="form-label small fw-semibold">Refine the voice (optional)</label>
+                        <textarea
+                          rows="2"
+                          className="form-control form-control-sm"
+                          placeholder="e.g. Always greet by first name, keep replies under two sentences."
+                          value={profileForm.voiceRefine}
+                          onChange={(e) => setProfileForm({ ...profileForm, voiceRefine: e.target.value })}
+                        />
+                      </div>
+
+                      <label className="form-label small fw-semibold">Response length</label>
+                      <div className="aisensy-choice-grid cols-3">
+                        {LENGTH_OPTIONS.map((l) => {
+                          const active = profileForm.responseLength === l.key;
+                          return (
+                            <button
+                              key={l.key}
+                              type="button"
+                              onClick={() => setProfileForm({ ...profileForm, responseLength: l.key })}
+                              className={`aisensy-choice-card ${active ? 'selected' : ''}`}
+                            >
+                              {active && <i className="bi bi-check-circle-fill aisensy-choice-check"></i>}
+                              <div className="fw-bold small">{l.key}</div>
+                              <div className="text-muted" style={{ fontSize: 11 }}>{l.desc}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="row g-2 mb-3">
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Agent / business name</label>
-                      <input
-                        className="form-control form-control-sm"
-                        placeholder="How the agent introduces itself"
-                        value={profileForm.agentIdentity}
-                        onChange={(e) => setProfileForm({ ...profileForm, agentIdentity: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Greeting message</label>
-                      <input
-                        className="form-control form-control-sm"
-                        placeholder="Sent word-for-word as the first message (optional)"
-                        value={profileForm.greetingMessage}
-                        onChange={(e) => setProfileForm({ ...profileForm, greetingMessage: e.target.value })}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mb-3">
-                    <div className="d-flex justify-content-between align-items-center mb-1">
-                      <label className="form-label small fw-semibold mb-0">What the business does</label>
-                      <span className="aisensy-mint-badge"><i className="bi bi-stars"></i> Generated from website</span>
-                    </div>
-                    <textarea
-                      rows="3"
-                      className="form-control form-control-sm"
-                      value={profileForm.businessIdentity}
-                      onChange={(e) => setProfileForm({ ...profileForm, businessIdentity: e.target.value })}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="form-label small fw-semibold">Ground rules</label>
-                    <textarea
-                      rows="2"
-                      className="form-control form-control-sm"
-                      placeholder="Rules your agent must always follow — e.g. Never promise same-day delivery."
-                      value={profileForm.groundRulesText}
-                      onChange={(e) => setProfileForm({ ...profileForm, groundRulesText: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                {/* 2. Voice */}
-                <div className="aisensy-card">
-                  <div className="d-flex align-items-center gap-2 mb-3">
-                    <div className="aisensy-icon-box"><i className="bi bi-soundwave"></i></div>
-                    <div>
-                      <div className="fw-bold">Voice</div>
-                      <div className="small text-muted">How your agent sounds.</div>
-                    </div>
-                  </div>
-
-                  <div className="aisensy-choice-grid mb-3">
-                    {VOICE_OPTIONS.map((v) => {
-                      const active = profileForm.voiceTone === v.key;
-                      return (
-                        <button
-                          key={v.key}
-                          type="button"
-                          onClick={() => setProfileForm({ ...profileForm, voiceTone: v.key })}
-                          className={`aisensy-choice-card ${active ? 'selected' : ''}`}
-                        >
-                          {active && <i className="bi bi-check-circle-fill aisensy-choice-check"></i>}
-                          <i className={`bi ${v.icon} d-block mb-1`} style={{ color: '#065f46' }}></i>
-                          <div className="fw-bold small">{v.key}</div>
-                          <div className="text-muted" style={{ fontSize: 11 }}>{v.desc}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">Refine the voice (optional)</label>
-                    <textarea
-                      rows="2"
-                      className="form-control form-control-sm"
-                      placeholder="e.g. Always greet by first name, keep replies under two sentences."
-                      value={profileForm.voiceRefine}
-                      onChange={(e) => setProfileForm({ ...profileForm, voiceRefine: e.target.value })}
-                    />
-                  </div>
-
-                  <label className="form-label small fw-semibold">Response length</label>
-                  <div className="aisensy-choice-grid cols-3">
-                    {LENGTH_OPTIONS.map((l) => {
-                      const active = profileForm.responseLength === l.key;
-                      return (
-                        <button
-                          key={l.key}
-                          type="button"
-                          onClick={() => setProfileForm({ ...profileForm, responseLength: l.key })}
-                          className={`aisensy-choice-card ${active ? 'selected' : ''}`}
-                        >
-                          {active && <i className="bi bi-check-circle-fill aisensy-choice-check"></i>}
-                          <div className="fw-bold small">{l.key}</div>
-                          <div className="text-muted" style={{ fontSize: 11 }}>{l.desc}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* TAB 2: SKILLS & ACTIONS */}
+                    {/* TAB 2: SKILLS & ACTIONS */}
                   </>
                 )}
                 {studioTab === 'skills' && (
                   <>
-                {/* 3. Skills */}
-                <div className="aisensy-card">
-                  <div className="d-flex justify-content-between align-items-center mb-3">
-                    <div className="d-flex align-items-center gap-2">
-                      <div className="aisensy-icon-box"><i className="bi bi-lightning-charge"></i></div>
-                      <div>
-                        <div className="fw-bold">Skills</div>
-                        <div className="small text-muted">What your agent can do. Toggle one on to enable it.</div>
+                    {/* 3. Skills */}
+                    <div className="aisensy-card">
+                      <div className="d-flex justify-content-between align-items-center mb-3">
+                        <div className="d-flex align-items-center gap-2">
+                          <div className="aisensy-icon-box"><i className="bi bi-lightning-charge"></i></div>
+                          <div>
+                            <div className="fw-bold">Skills</div>
+                            <div className="small text-muted">What your agent can do. Toggle one on to enable it.</div>
+                          </div>
+                        </div>
+                        <span className="aisensy-mint-badge">{enabledSkills.length} enabled</span>
+                      </div>
+
+                      <div className="border rounded-3 overflow-hidden">
+                        {SKILL_CARDS.map((sk, idx) => {
+                          const checked = enabledSkills.includes(sk.key);
+                          return (
+                            <div
+                              key={sk.key}
+                              className={`p-3 d-flex align-items-start gap-3 ${idx > 0 ? 'border-top' : ''}`}
+                              style={{ cursor: 'pointer', background: checked ? '#fcfefd' : '#ffffff' }}
+                              onClick={() => toggleSkill(sk.key)}
+                            >
+                              <div className="aisensy-icon-box"><i className="bi bi-lightning-charge"></i></div>
+                              <div className="flex-grow-1">
+                                <div className="fw-bold small">{sk.title}</div>
+                                <div className="text-muted" style={{ fontSize: 12 }}>{sk.desc}</div>
+                              </div>
+                              <input type="checkbox" className="form-check-input mt-1" checked={checked} readOnly />
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                    <span className="aisensy-mint-badge">{enabledSkills.length} enabled</span>
-                  </div>
 
-                  <div className="border rounded-3 overflow-hidden">
-                    {SKILL_CARDS.map((sk, idx) => {
-                      const checked = enabledSkills.includes(sk.key);
-                      return (
-                        <div
-                          key={sk.key}
-                          className={`p-3 d-flex align-items-start gap-3 ${idx > 0 ? 'border-top' : ''}`}
-                          style={{ cursor: 'pointer', background: checked ? '#fcfefd' : '#ffffff' }}
-                          onClick={() => toggleSkill(sk.key)}
-                        >
-                          <div className="aisensy-icon-box"><i className="bi bi-lightning-charge"></i></div>
-                          <div className="flex-grow-1">
-                            <div className="fw-bold small">{sk.title}</div>
-                            <div className="text-muted" style={{ fontSize: 12 }}>{sk.desc}</div>
-                          </div>
-                          <input type="checkbox" className="form-check-input mt-1" checked={checked} readOnly />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* TAB 3: KNOWLEDGE */}
+                    {/* TAB 3: KNOWLEDGE */}
                   </>
                 )}
                 {studioTab === 'knowledge' && (
                   <>
-                {/* 4. Knowledge */}
-                <div className="aisensy-card">
-                  <div className="d-flex align-items-center gap-2 mb-3">
-                    <div className="aisensy-icon-box"><i className="bi bi-book"></i></div>
-                    <div>
-                      <div className="fw-bold">Knowledge</div>
-                      <div className="small text-muted">The shared corpus your agent answers from.</div>
-                    </div>
-                  </div>
-
-                  <div className="aisensy-mode-grid">
-                    <button
-                      type="button"
-                      className={`aisensy-mode-btn ${knowledgeMode === 'website' ? 'active' : ''}`}
-                      onClick={() => setKnowledgeMode('website')}
-                    >
-                      <i className="bi bi-globe"></i> Crawl a page
-                    </button>
-                    <button
-                      type="button"
-                      className={`aisensy-mode-btn ${knowledgeMode === 'upload' ? 'active' : ''}`}
-                      onClick={() => setKnowledgeMode('upload')}
-                    >
-                      <i className="bi bi-upload"></i> Upload text/doc
-                    </button>
-                    <button
-                      type="button"
-                      className={`aisensy-mode-btn ${knowledgeMode === 'text' ? 'active' : ''}`}
-                      onClick={() => setKnowledgeMode('text')}
-                    >
-                      <i className="bi bi-clipboard"></i> Paste text
-                    </button>
-                  </div>
-
-                  <form onSubmit={handleSaveKnowledge} className="border rounded-3 p-3 bg-light mb-3">
-                    {knowledgeMode === 'website' ? (
-                      <>
-                        <label className="form-label small fw-semibold">URL</label>
-                        <input
-                          className="form-control form-control-sm mb-2"
-                          placeholder="https://example.com"
-                          value={knowledgeUrl}
-                          onChange={(e) => setKnowledgeUrl(e.target.value)}
-                          required
-                        />
-                        <div className="row g-2 mb-2">
-                          <div className="col-6">
-                            <label className="form-label small mb-1">Crawl depth (1–5)</label>
-                            <input
-                              type="number"
-                              min="1"
-                              max="5"
-                              className="form-control form-control-sm"
-                              value={crawlDepth}
-                              onChange={(e) => setCrawlDepth(e.target.value)}
-                            />
-                          </div>
-                          <div className="col-6">
-                            <label className="form-label small mb-1">Max pages (1–500)</label>
-                            <input
-                              type="number"
-                              min="1"
-                              max="500"
-                              className="form-control form-control-sm"
-                              value={maxPages}
-                              onChange={(e) => setMaxPages(e.target.value)}
-                            />
-                          </div>
+                    {/* 4. Knowledge */}
+                    <div className="aisensy-card">
+                      <div className="d-flex align-items-center gap-2 mb-3">
+                        <div className="aisensy-icon-box"><i className="bi bi-book"></i></div>
+                        <div>
+                          <div className="fw-bold">Knowledge</div>
+                          <div className="small text-muted">The shared corpus your agent answers from.</div>
                         </div>
-                      </>
-                    ) : (
-                      <>
+                      </div>
+
+                      <div className="aisensy-mode-grid">
+                        <button
+                          type="button"
+                          className={`aisensy-mode-btn ${knowledgeMode === 'website' ? 'active' : ''}`}
+                          onClick={() => setKnowledgeMode('website')}
+                        >
+                          <i className="bi bi-globe"></i> Crawl a page
+                        </button>
+                        <button
+                          type="button"
+                          className={`aisensy-mode-btn ${knowledgeMode === 'upload' ? 'active' : ''}`}
+                          onClick={() => setKnowledgeMode('upload')}
+                        >
+                          <i className="bi bi-upload"></i> Upload text/doc
+                        </button>
+                        <button
+                          type="button"
+                          className={`aisensy-mode-btn ${knowledgeMode === 'text' ? 'active' : ''}`}
+                          onClick={() => setKnowledgeMode('text')}
+                        >
+                          <i className="bi bi-clipboard"></i> Paste text
+                        </button>
+                      </div>
+
+                      <form onSubmit={handleSaveKnowledge} className="border rounded-3 p-3 bg-light mb-3">
+                        {knowledgeMode === 'website' ? (
+                          <>
+                            <label className="form-label small fw-semibold">URL</label>
+                            <input
+                              className="form-control form-control-sm mb-2"
+                              placeholder="https://example.com"
+                              value={knowledgeUrl}
+                              onChange={(e) => setKnowledgeUrl(e.target.value)}
+                              required
+                            />
+                            <div className="row g-2 mb-2">
+                              <div className="col-6">
+                                <label className="form-label small mb-1">Crawl depth (1–5)</label>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="5"
+                                  className="form-control form-control-sm"
+                                  value={crawlDepth}
+                                  onChange={(e) => setCrawlDepth(e.target.value)}
+                                />
+                              </div>
+                              <div className="col-6">
+                                <label className="form-label small mb-1">Max pages (1–500)</label>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="500"
+                                  className="form-control form-control-sm"
+                                  value={maxPages}
+                                  onChange={(e) => setMaxPages(e.target.value)}
+                                />
+                              </div>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <input
+                              className="form-control form-control-sm mb-2"
+                              placeholder="Source title (e.g. Pricing & Refund Policy)"
+                              value={knowledgeTitle}
+                              onChange={(e) => setKnowledgeTitle(e.target.value)}
+                            />
+                            <textarea
+                              rows="3"
+                              className="form-control form-control-sm mb-2"
+                              placeholder="Paste verified knowledge text..."
+                              value={knowledgeText}
+                              onChange={(e) => setKnowledgeText(e.target.value)}
+                              required
+                            />
+                          </>
+                        )}
+                        <div className="text-end">
+                          <button type="submit" className="aisensy-teal-btn btn-sm" disabled={busy}>
+                            Save
+                          </button>
+                        </div>
+                      </form>
+
+                      <form onSubmit={handleSearchRag} className="input-group input-group-sm mb-2">
                         <input
-                          className="form-control form-control-sm mb-2"
-                          placeholder="Source title (e.g. Pricing & Refund Policy)"
-                          value={knowledgeTitle}
-                          onChange={(e) => setKnowledgeTitle(e.target.value)}
+                          className="form-control"
+                          placeholder="Test RAG knowledge search..."
+                          value={ragSearchQ}
+                          onChange={(e) => setRagSearchQ(e.target.value)}
                         />
-                        <textarea
-                          rows="3"
-                          className="form-control form-control-sm mb-2"
-                          placeholder="Paste verified knowledge text..."
-                          value={knowledgeText}
-                          onChange={(e) => setKnowledgeText(e.target.value)}
-                          required
-                        />
-                      </>
-                    )}
-                    <div className="text-end">
-                      <button type="submit" className="aisensy-teal-btn btn-sm" disabled={busy}>
-                        Save
-                      </button>
-                    </div>
-                  </form>
+                        <button type="submit" className="aisensy-outline-btn btn-sm">Search</button>
+                      </form>
 
-                  <form onSubmit={handleSearchRag} className="input-group input-group-sm mb-2">
-                    <input
-                      className="form-control"
-                      placeholder="Test RAG knowledge search..."
-                      value={ragSearchQ}
-                      onChange={(e) => setRagSearchQ(e.target.value)}
-                    />
-                    <button type="submit" className="aisensy-outline-btn btn-sm">Search</button>
-                  </form>
+                      {ragResults.map((c, idx) => (
+                        <div key={idx} className="border rounded p-2 mb-1 small bg-white">
+                          <span className="badge bg-success me-2">{Number(c.confidence ?? 0).toFixed(2)}</span>
+                          {c.content.slice(0, 180)}...
+                        </div>
+                      ))}
 
-                  {ragResults.map((c, idx) => (
-                    <div key={idx} className="border rounded p-2 mb-1 small bg-white">
-                      <span className="badge bg-success me-2">{Number(c.confidence ?? 0).toFixed(2)}</span>
-                      {c.content.slice(0, 180)}...
+                      {(selectedBundle.knowledgeSources || []).map((src) => (
+                        <div key={src.id} className="d-flex justify-content-between align-items-center border rounded p-2 mt-2 small">
+                          <span><strong>{src.title}</strong> ({src.source_type})</span>
+                          <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleDeleteKnowledge(src.id)}>
+                            Delete
+                          </button>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-
-                  {(selectedBundle.knowledgeSources || []).map((src) => (
-                    <div key={src.id} className="d-flex justify-content-between align-items-center border rounded p-2 mt-2 small">
-                      <span><strong>{src.title}</strong> ({src.source_type})</span>
-                      <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleDeleteKnowledge(src.id)}>
-                        Delete
-                      </button>
-                    </div>
-                  ))}
-                </div>
                   </>
                 )}
 
                 {studioTab === 'skills' && (
                   <>
-                {/* 5. Actions */}
-                <div className="aisensy-card">
-                  <div className="d-flex align-items-center gap-2 mb-3">
-                    <div className="aisensy-icon-box"><i className="bi bi-puzzle"></i></div>
-                    <div>
-                      <div className="fw-bold">Actions</div>
-                      <div className="small text-muted">Tools and custom API calls the agent can use.</div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="aisensy-dashed-action mb-3"
-                    onClick={() => setShowCustomToolModal((v) => !v)}
-                  >
-                    + Add custom API action / Test Tool Runner
-                  </button>
-
-                  {showCustomToolModal && (
-                    <div className="border rounded-3 p-3 bg-light mb-3">
-                      <form onSubmit={handleExecuteTool} className="mb-3">
-                        <div className="row g-2 mb-2">
-                          <div className="col-md-5">
-                            <select
-                              className="form-select form-select-sm"
-                              value={toolForm.toolName}
-                              onChange={(e) => setToolForm({ ...toolForm, toolName: e.target.value })}
-                            >
-                              {tools.map((t) => (
-                                <option key={t.name} value={t.name}>{t.name}</option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="col-md-7">
-                            <input
-                              className="form-control form-control-sm font-monospace"
-                              value={toolForm.inputJson}
-                              onChange={(e) => setToolForm({ ...toolForm, inputJson: e.target.value })}
-                            />
-                          </div>
+                    {/* 5. Actions */}
+                    <div className="aisensy-card">
+                      <div className="d-flex align-items-center gap-2 mb-3">
+                        <div className="aisensy-icon-box"><i className="bi bi-puzzle"></i></div>
+                        <div>
+                          <div className="fw-bold">Actions</div>
+                          <div className="small text-muted">Tools and custom API calls the agent can use.</div>
                         </div>
-                        <div className="d-flex justify-content-between align-items-center">
-                          <label className="form-check small mb-0">
-                            <input
-                              type="checkbox"
-                              className="form-check-input"
-                              checked={toolForm.confirmed}
-                              onChange={(e) => setToolForm({ ...toolForm, confirmed: e.target.checked })}
-                            />
-                            <span className="form-check-label">Explicit confirmation</span>
-                          </label>
-                          <button type="submit" className="aisensy-teal-btn btn-sm" disabled={busy}>Run Tool</button>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="aisensy-dashed-action mb-3"
+                        onClick={() => setShowCustomToolModal((v) => !v)}
+                      >
+                        + Add custom API action / Test Tool Runner
+                      </button>
+
+                      {showCustomToolModal && (
+                        <div className="border rounded-3 p-3 bg-light mb-3">
+                          <form onSubmit={handleExecuteTool} className="mb-3">
+                            <div className="row g-2 mb-2">
+                              <div className="col-md-5">
+                                <select
+                                  className="form-select form-select-sm"
+                                  value={toolForm.toolName}
+                                  onChange={(e) => setToolForm({ ...toolForm, toolName: e.target.value })}
+                                >
+                                  {tools.map((t) => (
+                                    <option key={t.name} value={t.name}>{t.name}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="col-md-7">
+                                <input
+                                  className="form-control form-control-sm font-monospace"
+                                  value={toolForm.inputJson}
+                                  onChange={(e) => setToolForm({ ...toolForm, inputJson: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                            <div className="d-flex justify-content-between align-items-center">
+                              <label className="form-check small mb-0">
+                                <input
+                                  type="checkbox"
+                                  className="form-check-input"
+                                  checked={toolForm.confirmed}
+                                  onChange={(e) => setToolForm({ ...toolForm, confirmed: e.target.checked })}
+                                />
+                                <span className="form-check-label">Explicit confirmation</span>
+                              </label>
+                              <button type="submit" className="aisensy-teal-btn btn-sm" disabled={busy}>Run Tool</button>
+                            </div>
+                          </form>
+                          {toolResult && (
+                            <pre className="p-2 bg-white border rounded small mb-2">{JSON.stringify(toolResult, null, 2)}</pre>
+                          )}
+
+                          <form onSubmit={handleStoreOAuth} className="row g-2 align-items-center border-top pt-2">
+                            <div className="col-4">
+                              <input
+                                className="form-control form-control-sm"
+                                placeholder="OAuth Provider"
+                                value={oauthForm.provider}
+                                onChange={(e) => setOauthForm({ ...oauthForm, provider: e.target.value })}
+                              />
+                            </div>
+                            <div className="col-5">
+                              <input
+                                type="password"
+                                className="form-control form-control-sm"
+                                placeholder="OAuth Access Token"
+                                value={oauthForm.accessToken}
+                                onChange={(e) => setOauthForm({ ...oauthForm, accessToken: e.target.value })}
+                              />
+                            </div>
+                            <div className="col-3">
+                              <button type="submit" className="aisensy-outline-btn btn-sm w-100">Save OAuth</button>
+                            </div>
+                          </form>
+                          {oauthTokens.map((t) => (
+                            <div key={t.provider} className="d-flex justify-content-between small mt-2">
+                              <span>{t.provider} ({t.status})</span>
+                              <button type="button" className="btn btn-sm btn-link text-danger p-0" onClick={() => handleRevokeOAuth(t.provider)}>Revoke</button>
+                            </div>
+                          ))}
                         </div>
-                      </form>
-                      {toolResult && (
-                        <pre className="p-2 bg-white border rounded small mb-2">{JSON.stringify(toolResult, null, 2)}</pre>
                       )}
 
-                      <form onSubmit={handleStoreOAuth} className="row g-2 align-items-center border-top pt-2">
-                        <div className="col-4">
-                          <input
-                            className="form-control form-control-sm"
-                            placeholder="OAuth Provider"
-                            value={oauthForm.provider}
-                            onChange={(e) => setOauthForm({ ...oauthForm, provider: e.target.value })}
-                          />
-                        </div>
-                        <div className="col-5">
-                          <input
-                            type="password"
-                            className="form-control form-control-sm"
-                            placeholder="OAuth Access Token"
-                            value={oauthForm.accessToken}
-                            onChange={(e) => setOauthForm({ ...oauthForm, accessToken: e.target.value })}
-                          />
-                        </div>
-                        <div className="col-3">
-                          <button type="submit" className="aisensy-outline-btn btn-sm w-100">Save OAuth</button>
-                        </div>
-                      </form>
-                      {oauthTokens.map((t) => (
-                        <div key={t.provider} className="d-flex justify-content-between small mt-2">
-                          <span>{t.provider} ({t.status})</span>
-                          <button type="button" className="btn btn-sm btn-link text-danger p-0" onClick={() => handleRevokeOAuth(t.provider)}>Revoke</button>
-                        </div>
-                      ))}
+                      <div className="small text-muted fw-semibold mb-2">SYSTEM ACTIONS</div>
+                      <div className="d-flex flex-wrap gap-2">
+                        {tools.map((t) => (
+                          <span key={t.name} className="aisensy-mint-badge">{t.name}</span>
+                        ))}
+                      </div>
                     </div>
-                  )}
 
-                  <div className="small text-muted fw-semibold mb-2">SYSTEM ACTIONS</div>
-                  <div className="d-flex flex-wrap gap-2">
-                    {tools.map((t) => (
-                      <span key={t.name} className="aisensy-mint-badge">{t.name}</span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 6. Settings & Test Numbers */}
+                    {/* 6. Settings & Test Numbers */}
                   </>
                 )}
                 {studioTab === 'embed' && (
                   <>
-                <div className="aisensy-card">
-                  <div className="d-flex align-items-center gap-2 mb-3">
-                    <div className="aisensy-icon-box"><i className="bi bi-gear"></i></div>
-                    <div>
-                      <div className="fw-bold">Settings</div>
-                      <div className="small text-muted">Escalation, fallback, and trial test numbers.</div>
-                    </div>
-                  </div>
+                    <div className="aisensy-card">
+                      <div className="d-flex align-items-center gap-2 mb-3">
+                        <div className="aisensy-icon-box"><i className="bi bi-gear"></i></div>
+                        <div>
+                          <div className="fw-bold">Settings</div>
+                          <div className="small text-muted">Escalation, fallback, and trial test numbers.</div>
+                        </div>
+                      </div>
 
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">Fallback message</label>
-                    <textarea
-                      rows="2"
-                      className="form-control form-control-sm"
-                      placeholder="Message sent when the agent can't answer..."
-                      value={profileForm.fallbackBehavior}
-                      onChange={(e) => setProfileForm({ ...profileForm, fallbackBehavior: e.target.value })}
-                    />
-                  </div>
-
-                  <div className="p-3 rounded-3 mb-3 small" style={{ background: '#eef6f4', color: '#065f46' }}>
-                    Your agent is ready and can answer on up to <strong>3 test numbers</strong> before going live for everyone.
-                  </div>
-
-                  <div className="row g-2 mb-2">
-                    {testNumbers.map((num, idx) => (
-                      <div key={idx} className="col-md-4">
-                        <input
+                      <div className="mb-3">
+                        <label className="form-label small fw-semibold">Fallback message</label>
+                        <textarea
+                          rows="2"
                           className="form-control form-control-sm"
-                          placeholder="+ Add a test number"
-                          value={num}
-                          onChange={(e) => {
-                            const next = [...testNumbers];
-                            next[idx] = e.target.value;
-                            setTestNumbers(next);
-                          }}
+                          placeholder="Message sent when the agent can't answer..."
+                          value={profileForm.fallbackBehavior}
+                          onChange={(e) => setProfileForm({ ...profileForm, fallbackBehavior: e.target.value })}
                         />
                       </div>
-                    ))}
-                  </div>
-                  <div className="d-flex justify-content-between align-items-center mt-2">
-                    <small className="text-muted">
-                      Traces: {observability?.totalExecutions ?? 0} · Evals: {evalReports.length}
-                    </small>
-                    <button type="button" className="aisensy-teal-btn btn-sm" onClick={() => saveStudioPrompt()}>
-                      Save settings
-                    </button>
-                  </div>
-                </div>
 
-                {/* 7. Website Embed Code & Domain Limit */}
-                {embedConfig && (
-                  <div className="aisensy-card">
-                    <div className="d-flex justify-content-between align-items-center mb-3">
-                      <div className="d-flex align-items-center gap-2">
-                        <div className="aisensy-icon-box"><i className="bi bi-code-slash"></i></div>
-                        <div>
-                          <div className="fw-bold">Website Embed Code</div>
-                          <div className="small text-muted">Paste this script before &lt;/body&gt; on your website.</div>
-                        </div>
+                      <div className="p-3 rounded-3 mb-3 small" style={{ background: '#eef6f4', color: '#065f46' }}>
+                        Your agent is ready and can answer on up to <strong>3 test numbers</strong> before going live for everyone.
                       </div>
-                      <span className="aisensy-mint-badge">
-                        Sites Used: {embedConfig.usedCount} / {embedConfig.maxEmbedSites}
-                      </span>
+
+                      <div className="row g-2 mb-2">
+                        {testNumbers.map((num, idx) => (
+                          <div key={idx} className="col-md-4">
+                            <input
+                              className="form-control form-control-sm"
+                              placeholder="+ Add a test number"
+                              value={num}
+                              onChange={(e) => {
+                                const next = [...testNumbers];
+                                next[idx] = e.target.value;
+                                setTestNumbers(next);
+                              }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      <div className="d-flex justify-content-between align-items-center mt-2">
+                        <small className="text-muted">
+                          Traces: {observability?.totalExecutions ?? 0} · Evals: {evalReports.length}
+                        </small>
+                        <button type="button" className="aisensy-teal-btn btn-sm" onClick={() => saveStudioPrompt()}>
+                          Save settings
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="d-flex gap-2 mb-3">
-                      <input
-                        readOnly
-                        className="form-control form-control-sm font-monospace bg-light"
-                        value={embedConfig.scriptSnippet}
-                      />
-                      <button
-                        type="button"
-                        className="aisensy-teal-btn btn-sm text-nowrap"
-                        onClick={() => {
-                          navigator.clipboard.writeText(embedConfig.scriptSnippet);
-                          setCopiedEmbed(true);
-                          setTimeout(() => setCopiedEmbed(false), 2000);
-                        }}
-                      >
-                        <i className={`bi ${copiedEmbed ? 'bi-check2' : 'bi-clipboard'} me-1`}></i>
-                        {copiedEmbed ? 'Copied!' : 'Copy Code'}
-                      </button>
-                    </div>
+                    {/* 7. Website Embed Code & Domain Limit */}
+                    {embedConfig && (
+                      <div className="aisensy-card">
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                          <div className="d-flex align-items-center gap-2">
+                            <div className="aisensy-icon-box"><i className="bi bi-code-slash"></i></div>
+                            <div>
+                              <div className="fw-bold">Website Embed Code</div>
+                              <div className="small text-muted">Paste this script before &lt;/body&gt; on your website.</div>
+                            </div>
+                          </div>
+                          <span className="aisensy-mint-badge">
+                            Sites Used: {embedConfig.usedCount} / {embedConfig.maxEmbedSites}
+                          </span>
+                        </div>
 
-                    <div className="small fw-semibold text-muted mb-2">
-                      ACTIVE WEBSITES ({embedConfig.usedDomains?.length || 0})
-                    </div>
-                    {(!embedConfig.usedDomains || embedConfig.usedDomains.length === 0) ? (
-                      <div className="small text-muted">No websites connected yet. Paste the code on your website to auto-register (up to {embedConfig.maxEmbedSites} sites).</div>
-                    ) : (
-                      embedConfig.usedDomains.map((dom) => (
-                        <div key={dom} className="d-flex justify-content-between align-items-center border rounded p-2 mb-1 small">
-                          <span><i className="bi bi-globe2 me-1 text-success"></i>{dom}</span>
+                        <div className="d-flex gap-2 mb-3">
+                          <input
+                            readOnly
+                            className="form-control form-control-sm font-monospace bg-light"
+                            value={embedConfig.scriptSnippet}
+                          />
                           <button
                             type="button"
-                            className="btn btn-sm btn-link text-danger p-0"
-                            onClick={async () => {
-                              const res = await api.delete(`/ai-gateway/agents/${selectedId}/embed/domains?domain=${encodeURIComponent(dom)}`);
-                              setEmbedConfig(res.data?.data || null);
+                            className="aisensy-teal-btn btn-sm text-nowrap"
+                            onClick={() => {
+                              navigator.clipboard.writeText(embedConfig.scriptSnippet);
+                              setCopiedEmbed(true);
+                              setTimeout(() => setCopiedEmbed(false), 2000);
                             }}
                           >
-                            Remove
+                            <i className={`bi ${copiedEmbed ? 'bi-check2' : 'bi-clipboard'} me-1`}></i>
+                            {copiedEmbed ? 'Copied!' : 'Copy Code'}
                           </button>
                         </div>
-                      ))
+
+                        <div className="small fw-semibold text-muted mb-2">
+                          ACTIVE WEBSITES ({embedConfig.usedDomains?.length || 0})
+                        </div>
+                        {(!embedConfig.usedDomains || embedConfig.usedDomains.length === 0) ? (
+                          <div className="small text-muted">No websites connected yet. Paste the code on your website to auto-register (up to {embedConfig.maxEmbedSites} sites).</div>
+                        ) : (
+                          embedConfig.usedDomains.map((dom) => (
+                            <div key={dom} className="d-flex justify-content-between align-items-center border rounded p-2 mb-1 small">
+                              <span><i className="bi bi-globe2 me-1 text-success"></i>{dom}</span>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-link text-danger p-0"
+                                onClick={async () => {
+                                  const res = await api.delete(`/ai-gateway/agents/${selectedId}/embed/domains?domain=${encodeURIComponent(dom)}`);
+                                  setEmbedConfig(res.data?.data || null);
+                                }}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
                     )}
-                  </div>
-                )}
                   </>
                 )}
               </div>
@@ -1191,8 +1191,8 @@ export default function AiAgentBuilder() {
                             m.role === 'user'
                               ? 'aisensy-bubble-user'
                               : m.role === 'error'
-                              ? 'aisensy-bubble-err'
-                              : 'aisensy-bubble-bot'
+                                ? 'aisensy-bubble-err'
+                                : 'aisensy-bubble-bot'
                           }
                         >
                           <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
