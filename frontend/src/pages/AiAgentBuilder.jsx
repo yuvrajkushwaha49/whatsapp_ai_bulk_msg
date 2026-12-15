@@ -113,12 +113,53 @@ export default function AiAgentBuilder() {
   const [chatTyping, setChatTyping] = useState(false);
   const [chatSessionsCount, setChatSessionsCount] = useState(1);
   const chatCanvasRef = useRef(null);
+  const typingTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimerRef.current) clearInterval(typingTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (chatCanvasRef.current) {
       chatCanvasRef.current.scrollTop = chatCanvasRef.current.scrollHeight;
     }
   }, [chatLog, chatTyping]);
+
+  const streamAssistantReply = (fullText, meta) => {
+    if (typingTimerRef.current) {
+      clearInterval(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    const text = String(fullText || '');
+    const msgId = `${Date.now()}_${Math.random()}`;
+    setChatLog((prev) => [
+      ...prev,
+      { id: msgId, role: 'assistant', text: '', meta, isStreaming: true }
+    ]);
+
+    if (!text) {
+      setChatLog((prev) => prev.map((m) => (m.id === msgId ? { ...m, isStreaming: false } : m)));
+      return;
+    }
+
+    let cursor = 0;
+    const stepSize = text.length > 250 ? 4 : 2;
+    typingTimerRef.current = setInterval(() => {
+      cursor = Math.min(text.length, cursor + stepSize);
+      const done = cursor >= text.length;
+      setChatLog((prev) =>
+        prev.map((m) =>
+          m.id === msgId ? { ...m, text: text.slice(0, cursor), isStreaming: !done } : m
+        )
+      );
+      if (done) {
+        clearInterval(typingTimerRef.current);
+        typingTimerRef.current = null;
+      }
+    }, 18);
+  };
 
   const showAlert = (type, text) => {
     setBanner({ type, text });
@@ -380,18 +421,14 @@ export default function AiAgentBuilder() {
         channel: sandboxMode === 'live' ? 'whatsapp_customer' : 'dashboard',
         message: msg
       });
-      setChatLog((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text: res.data?.reply || res.data?.data?.reply || '',
-          meta: {
-            model: res.data?.modelUsed,
-            cacheHit: res.data?.cacheHit,
-            latencyMs: res.data?.latencyMs
-          }
-        }
-      ]);
+      const replyText = res.data?.reply || res.data?.data?.reply || '';
+      const meta = {
+        model: res.data?.modelUsed,
+        cacheHit: res.data?.cacheHit,
+        latencyMs: res.data?.latencyMs
+      };
+      setChatTyping(false);
+      streamAssistantReply(replyText, meta);
       await loadAgentDetail(selectedId);
     } catch (err) {
       setChatLog((prev) => [
@@ -1176,6 +1213,10 @@ export default function AiAgentBuilder() {
                         className="btn btn-link btn-sm p-0 text-decoration-none fw-semibold"
                         style={{ color: '#065f46' }}
                         onClick={() => {
+                          if (typingTimerRef.current) {
+                            clearInterval(typingTimerRef.current);
+                            typingTimerRef.current = null;
+                          }
                           setChatLog([]);
                           setChatSessionsCount((c) => c + 1);
                         }}
@@ -1203,8 +1244,11 @@ export default function AiAgentBuilder() {
                                   : 'aisensy-bubble-bot'
                             }
                           >
-                            <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
-                            {m.meta && (m.meta.model || m.meta.cacheHit !== undefined) && (
+                            <div style={{ whiteSpace: 'pre-wrap' }}>
+                              {m.text}
+                              {m.isStreaming && <span className="aisensy-type-cursor" />}
+                            </div>
+                            {!m.isStreaming && m.meta && (m.meta.model || m.meta.cacheHit !== undefined) && (
                               <div className="text-muted mt-1" style={{ fontSize: 11 }}>
                                 Model: {m.meta.model || 'n/a'} · Cache: {m.meta.cacheHit ? 'HIT' : 'MISS'} · {m.meta.latencyMs ?? 0}ms
                               </div>

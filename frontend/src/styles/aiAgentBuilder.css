@@ -203,6 +203,21 @@
     opacity: 1;
   }
 }
+
+.aisensy-type-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: #065f46;
+  animation: aisensyCursorBlink 0.75s steps(1) infinite;
+}
+
+@keyframes aisensyCursorBlink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
 .aisensy-modal-backdrop {
   position: fixed;
   inset: 0;
