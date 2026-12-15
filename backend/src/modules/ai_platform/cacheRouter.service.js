@@ -267,7 +267,8 @@ export async function invokeModelAdapter({
   systemInstruction,
   userMessage,
   contextBlock = '',
-  retrievedChunks = []
+  retrievedChunks = [],
+  conversationHistory = []
 }) {
   const start = Date.now();
   const runtimeCfg = await getRuntimeAiConfig().catch(() => ({
@@ -305,9 +306,15 @@ export async function invokeModelAdapter({
   const primaryModel = configuredModel || route.model;
   const fallbackModel = runtimeCfg.fallbackModel || route.fallbackModel;
 
-  const combinedPrompt = contextBlock
-    ? `${contextBlock}\n\nUser Question: ${userMessage}`
-    : `User Question: ${userMessage}`;
+  const historyBlock = conversationHistory.length > 0
+    ? `[CONVERSATION HISTORY SO FAR]\n${conversationHistory.map((h) => `${h.role === 'user' ? 'Customer' : 'You (Sales Agent)'}: ${h.content}`).join('\n')}`
+    : '';
+
+  const combinedPrompt = [
+    contextBlock,
+    historyBlock,
+    `Current Customer Message: ${userMessage}`
+  ].filter(Boolean).join('\n\n');
 
   if (process.env.NODE_ENV !== 'test') {
     const candidates = [];

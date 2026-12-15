@@ -16,7 +16,7 @@ import {
 } from './cacheRouter.service.js';
 import { recordExecutionTrace } from './observability.service.js';
 import { assertUserWithinTokenQuota, recordUserTokenUsage } from '../../services/ai/tokenQuota.service.js';
-import { saveAiChatTurn } from './chatHistory.service.js';
+import { saveAiChatTurn, listAiChatMessages } from './chatHistory.service.js';
 
 /**
  * Unified 8-Layer Enterprise AI Gateway Execution Pipeline
@@ -76,8 +76,25 @@ export async function processEnterpriseAgentRequest({
     };
   }
 
-  // Layer 7 (Cache): Check exact/semantic cache (skip if executing a state-changing tool)
-  if (!toolCall) {
+  // Load recent conversation history for this session so the agent remembers context (e.g. chosen service/website)
+  const effectiveSessionId = sessionId || (conversationId ? `conv_${conversationId}` : null);
+  let conversationHistory = [];
+  if (effectiveSessionId) {
+    try {
+      const prevRows = await listAiChatMessages({
+        tenantId,
+        agentId,
+        sessionId: effectiveSessionId,
+        limit: 12
+      });
+      conversationHistory = (prevRows || [])
+        .filter((r) => r.role === 'user' || r.role === 'assistant')
+        .map((r) => ({ role: r.role, content: r.message }));
+    } catch (_) {}
+  }
+
+  // Layer 7 (Cache): Check exact/semantic cache only on fresh first-turn queries (skip if tool call or ongoing conversation)
+  if (!toolCall && conversationHistory.length === 0) {
     const cached = await getCachedResponse({
       tenantId,
       agentId,
@@ -113,10 +130,17 @@ export async function processEnterpriseAgentRequest({
   }
 
   // Layer 3 (RAG): Retrieve knowledge strictly filtered by tenant_id AND agent_id
+  // Include recent user turns in the RAG query so follow-ups like "Tell me your pricing" still match the topic (e.g. SEO)
+  const recentUserContext = conversationHistory
+    .filter((h) => h.role === 'user')
+    .slice(-2)
+    .map((h) => h.content);
+  const ragQuery = [...recentUserContext, message].join(' ').slice(0, 500);
+
   const ragResult = await retrieveKnowledge({
     tenantId,
     agentId,
-    query: message,
+    query: ragQuery,
     limit: 4
   });
 
@@ -171,7 +195,8 @@ export async function processEnterpriseAgentRequest({
       systemInstruction,
       userMessage: message,
       contextBlock,
-      retrievedChunks: sanitizedChunks
+      retrievedChunks: sanitizedChunks,
+      conversationHistory
     });
     if (user?.id) {
       await recordUserTokenUsage({
@@ -206,8 +231,8 @@ export async function processEnterpriseAgentRequest({
     cacheHit: false
   };
 
-  // Layer 7 (Cache Store) — never cache static fallback responses
-  if (!toolCall && outputCheck.allowed && modelRes.modelUsed !== 'grounded-fallback') {
+  // Layer 7 (Cache Store) — never cache static fallback responses or multi-turn contextual replies
+  if (!toolCall && conversationHistory.length === 0 && outputCheck.allowed && modelRes.modelUsed !== 'grounded-fallback') {
     await setCachedResponse({
       tenantId,
       agentId,
