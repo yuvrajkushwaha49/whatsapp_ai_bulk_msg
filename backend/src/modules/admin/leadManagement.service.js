@@ -19,7 +19,8 @@ export const DEFAULT_LEAD_MANAGEMENT = {
     { id: 'source_top10', key: 'top10suppliers', name: 'top10suppliers.com', order: 2, locked: false },
     { id: 'source_pharma', key: 'pharmahopper', name: 'pharmahopper.com', order: 3, locked: false },
     { id: 'source_indiamart', key: 'indiamart', name: 'indiamart.com', order: 4, locked: false },
-    { id: 'source_direct', key: 'direct_website', name: 'Direct/Website', order: 5, locked: false }
+    { id: 'source_direct', key: 'direct_website', name: 'Direct/Website', order: 5, locked: false },
+    { id: 'source_ai_agent', key: 'ai_agent', name: 'AI Agent', order: 6, locked: true }
   ],
   captureKeywords: [
     { id: 'kw_interested', name: 'interested', order: 0 },
@@ -190,7 +191,7 @@ export function findMatchingCaptureKeyword(messageText, captureKeywords = []) {
   return null;
 }
 
-async function ensureLeadsTable() {
+export async function ensureLeadsTable() {
   await executeQuery(`
     CREATE TABLE IF NOT EXISTS leads (
       id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

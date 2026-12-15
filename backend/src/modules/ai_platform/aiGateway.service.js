@@ -17,6 +17,7 @@ import {
 import { recordExecutionTrace } from './observability.service.js';
 import { assertUserWithinTokenQuota, recordUserTokenUsage } from '../../services/ai/tokenQuota.service.js';
 import { saveAiChatTurn, listAiChatMessages } from './chatHistory.service.js';
+import { captureAiAgentLead } from './aiLeadCapture.service.js';
 
 /**
  * Unified 8-Layer Enterprise AI Gateway Execution Pipeline
@@ -250,13 +251,25 @@ export async function processEnterpriseAgentRequest({
       tenantId,
       agentId,
       userId: user?.id || null,
-      sessionId: sessionId || (conversationId ? `conv_${conversationId}` : null),
+      sessionId: effectiveSessionId,
       channel,
       userMessage: message,
       assistantReply: outputCheck.text,
       modelUsed: modelRes.modelUsed,
       latencyMs: modelRes.latencyMs ?? (Date.now() - startMs),
       isError: !outputCheck.allowed
+    });
+  } catch (_) {}
+
+  // Automatically capture/update Lead in Lead Management with source = 'AI Agent' when phone/details are shared
+  try {
+    await captureAiAgentLead({
+      tenantId,
+      agentId,
+      agentName: agent?.name || 'AI Agent',
+      conversationId,
+      conversationHistory,
+      currentMessage: message
     });
   } catch (_) {}
 
