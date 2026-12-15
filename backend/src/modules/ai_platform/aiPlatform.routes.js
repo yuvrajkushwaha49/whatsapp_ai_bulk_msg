@@ -48,6 +48,17 @@ import {
 
 const router = Router();
 
+function resolvePublicBaseUrl(req) {
+  if (process.env.PUBLIC_API_URL) {
+    return String(process.env.PUBLIC_API_URL).replace(/\/+$/, '');
+  }
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000').split(',')[0].trim();
+  const isLocal = /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.)/i.test(host);
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = isLocal ? (forwardedProto || req.protocol || 'http') : 'https';
+  return `${proto}://${host}`;
+}
+
 // Layer 1: Tight payload limit (512kb) & Request ID correlation
 router.use(express.json({ limit: '512kb' }));
 router.use(attachRequestContext);
@@ -64,9 +75,7 @@ router.get('/widget/:embedToken.js', async (req, res, next) => {
       originHeader: req.headers.origin,
       refererHeader: req.headers.referer
     });
-    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    const host = req.headers['x-forwarded-host'] || req.get('host');
-    const apiBaseUrl = `${proto}://${host}`;
+    const apiBaseUrl = resolvePublicBaseUrl(req);
     const js = buildWidgetScript({
       embedToken: agent.embed_token,
       apiBaseUrl,
@@ -86,7 +95,8 @@ router.get('/widget/:embedToken.js', async (req, res, next) => {
 router.options('/widget/:embedToken/chat', (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+  res.setHeader('Access-Control-Max-Age', '86400');
   res.status(204).end();
 });
 
@@ -337,12 +347,10 @@ router.put('/admin/embed-limits', requireSuperAdmin, async (req, res, next) => {
 // Agent Website Embed Code & Registered Domains
 router.get('/agents/:agentId/embed', async (req, res, next) => {
   try {
-    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    const host = req.headers['x-forwarded-host'] || req.get('host');
     const data = await ensureAgentEmbedConfig({
       tenantId: req.businessId,
       agentId: req.params.agentId,
-      publicApiBase: `${proto}://${host}`
+      publicApiBase: resolvePublicBaseUrl(req)
     });
     res.json({ success: true, requestId: req.requestId, data });
   } catch (err) {
@@ -352,8 +360,6 @@ router.get('/agents/:agentId/embed', async (req, res, next) => {
 
 router.delete('/agents/:agentId/embed/domains', requireRole(['owner', 'admin']), async (req, res, next) => {
   try {
-    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    const host = req.headers['x-forwarded-host'] || req.get('host');
     await removeEmbedDomain({
       tenantId: req.businessId,
       agentId: req.params.agentId,
@@ -362,7 +368,7 @@ router.delete('/agents/:agentId/embed/domains', requireRole(['owner', 'admin']),
     const data = await ensureAgentEmbedConfig({
       tenantId: req.businessId,
       agentId: req.params.agentId,
-      publicApiBase: `${proto}://${host}`
+      publicApiBase: resolvePublicBaseUrl(req)
     });
     res.json({ success: true, requestId: req.requestId, data });
   } catch (err) {
