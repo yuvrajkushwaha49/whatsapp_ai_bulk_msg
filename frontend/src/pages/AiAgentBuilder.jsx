@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
@@ -110,7 +110,15 @@ export default function AiAgentBuilder() {
   const [sandboxMode, setSandboxMode] = useState('train'); // 'train' | 'live'
   const [chatInput, setChatInput] = useState('');
   const [chatLog, setChatLog] = useState([]);
+  const [chatTyping, setChatTyping] = useState(false);
   const [chatSessionsCount, setChatSessionsCount] = useState(1);
+  const chatCanvasRef = useRef(null);
+
+  useEffect(() => {
+    if (chatCanvasRef.current) {
+      chatCanvasRef.current.scrollTop = chatCanvasRef.current.scrollHeight;
+    }
+  }, [chatLog, chatTyping]);
 
   const showAlert = (type, text) => {
     setBanner({ type, text });
@@ -361,10 +369,11 @@ export default function AiAgentBuilder() {
 
   const handleSendChat = async (e) => {
     e.preventDefault();
-    if (!selectedId || !chatInput.trim()) return;
+    if (!selectedId || !chatInput.trim() || chatTyping) return;
     const msg = chatInput.trim();
     setChatInput('');
-    setBusy(true);
+    setChatLog((prev) => [...prev, { role: 'user', text: msg }]);
+    setChatTyping(true);
     try {
       const res = await api.post('/ai-gateway/chat', {
         agentId: Number(selectedId),
@@ -373,7 +382,6 @@ export default function AiAgentBuilder() {
       });
       setChatLog((prev) => [
         ...prev,
-        { role: 'user', text: msg },
         {
           role: 'assistant',
           text: res.data?.reply || res.data?.data?.reply || '',
@@ -388,11 +396,10 @@ export default function AiAgentBuilder() {
     } catch (err) {
       setChatLog((prev) => [
         ...prev,
-        { role: 'user', text: msg },
         { role: 'error', text: err.response?.data?.error?.message || 'Request blocked or failed.' }
       ]);
     } finally {
-      setBusy(false);
+      setChatTyping(false);
     }
   };
 
@@ -1178,31 +1185,42 @@ export default function AiAgentBuilder() {
                     </div>
                   </div>
 
-                  <div className="aisensy-chat-canvas">
-                    {chatLog.length === 0 ? (
+                  <div className="aisensy-chat-canvas" ref={chatCanvasRef}>
+                    {chatLog.length === 0 && !chatTyping ? (
                       <div className="aisensy-bubble-bot my-auto mx-auto text-center text-muted small">
                         Ask a question below to test your agent's live AI reply, RAG knowledge grounding, and security guardrails.
                       </div>
                     ) : (
-                      chatLog.map((m, i) => (
-                        <div
-                          key={i}
-                          className={
-                            m.role === 'user'
-                              ? 'aisensy-bubble-user'
-                              : m.role === 'error'
-                                ? 'aisensy-bubble-err'
-                                : 'aisensy-bubble-bot'
-                          }
-                        >
-                          <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
-                          {m.meta && (m.meta.model || m.meta.cacheHit !== undefined) && (
-                            <div className="text-muted mt-1" style={{ fontSize: 11 }}>
-                              Model: {m.meta.model || 'n/a'} · Cache: {m.meta.cacheHit ? 'HIT' : 'MISS'} · {m.meta.latencyMs ?? 0}ms
-                            </div>
-                          )}
-                        </div>
-                      ))
+                      <>
+                        {chatLog.map((m, i) => (
+                          <div
+                            key={i}
+                            className={
+                              m.role === 'user'
+                                ? 'aisensy-bubble-user'
+                                : m.role === 'error'
+                                  ? 'aisensy-bubble-err'
+                                  : 'aisensy-bubble-bot'
+                            }
+                          >
+                            <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
+                            {m.meta && (m.meta.model || m.meta.cacheHit !== undefined) && (
+                              <div className="text-muted mt-1" style={{ fontSize: 11 }}>
+                                Model: {m.meta.model || 'n/a'} · Cache: {m.meta.cacheHit ? 'HIT' : 'MISS'} · {m.meta.latencyMs ?? 0}ms
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                        {chatTyping && (
+                          <div className="aisensy-bubble-bot aisensy-typing-bubble">
+                            <span className="aisensy-typing-dots" aria-label="Agent is typing">
+                              <span></span>
+                              <span></span>
+                              <span></span>
+                            </span>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
 
@@ -1212,9 +1230,9 @@ export default function AiAgentBuilder() {
                       placeholder="Ask your agent anything..."
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
-                      disabled={busy}
+                      disabled={chatTyping}
                     />
-                    <button type="submit" className="aisensy-teal-btn btn-sm" disabled={busy}>
+                    <button type="submit" className="aisensy-teal-btn btn-sm" disabled={chatTyping || !chatInput.trim()}>
                       <i className="bi bi-send-fill"></i>
                     </button>
                   </form>
