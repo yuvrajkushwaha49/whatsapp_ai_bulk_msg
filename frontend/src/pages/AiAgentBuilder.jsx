@@ -1248,11 +1248,6 @@ export default function AiAgentBuilder() {
                               {m.text}
                               {m.isStreaming && <span className="aisensy-type-cursor" />}
                             </div>
-                            {!m.isStreaming && m.meta && (m.meta.model || m.meta.cacheHit !== undefined) && (
-                              <div className="text-muted mt-1" style={{ fontSize: 11 }}>
-                                Model: {m.meta.model || 'n/a'} · Cache: {m.meta.cacheHit ? 'HIT' : 'MISS'} · {m.meta.latencyMs ?? 0}ms
-                              </div>
-                            )}
                           </div>
                         ))}
                         {chatTyping && (
