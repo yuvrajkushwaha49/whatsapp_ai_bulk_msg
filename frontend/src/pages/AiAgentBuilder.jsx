@@ -105,6 +105,20 @@ export default function AiAgentBuilder() {
   const [observability, setObservability] = useState(null);
   const [embedConfig, setEmbedConfig] = useState(null);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
+  const [widgetForm, setWidgetForm] = useState({
+    title: '',
+    welcomeMessage: 'Hi! How can I help you today?',
+    launcherText: '💬 Chat',
+    placeholderText: 'Type your message...',
+    sendButtonText: 'Send',
+    primaryColor: '#065f46',
+    headerTextColor: '#ffffff',
+    chatBgColor: '#efeae2',
+    botBubbleColor: '#ffffff',
+    botTextColor: '#111827',
+    userTextColor: '#ffffff'
+  });
+  const [savingWidget, setSavingWidget] = useState(false);
 
   // Right Sticky "Train your agent" Chat State
   const [sandboxMode, setSandboxMode] = useState('train'); // 'train' | 'live'
@@ -220,7 +234,13 @@ export default function AiAgentBuilder() {
       if (oauthRes.status === 'fulfilled') setOauthTokens(oauthRes.value.data?.data || []);
       if (obsRes.status === 'fulfilled') setObservability(obsRes.value.data?.data || null);
       if (evalRes.status === 'fulfilled') setEvalReports(evalRes.value.data?.data || []);
-      if (embedRes.status === 'fulfilled') setEmbedConfig(embedRes.value.data?.data || null);
+      if (embedRes.status === 'fulfilled') {
+        const cfgData = embedRes.value.data?.data || null;
+        setEmbedConfig(cfgData);
+        if (cfgData?.widgetConfig) {
+          setWidgetForm((prev) => ({ ...prev, ...cfgData.widgetConfig }));
+        }
+      }
     } catch (err) {
       showAlert('danger', 'Failed to load agent details.');
     }
@@ -1190,6 +1210,176 @@ export default function AiAgentBuilder() {
                             </div>
                           ))
                         )}
+
+                        {/* Customize Chat Widget Colors & Text */}
+                        <div className="mt-4 pt-3 border-top">
+                          <div className="d-flex justify-content-between align-items-center mb-3">
+                            <div>
+                              <div className="fw-bold small">Customize Chat Widget (Colors &amp; Text)</div>
+                              <div className="text-muted" style={{ fontSize: '0.78rem' }}>
+                                Customize the header title, greeting, button labels, and colors shown on your website.
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="aisensy-teal-btn btn-sm"
+                              disabled={savingWidget}
+                              onClick={async () => {
+                                setSavingWidget(true);
+                                try {
+                                  const res = await api.put(`/ai-gateway/agents/${selectedId}/embed/config`, widgetForm);
+                                  if (res.data?.data) {
+                                    setEmbedConfig(res.data.data);
+                                    if (res.data.data.widgetConfig) setWidgetForm(res.data.data.widgetConfig);
+                                  }
+                                  showAlert('success', 'Widget appearance & text saved!');
+                                } catch (err) {
+                                  showAlert('danger', err.response?.data?.error?.message || 'Failed to save widget settings.');
+                                } finally {
+                                  setSavingWidget(false);
+                                }
+                              }}
+                            >
+                              {savingWidget ? 'Saving...' : 'Save Widget Design'}
+                            </button>
+                          </div>
+
+                          <div className="row g-3">
+                            <div className="col-md-7">
+                              <div className="row g-2">
+                                <div className="col-12">
+                                  <label className="form-label small fw-semibold mb-1">Header Title</label>
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm"
+                                    placeholder={selectedBundle?.agent?.name || 'AI Assistant'}
+                                    value={widgetForm.title}
+                                    onChange={(e) => setWidgetForm({ ...widgetForm, title: e.target.value })}
+                                  />
+                                </div>
+                                <div className="col-12">
+                                  <label className="form-label small fw-semibold mb-1">Welcome Message</label>
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm"
+                                    value={widgetForm.welcomeMessage}
+                                    onChange={(e) => setWidgetForm({ ...widgetForm, welcomeMessage: e.target.value })}
+                                  />
+                                </div>
+                                <div className="col-4">
+                                  <label className="form-label small fw-semibold mb-1">Launcher Button</label>
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm"
+                                    value={widgetForm.launcherText}
+                                    onChange={(e) => setWidgetForm({ ...widgetForm, launcherText: e.target.value })}
+                                  />
+                                </div>
+                                <div className="col-5">
+                                  <label className="form-label small fw-semibold mb-1">Input Placeholder</label>
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm"
+                                    value={widgetForm.placeholderText}
+                                    onChange={(e) => setWidgetForm({ ...widgetForm, placeholderText: e.target.value })}
+                                  />
+                                </div>
+                                <div className="col-3">
+                                  <label className="form-label small fw-semibold mb-1">Send Text</label>
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm"
+                                    value={widgetForm.sendButtonText}
+                                    onChange={(e) => setWidgetForm({ ...widgetForm, sendButtonText: e.target.value })}
+                                  />
+                                </div>
+
+                                {[
+                                  { key: 'primaryColor', label: 'Primary / Header' },
+                                  { key: 'headerTextColor', label: 'Header Text' },
+                                  { key: 'chatBgColor', label: 'Chat Background' },
+                                  { key: 'botBubbleColor', label: 'Bot Bubble' },
+                                  { key: 'botTextColor', label: 'Bot Text' },
+                                  { key: 'userTextColor', label: 'User Text' }
+                                ].map((c) => (
+                                  <div key={c.key} className="col-6 col-sm-4">
+                                    <label className="form-label mb-1" style={{ fontSize: '0.73rem', fontWeight: 600 }}>{c.label}</label>
+                                    <div className="d-flex align-items-center gap-1">
+                                      <input
+                                        type="color"
+                                        className="form-control form-control-color form-control-sm p-0 border"
+                                        style={{ width: 28, height: 28 }}
+                                        value={widgetForm[c.key]}
+                                        onChange={(e) => setWidgetForm({ ...widgetForm, [c.key]: e.target.value })}
+                                      />
+                                      <input
+                                        type="text"
+                                        className="form-control form-control-sm font-monospace"
+                                        style={{ fontSize: '0.72rem' }}
+                                        value={widgetForm[c.key]}
+                                        onChange={(e) => setWidgetForm({ ...widgetForm, [c.key]: e.target.value })}
+                                      />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Live Mini Widget Preview */}
+                            <div className="col-md-5">
+                              <div className="border rounded-3 overflow-hidden shadow-sm d-flex flex-column" style={{ height: 260 }}>
+                                <div
+                                  className="px-3 py-2 d-flex justify-content-between align-items-center fw-semibold"
+                                  style={{ background: widgetForm.primaryColor, color: widgetForm.headerTextColor, fontSize: '0.8rem' }}
+                                >
+                                  <span className="text-truncate">{widgetForm.title || selectedBundle?.agent?.name || 'AI Assistant'}</span>
+                                  <span>&times;</span>
+                                </div>
+                                <div
+                                  className="flex-grow-1 p-2 d-flex flex-column gap-2 overflow-hidden"
+                                  style={{ background: widgetForm.chatBgColor, fontSize: '0.76rem' }}
+                                >
+                                  <div
+                                    className="px-2 py-1 rounded-3 align-self-start shadow-sm"
+                                    style={{ background: widgetForm.botBubbleColor, color: widgetForm.botTextColor, maxWidth: '88%' }}
+                                  >
+                                    {widgetForm.welcomeMessage || 'Hi! How can I help you today?'}
+                                  </div>
+                                  <div
+                                    className="px-2 py-1 rounded-3 align-self-end"
+                                    style={{ background: widgetForm.primaryColor, color: widgetForm.userTextColor, maxWidth: '80%' }}
+                                  >
+                                    Tell me your pricing
+                                  </div>
+                                </div>
+                                <div className="p-1.5 bg-white border-top d-flex gap-1 align-items-center">
+                                  <input
+                                    readOnly
+                                    className="form-control form-control-sm"
+                                    style={{ fontSize: '0.72rem' }}
+                                    value=""
+                                    placeholder={widgetForm.placeholderText}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm fw-semibold"
+                                    style={{ background: widgetForm.primaryColor, color: widgetForm.headerTextColor, fontSize: '0.72rem', whiteSpace: 'nowrap' }}
+                                  >
+                                    {widgetForm.sendButtonText || 'Send'}
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="text-end mt-2">
+                                <span
+                                  className="d-inline-block rounded-pill px-3 py-1 fw-semibold shadow-sm"
+                                  style={{ background: widgetForm.primaryColor, color: widgetForm.headerTextColor, fontSize: '0.75rem' }}
+                                >
+                                  {widgetForm.launcherText || '💬 Chat'}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     )}
                   </>

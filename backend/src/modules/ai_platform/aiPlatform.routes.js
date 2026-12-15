@@ -38,6 +38,8 @@ import {
 } from './aiConfig.service.js';
 import {
   ensureAgentEmbedConfig,
+  updateAgentWidgetConfig,
+  parseWidgetConfig,
   removeEmbedDomain,
   resolveAgentByEmbedToken,
   validateAndTrackEmbedDomain,
@@ -79,7 +81,8 @@ router.get('/widget/:embedToken.js', async (req, res, next) => {
     const js = buildWidgetScript({
       embedToken: agent.embed_token,
       apiBaseUrl,
-      agentName: agent.name
+      agentName: agent.name,
+      widgetConfig: parseWidgetConfig(agent.widget_config_json || agent.widget_config)
     });
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'no-store');
@@ -122,6 +125,7 @@ router.post('/widget/:embedToken/chat', async (req, res, next) => {
       user: null,
       agentId: Number(agent.id),
       channel: 'web_widget',
+      sessionId: req.body?.sessionId || null,
       message
     });
     res.json(result);
@@ -350,6 +354,20 @@ router.get('/agents/:agentId/embed', async (req, res, next) => {
     const data = await ensureAgentEmbedConfig({
       tenantId: req.businessId,
       agentId: req.params.agentId,
+      publicApiBase: resolvePublicBaseUrl(req)
+    });
+    res.json({ success: true, requestId: req.requestId, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/agents/:agentId/embed/config', requireRole(['owner', 'admin']), async (req, res, next) => {
+  try {
+    const data = await updateAgentWidgetConfig({
+      tenantId: req.businessId,
+      agentId: req.params.agentId,
+      widgetConfig: req.body || {},
       publicApiBase: resolvePublicBaseUrl(req)
     });
     res.json({ success: true, requestId: req.requestId, data });
