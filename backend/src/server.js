@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import app from './app.js';
 import { checkConnection } from './database/db.js';
 import { initSocketServer } from './socket.js';
+import { initCallingWebSocketServer } from './modules/calling/callingWebSocket.js';
 import { startCampaignScheduler, stopCampaignScheduler } from './services/campaignScheduler.js';
 import { startImportWorker } from './workers/importWorker.js';
 import { startCampaignWorker } from './workers/campaignWorker.js';
@@ -22,6 +23,7 @@ async function startServer() {
 
   const httpServer = http.createServer(app);
   initSocketServer(httpServer);
+  initCallingWebSocketServer(httpServer);
 
   // Initialize automated background campaign scheduler
   startCampaignScheduler(15000);

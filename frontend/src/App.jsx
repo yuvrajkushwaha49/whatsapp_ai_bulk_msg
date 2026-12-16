@@ -39,6 +39,7 @@ import ContactReports from './pages/ContactReports';
 import Analytics from './pages/Analytics/Analytics';
 import AiAssistant from './pages/AiAssistant';
 import AiAgentBuilder from './pages/AiAgentBuilder';
+import AiCallingStudio from './pages/calling/AiCallingStudio';
 import TeamManagement from './pages/TeamManagement';
 import Billing from './pages/Billing';
 import ActivityLogs from './pages/ActivityLogs';
@@ -234,6 +235,78 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
               <AiAgentBuilder />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/calling"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer', 'agent']}>
+              <AiCallingStudio initialTab="dashboard" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/calling/agents"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+              <AiCallingStudio initialTab="agents" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/calling/voices"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+              <AiCallingStudio initialTab="voices" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/calling/campaigns"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+              <AiCallingStudio initialTab="campaigns" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/calling/live"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer', 'agent']}>
+              <AiCallingStudio initialTab="calls" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/calling/calls"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer', 'agent']}>
+              <AiCallingStudio initialTab="calls" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/calling/analytics"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+              <AiCallingStudio initialTab="usage" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/calling/usage"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+              <AiCallingStudio initialTab="usage" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/calling/settings"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+              <AiCallingStudio initialTab="settings" />
             </ProtectedRoute>
           }
         />

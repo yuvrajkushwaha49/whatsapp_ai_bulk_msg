@@ -37,6 +37,16 @@ export const NAV_FEATURE_SECTIONS = [
     ]
   },
   {
+    heading: 'AI CALLING',
+    items: [
+      { key: 'calling_dashboard', to: '/calling', label: 'Calling Studio', icon: 'bi-telephone-outbound' },
+      { key: 'calling_agents', to: '/calling/agents', label: 'Call Agents', icon: 'bi-headset' },
+      { key: 'calling_campaigns', to: '/calling/campaigns', label: 'Call Campaigns', icon: 'bi-megaphone' },
+      { key: 'calling_calls', to: '/calling/calls', label: 'Call History', icon: 'bi-clock-history' },
+      { key: 'calling_settings', to: '/calling/settings', label: 'Calling Settings', icon: 'bi-sliders', adminOnly: true }
+    ]
+  },
+  {
     heading: 'CONTACTS',
     items: [
       { key: 'contacts', to: '/contacts', label: 'All Contacts', icon: 'bi-person' },
